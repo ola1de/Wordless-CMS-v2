@@ -15,9 +15,11 @@
  *   4. a real database_id in the chosen [env.*] block (not the placeholder).
  *
  * Before touching Cloudflare it runs the pre-deploy checks: the full
- * cargo test suite, ALL SIX Rust/WASM builds, and the WASM SIZE GATE
- * for all six Workers — the free tier allows a 3 MiB script per
- * Worker. The size decision was resolved by the converter split
+ * cargo test suite, the golden-site oracle, ALL SIX Rust/WASM builds,
+ * and the WASM SIZE GATE for all six Workers — Cloudflare allows a
+ * 64 MiB uncompressed script per Worker on Free and Paid alike
+ * (changelog 2026-09-04; the old 3 MiB cap is gone, gate updated
+ * 2026-12-04). The size decision was resolved by the converter split
  * (2026-11-20) and the social+Woo split the same day, and the school
  * split later the same day, and the SEO split later the same
  * day: the PHP → TypeScript engine + Elementor renderer run in
@@ -25,9 +27,9 @@
  * wordless-social, WooCommerce in wordless-woocommerce, the school
  * portal + CBT in wordless-school, and the SEO Engine in
  * wordless-seo, each bound to the main Worker as a service
- * binding, so all six binaries fit the free tier without Workers
- * Paid. --paid is still accepted ($5/mo, 10 MB script limit) if a
- * future phase ever outgrows the free tier. See
+ * binding. --paid is still accepted for CLI compatibility but no
+ * longer raises the size limit: since 2026-09-04 both Free and Paid
+ * allow 64 MiB uncompressed per Worker. See
  * docs/cutover-runbook.md prerequisite 1.
  *
  * Then: remote D1 migrations for that environment (0011_p3.sql,
@@ -54,8 +56,8 @@ import { join } from "node:path";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const ARGS = process.argv.slice(2);
 const KNOWN_ENVS = new Set(["staging", "production"]);
-const FREE_LIMIT = 3 * 1024 * 1024; // Cloudflare Workers free tier: 3 MiB script
-const PAID_LIMIT = 10 * 1024 * 1024; // Workers Paid ($5/mo): 10 MiB script
+const FREE_LIMIT = 64 * 1024 * 1024; // Cloudflare Workers: 64 MiB uncompressed script, Free and Paid (changelog 2026-09-04)
+const PAID_LIMIT = 64 * 1024 * 1024; // --paid kept for CLI compatibility; it no longer raises the limit above 64 MiB
 const MAIN_WASM = "crates/wordless-worker/build/index_bg.wasm";
 const CONVERTER_WASM = "crates/wordless-converter/build/index_bg.wasm";
 const SOCIAL_WASM = "crates/wordless-social-worker/build/index_bg.wasm";
@@ -163,8 +165,8 @@ async function main() {
   if (ARGS.includes("--help") || ARGS.includes("-h")) {
     log("Usage: npm run deploy:staging | npm run deploy:production");
     log("  node scripts/deploy.mjs --env staging|production --confirm [--paid]");
-    log("  --paid declares Workers Paid ($5/mo, 10 MB script limit). Without it");
-    log("  the free-tier 3 MiB limit applies to EACH Worker and an oversize");
+    log("  --paid is accepted for compatibility but no longer changes the");
+    log("  size limit: the 64 MiB limit applies to EACH Worker and an oversize");
     log("  build is refused. Deploys the social, Woo, school, and converter Workers");
     log("  first, then the main Worker. Pre-deploy checks (cargo tests + all five WASM builds +");
     log("  size gates) run first. Requires a Cloudflare login (`npx wrangler login`) first.");
@@ -191,12 +193,18 @@ async function main() {
   const limit = paid ? PAID_LIMIT : FREE_LIMIT;
   const envArgs = ["--env", env];
 
-  log(`  Deploying v2.0.0 to environment: ${env}${paid ? " (Workers Paid, 10 MB limit)" : " (free tier, 3 MB limit per Worker)"}`);
+  log(`  Deploying v2.0.0 to environment: ${env} (64 MiB limit per Worker)`);
 
-  log("\n  0. Pre-deploy checks (cargo tests + admin SPA + all six WASM builds + size gates)");
+  log("\n  0. Pre-deploy checks (cargo tests + golden sites + admin SPA + all six WASM builds + size gates)");
   let r = run("cargo", ["test", "--workspace", "--lib"], { stdio: "inherit" });
   if (!r.ok) fail("`cargo test --workspace --lib` failed. Fix the failing tests before deploying.");
   ok("Cargo tests pass");
+  // v3 P1: the golden-site oracle (tests/golden) runs before any deploy —
+  // a release that changes a golden page, API response or document
+  // without an approved snapshot update fails here, not on staging.
+  r = run("npm", ["run", "test:golden"], { stdio: "inherit" });
+  if (!r.ok) fail("`npm run test:golden` failed. Fix the failing golden check (or approve a snapshot change and record it in tests/golden/snapshots/CHANGES.md) before deploying.");
+  ok("Golden-site tests pass");
   // The main Worker's wrangler.toml serves the React admin from admin/dist
   // ([assets] directory). admin/dist is gitignored build output, so a fresh
   // clone does not have it and the deploy fails with "assets.directory ...
@@ -232,14 +240,14 @@ async function main() {
     }
     if (wasmBytes > limit) {
       fail(
-        `WASM size gate (${label}): ${wasmPath} is ${wasmBytes.toLocaleString("en-US")} bytes, over the ${paid ? "Workers Paid 10 MiB" : "free-tier 3 MiB"} limit (${limit.toLocaleString("en-US")} bytes).\n` +
+        `WASM size gate (${label}): ${wasmPath} is ${wasmBytes.toLocaleString("en-US")} bytes, over the 64 MiB limit (${limit.toLocaleString("en-US")} bytes).\n` +
           "  Resolve the size problem first (docs/cutover-runbook.md prerequisite 1):\n" +
           "    - wasm-opt -Oz (binaryen) — run 'npm install' (binaryen is a devDependency) then rebuild; or\n" +
           "    - move more code out of the oversize Worker (the conversion engine was already split out 2026-11-20); or\n" +
-          "    - Workers Paid ($5/mo) — re-run with --paid.",
+          "    - split more code out of the oversize Worker (the conversion engine was already split out 2026-11-20).",
       );
     }
-    ok(`${label} WASM size ${wasmBytes.toLocaleString("en-US")} bytes is within the ${paid ? "10 MiB" : "3 MiB"} limit`);
+    ok(`${label} WASM size ${wasmBytes.toLocaleString("en-US")} bytes is within the 64 MiB limit`);
   }
 
   log("\n  1. Environment configuration check");
