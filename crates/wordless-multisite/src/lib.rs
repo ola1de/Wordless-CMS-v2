@@ -29,6 +29,8 @@ use wordless_db::{Db, Param, Row};
 use wordless_kernel::error::{bad_request, not_found, WordlessError};
 use wordless_kernel::time::now_iso;
 
+pub mod domains;
+
 /// The main site. Single-site installs only ever have this site, and
 /// every `site_id` column defaults to it, so the P12 migration is a
 /// no-op for them.
@@ -144,6 +146,11 @@ pub struct SiteResolution {
     /// the router sees the same path it would for the main site.
     /// Unchanged when the site came from a subdomain or header.
     pub stripped_path: String,
+    /// P2 (Domains): when the Host is an old subdomain inside its
+    /// 90-day redirect window, the host to redirect to
+    /// (`redirect_to` from `wl_domains`). `None` otherwise — the
+    /// caller 301s to `https://<redirect_to><path>` for public GETs.
+    pub redirect_to: Option<String>,
 }
 
 fn main_site(path: &str) -> SiteResolution {
@@ -152,6 +159,7 @@ fn main_site(path: &str) -> SiteResolution {
         slug: String::new(),
         status: "public".to_string(),
         stripped_path: path.to_string(),
+        redirect_to: None,
     }
 }
 
@@ -186,16 +194,21 @@ pub async fn list_sites(db: &dyn Db) -> Result<Vec<Site>, WordlessError> {
 
 /// Resolve a request to a site.
 ///
-/// Order (recorded in the P12 outcome block):
+/// Order (recorded in the P12 outcome block, extended in P2):
 /// 1. `header_site` (`X-Wordless-Site: <id|slug>`) — only when the
 ///    caller has already authenticated an editor; path is NOT
 ///    stripped, so the admin API keeps its `/api/...` paths.
-/// 2. Subdomain — `Host: <slug>.<network_domain>` when
+/// 2. Claimed domain (`wl_domains`, P2) — an active subdomain or
+///    custom domain routes to its site; a live redirect (old
+///    subdomain inside its 90 days) returns `redirect_to` and the
+///    worker 301s. `platform_domain` is the platform domain
+///    (`wordless.site` by default); pass `""` to skip this step.
+/// 3. Subdomain — `Host: <slug>.<network_domain>` when
 ///    `network_domain` is configured (env `WORDLESS_NETWORK_DOMAIN`
 ///    or the `network_domain` option). `www` never resolves a site.
-/// 3. Path prefix — the first path segment matches a site slug;
+/// 4. Path prefix — the first path segment matches a site slug;
 ///    the prefix is stripped from the returned path.
-/// 4. Default: the main site (id 1).
+/// 5. Default: the main site (id 1).
 ///
 /// Archived sites resolve (their content is still addressable by an
 /// admin) but public rendering refuses them — enforced in the
@@ -205,6 +218,7 @@ pub async fn resolve_site(
     host: &str,
     path: &str,
     network_domain: &str,
+    platform_domain: &str,
     header_site: Option<&str>,
 ) -> Result<SiteResolution, WordlessError> {
     // 1. Admin header (id or slug).
@@ -223,6 +237,7 @@ pub async fn resolve_site(
                         slug: site.slug,
                         status: site.status.clone(),
                         stripped_path: path.to_string(),
+                        redirect_to: None,
                     });
                 }
             }
@@ -232,7 +247,38 @@ pub async fn resolve_site(
         }
     }
 
-    // 2. Subdomain: <slug>.<network_domain>.
+    // 2. Claimed domain (P2): active subdomain/custom domain, or a
+    // live 90-day redirect from a renamed subdomain. Never errors
+    // on a pre-P2 database (no wl_domains table → no match).
+    if !platform_domain.trim().is_empty() {
+        match domains::resolve_domain_host(db, host).await {
+            domains::DomainResolution::Site { site_id } => {
+                if let Some(site) = get_site_by_id(db, site_id).await? {
+                    if site.status == "public" || site.status == "archived" {
+                        return Ok(SiteResolution {
+                            site_id: site.id,
+                            slug: site.slug,
+                            status: site.status.clone(),
+                            stripped_path: path.to_string(),
+                            redirect_to: None,
+                        });
+                    }
+                }
+            }
+            domains::DomainResolution::Redirect { to_host } => {
+                return Ok(SiteResolution {
+                    site_id: MAIN_SITE_ID,
+                    slug: String::new(),
+                    status: "public".to_string(),
+                    stripped_path: path.to_string(),
+                    redirect_to: Some(to_host),
+                });
+            }
+            domains::DomainResolution::None => {}
+        }
+    }
+
+    // 3. Subdomain: <slug>.<network_domain>.
     let network_domain = network_domain.trim().trim_start_matches('.').to_ascii_lowercase();
     if !network_domain.is_empty() {
         let host = host.split(':').next().unwrap_or("").to_ascii_lowercase();
@@ -245,6 +291,7 @@ pub async fn resolve_site(
                             slug: site.slug,
                             status: site.status.clone(),
                             stripped_path: path.to_string(),
+                            redirect_to: None,
                         });
                     }
                 }
@@ -252,7 +299,7 @@ pub async fn resolve_site(
         }
     }
 
-    // 3. Path prefix: /<site-slug>/... — never for /api or /admin,
+    // 4. Path prefix: /<site-slug>/... — never for /api or /admin,
     // which are network-level, and never for a reserved word.
     if !path.starts_with("/api") && !path.starts_with("/admin") {
         let first = path
@@ -279,13 +326,14 @@ pub async fn resolve_site(
                         slug: site.slug,
                         status: site.status.clone(),
                         stripped_path: stripped,
+                        redirect_to: None,
                     });
                 }
             }
         }
     }
 
-    // 4. Default.
+    // 5. Default.
     Ok(main_site(path))
 }
 
@@ -524,12 +572,12 @@ mod tests {
     use std::cell::RefCell;
     use wordless_db::{DbError, RunMeta};
 
-    struct MemDb {
+    pub(crate) struct MemDb {
         conn: RefCell<Connection>,
     }
 
     impl MemDb {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let conn = Connection::open_in_memory().unwrap();
             // P12: apply every migration in order, exactly as D1
             // does — 0018 touches tables created as late as 0016
@@ -551,6 +599,7 @@ mod tests {
                 ("0016", include_str!("../../../migrations/0016_p10.sql")),
                 ("0017", include_str!("../../../migrations/0017_p11.sql")),
                 ("0018", include_str!("../../../migrations/0018_p12.sql")),
+                ("0019", include_str!("../../../migrations/0019_p2.sql")),
             ] {
                 conn.execute_batch(sql)
                     .unwrap_or_else(|e| panic!("migration {name}: {e}"));
@@ -676,28 +725,39 @@ mod tests {
         let db = MemDb::new();
         block_on(create_site(&db, "news", "News")).unwrap();
         // Path-based.
-        let r = block_on(resolve_site(&db, "example.com", "/news/hello-world", "", None)).unwrap();
+        let r = block_on(resolve_site(&db, "example.com", "/news/hello-world", "", "wordless.site", None)).unwrap();
         assert_eq!(r.site_id, 2);
         assert_eq!(r.stripped_path, "/hello-world");
-        let r = block_on(resolve_site(&db, "example.com", "/news", "", None)).unwrap();
+        let r = block_on(resolve_site(&db, "example.com", "/news", "", "wordless.site", None)).unwrap();
         assert_eq!(r.stripped_path, "/");
         // Main site untouched.
-        let r = block_on(resolve_site(&db, "example.com", "/hello-world", "", None)).unwrap();
+        let r = block_on(resolve_site(&db, "example.com", "/hello-world", "", "wordless.site", None)).unwrap();
         assert_eq!(r.site_id, 1);
         assert_eq!(r.stripped_path, "/hello-world");
         // /api never strips.
-        let r = block_on(resolve_site(&db, "example.com", "/api/posts", "", None)).unwrap();
+        let r = block_on(resolve_site(&db, "example.com", "/api/posts", "", "wordless.site", None)).unwrap();
         assert_eq!(r.site_id, 1);
         // Subdomain.
-        let r = block_on(resolve_site(&db, "news.example.com", "/", "example.com", None)).unwrap();
+        let r = block_on(resolve_site(&db, "news.example.com", "/", "example.com", "wordless.site", None)).unwrap();
         assert_eq!(r.site_id, 2);
         // www never resolves.
-        let r = block_on(resolve_site(&db, "www.example.com", "/", "example.com", None)).unwrap();
+        let r = block_on(resolve_site(&db, "www.example.com", "/", "example.com", "wordless.site", None)).unwrap();
         assert_eq!(r.site_id, 1);
         // Header (admin).
-        let r = block_on(resolve_site(&db, "example.com", "/api/posts", "", Some("news"))).unwrap();
+        let r = block_on(resolve_site(&db, "example.com", "/api/posts", "", "wordless.site", Some("news"))).unwrap();
         assert_eq!(r.site_id, 2);
         assert_eq!(r.stripped_path, "/api/posts");
+        // Claimed subdomain (P2): the wl_domains row wins over the
+        // path prefix, and a renamed subdomain redirects.
+        block_on(domains::claim_subdomain(&db, 2, "daily", "wordless.site")).unwrap();
+        let r = block_on(resolve_site(&db, "daily.wordless.site", "/", "", "wordless.site", None)).unwrap();
+        assert_eq!(r.site_id, 2);
+        block_on(domains::rename_subdomain(&db, 2, "morning", "wordless.site")).unwrap();
+        let r = block_on(resolve_site(&db, "daily.wordless.site", "/hello", "", "wordless.site", None)).unwrap();
+        assert_eq!(r.redirect_to.as_deref(), Some("morning.wordless.site"));
+        let r = block_on(resolve_site(&db, "morning.wordless.site", "/", "", "wordless.site", None)).unwrap();
+        assert_eq!(r.site_id, 2);
+        assert!(r.redirect_to.is_none());
     }
 
     #[test]

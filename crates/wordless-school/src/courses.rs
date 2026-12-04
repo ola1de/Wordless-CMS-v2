@@ -775,3 +775,74 @@ fn row_to_enrolment(row: &wordless_db::Row, login: &str, display_name: &str) -> 
         lessons_total: row_int(row, "lessons_total"),
     }
 }
+
+// ---------------------------------------------------------------- Kernel 3
+
+/// Index one course for search. Only published courses are
+/// searchable; a draft is removed from the index. `wl_courses`
+/// carries no site column (pre-P12 table), so the `site_id` here is
+/// the caller's site and lives on the index row. Called from the
+/// school routes after create / update.
+pub async fn index_course(
+    db: &dyn Db,
+    site_id: i64,
+    course: &Course,
+) -> Result<(), WordlessError> {
+    if course.status != "published" {
+        return wordless_search::remove_entity(db, site_id, wordless_search::KIND_COURSE, course.id)
+            .await;
+    }
+    wordless_search::index_entity(
+        db,
+        site_id,
+        wordless_search::KIND_COURSE,
+        course.id,
+        &course.title,
+        &course.description,
+        "",
+        &format!("/school/courses/{}", course.slug),
+        &course.updated_at,
+    )
+    .await
+}
+
+/// Snapshot a course's pre-update state as a revision. Call BEFORE
+/// applying an update. The snapshot is the course's wire JSON.
+pub async fn snapshot_course(
+    db: &dyn Db,
+    site_id: i64,
+    author_id: i64,
+    label: &str,
+    course: &Course,
+) -> Result<wordless_revisions::EntityRevision, WordlessError> {
+    let json = serde_json::to_string(course).unwrap_or_else(|_| "{}".to_string());
+    wordless_revisions::snapshot(
+        db,
+        site_id,
+        wordless_revisions::KIND_COURSE,
+        course.id,
+        author_id,
+        label,
+        &json,
+    )
+    .await
+}
+
+/// Rebuild the course half of the search index for one site.
+/// Returns the number of courses indexed.
+pub async fn rebuild_course_index(db: &dyn Db, site_id: i64) -> Result<i64, WordlessError> {
+    let rows: Vec<wordless_db::Row> = db
+        .prepare("SELECT * FROM wl_courses ORDER BY id ASC")
+        .bind(vec![])
+        .all()
+        .await?;
+    let mut indexed = 0i64;
+    for row in &rows {
+        let course = row_to_course(row);
+        index_course(db, site_id, &course).await?;
+        if course.status == "published" {
+            indexed += 1;
+        }
+    }
+    Ok(indexed)
+}

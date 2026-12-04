@@ -14,6 +14,17 @@ pub struct EnvSecrets {
     /// provider. The URL itself is non-secret config
     /// (`wl_integration_email.apiUrl`).
     pub email_api_key: Option<String>,
+    /// `MAIL_API_KEY` — the kernel mail service key for the one
+    /// configured API provider (Resend, SendGrid, Mailgun, Brevo,
+    /// Postmark, generic). Falls back to `email_api_key` when unset.
+    pub mail_api_key: Option<String>,
+    /// `MAIL_SMTP_PASSWORD` — SMTP password for the kernel mail
+    /// service's relay path. The Worker never opens SMTP itself
+    /// (no TCP sockets); the relay authenticates with this.
+    pub mail_smtp_password: Option<String>,
+    /// `MAIL_CF_API_TOKEN` — scoped Cloudflare API token for
+    /// Cloudflare Email Sending.
+    pub mail_cf_api_token: Option<String>,
     /// `PAYSTACK_SECRET_KEY`.
     pub paystack_secret_key: Option<String>,
     /// `FLUTTERWAVE_SECRET_KEY`.

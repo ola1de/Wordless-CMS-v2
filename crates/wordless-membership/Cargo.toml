@@ -1,0 +1,22 @@
+[package]
+name = "wordless-membership"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Membership plugin (new-plugins builder #2): plans, paid subscriptions with server-side payment verification, and members-only post gating. Pure logic over wordless-db — no Worker types, cargo-testable on native targets. Payment status is never trusted from the browser: subscriptions activate only from a verified provider webhook (Paystack / Flutterwave / Stripe HMAC in wordless-commerce, mock HMAC in tests)."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+wordless-commerce = { path = "../wordless-commerce" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

@@ -5,6 +5,17 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Roles: the five WordPress default roles plus the v3 school
+/// role `Teacher` (P3 Edu). A teacher manages school content —
+/// courses, exams, attendance, results — through the school
+/// service's own instructor checks; the role itself carries no
+/// site administration (`manage_options`), no user management
+/// (`edit_users`) and no publishing of blog posts (`publish_posts`
+/// is deliberately absent: a teacher's course/exam publishing goes
+/// through the school service, not the post flow). Parents are NOT
+/// a role: a parent is a `subscriber` user linked to a child via
+/// `wl_parent_links`, and checks results with a PIN (see
+/// `wordless-school` `results.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -13,6 +24,7 @@ pub enum Role {
     Author,
     Contributor,
     Subscriber,
+    Teacher,
 }
 
 impl Role {
@@ -23,6 +35,7 @@ impl Role {
             Role::Author => "author",
             Role::Contributor => "contributor",
             Role::Subscriber => "subscriber",
+            Role::Teacher => "teacher",
         }
     }
 
@@ -33,17 +46,19 @@ impl Role {
             "author" => Some(Role::Author),
             "contributor" => Some(Role::Contributor),
             "subscriber" => Some(Role::Subscriber),
+            "teacher" => Some(Role::Teacher),
             _ => None,
         }
     }
 }
 
-pub const ALL_ROLES: [Role; 5] = [
+pub const ALL_ROLES: [Role; 6] = [
     Role::Administrator,
     Role::Editor,
     Role::Author,
     Role::Contributor,
     Role::Subscriber,
+    Role::Teacher,
 ];
 
 pub fn is_role(value: &str) -> bool {
@@ -102,6 +117,11 @@ pub fn capabilities_for(role: Role) -> &'static [&'static str] {
         ],
         Role::Contributor => &["read", "edit_posts", "delete_posts"],
         Role::Subscriber => &["read"],
+        // P3 Edu: a teacher manages school content (the school
+        // routes gate on `edit_posts`, exactly as the v2 author
+        // level did) and uploads files, but cannot publish blog
+        // posts, manage users, or change site options.
+        Role::Teacher => &["read", "edit_posts", "upload_files"],
     }
 }
 
@@ -170,5 +190,28 @@ mod tests {
             assert_eq!(Role::from_str(role.as_str()), Some(role));
         }
         assert_eq!(Role::from_str("superadmin"), None);
+    }
+
+    #[test]
+    fn teacher_role_is_real_but_not_an_admin() {
+        // P3 Edu: the teacher role exists server-side (the admin
+        // dashboard already mapped it as a future role) and carries
+        // exactly the school-management capabilities — nothing more.
+        assert_eq!(Role::from_str("teacher"), Some(Role::Teacher));
+        assert_eq!(Role::Teacher.as_str(), "teacher");
+        let teacher = AuthUser {
+            id: 9,
+            login: "teacher".into(),
+            email: "t@example.com".into(),
+            display_name: "Teacher".into(),
+            role: Role::Teacher,
+        };
+        assert!(user_can(&teacher, "read"));
+        assert!(user_can(&teacher, "edit_posts"));
+        assert!(user_can(&teacher, "upload_files"));
+        assert!(!user_can(&teacher, "publish_posts"));
+        assert!(!user_can(&teacher, "manage_options"));
+        assert!(!user_can(&teacher, "edit_users"));
+        assert!(!user_can(&teacher, "edit_others_posts"));
     }
 }

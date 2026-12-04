@@ -51,6 +51,10 @@ pub struct CreateExamInput {
     pub pass_mark_percent: i64,
     pub shuffle_questions: bool,
     pub question_ids: Vec<i64>,
+    /// P3: term and session the exam belongs to (broadsheet /
+    /// report card grouping). Empty when not set.
+    pub term: String,
+    pub session: String,
 }
 
 pub struct UpdateExamInput {
@@ -64,6 +68,8 @@ pub struct UpdateExamInput {
     pub shuffle_questions: Option<bool>,
     pub question_ids: Option<Vec<i64>>,
     pub status: Option<String>,
+    pub term: Option<String>,
+    pub session: Option<String>,
 }
 
 fn validate_window(start: &Option<String>, end: &Option<String>) -> Result<(), WordlessError> {
@@ -150,8 +156,8 @@ pub async fn create_exam(
     let now = now_iso();
     let meta = db
         .exec(
-            "INSERT INTO wl_exams (course_id, bank_id, title, description, duration_minutes, window_start, window_end, max_attempts, pass_mark_percent, shuffle_questions, question_ids_json, status, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
+            "INSERT INTO wl_exams (course_id, bank_id, title, description, duration_minutes, window_start, window_end, max_attempts, pass_mark_percent, shuffle_questions, question_ids_json, status, term, session, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)",
             &[
                 Param::Integer(course_id),
                 Param::Integer(bank_id),
@@ -164,6 +170,8 @@ pub async fn create_exam(
                 Param::Integer(input.pass_mark_percent),
                 Param::Integer(if input.shuffle_questions { 1 } else { 0 }),
                 Param::Text(serde_json::to_string(&question_ids).unwrap_or_else(|_| "[]".to_string())),
+                Param::Text(input.term.trim().to_string()),
+                Param::Text(input.session.trim().to_string()),
                 Param::Text(now.clone()),
                 Param::Text(now),
             ],
@@ -307,6 +315,8 @@ pub async fn update_exam(
     let mut shuffle = exam.shuffle_questions;
     let mut question_ids = exam.question_ids.clone();
     let mut status = exam.status.clone();
+    let mut term = exam.term.clone();
+    let mut session = exam.session.clone();
     if let Some(t) = &input.title {
         let t = t.trim();
         if t.is_empty() {
@@ -364,9 +374,15 @@ pub async fn update_exam(
         }
         status = s.clone();
     }
+    if let Some(t) = &input.term {
+        term = t.trim().to_string();
+    }
+    if let Some(s) = &input.session {
+        session = s.trim().to_string();
+    }
     validate_window(&window_start, &window_end)?;
     db.exec(
-        "UPDATE wl_exams SET title = ?, description = ?, duration_minutes = ?, window_start = ?, window_end = ?, max_attempts = ?, pass_mark_percent = ?, shuffle_questions = ?, question_ids_json = ?, status = ?, updated_at = ? WHERE id = ?",
+        "UPDATE wl_exams SET title = ?, description = ?, duration_minutes = ?, window_start = ?, window_end = ?, max_attempts = ?, pass_mark_percent = ?, shuffle_questions = ?, question_ids_json = ?, status = ?, term = ?, session = ?, updated_at = ? WHERE id = ?",
         &[
             Param::Text(title),
             Param::Text(description),
@@ -378,6 +394,8 @@ pub async fn update_exam(
             Param::Integer(if shuffle { 1 } else { 0 }),
             Param::Text(serde_json::to_string(&question_ids).unwrap_or_else(|_| "[]".to_string())),
             Param::Text(status),
+            Param::Text(term),
+            Param::Text(session),
             Param::Text(now_iso()),
             Param::Integer(id),
         ],
@@ -1512,6 +1530,8 @@ fn row_to_exam(row: &wordless_db::Row) -> Exam {
         shuffle_questions: row_int(row, "shuffle_questions") == 1,
         question_ids,
         status: row_text(row, "status"),
+        term: row_text(row, "term"),
+        session: row_text(row, "session"),
         question_count: 0,
         attempts_used: 0,
         created_at: row_text(row, "created_at"),

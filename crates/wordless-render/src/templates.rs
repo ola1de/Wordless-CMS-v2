@@ -46,6 +46,13 @@ pub enum TemplateKind {
     #[serde(rename = "404")]
     NotFound,
     Index,
+    /// P4: a Market product page (`/shop/<slug>`). The theme's
+    /// `product.html` renders it when present; otherwise the page
+    /// template, then the index (contract 03 §3.3 — the plugin
+    /// fallback step is wired in `finish_page` via
+    /// `RenderOptions::plugin_fallback_template`, supplied by the
+    /// worker; see docs/v3/INTEGRATION-COMPLETION.md).
+    Product,
 }
 
 impl TemplateKind {
@@ -58,14 +65,51 @@ impl TemplateKind {
             TemplateKind::Search => "search",
             TemplateKind::NotFound => "404",
             TemplateKind::Index => "index",
+            TemplateKind::Product => "product",
         }
     }
 }
 
+/// A link in a rendered menu (contract §7). `children` nest to any
+/// depth for dropdowns; `mega` is present only on a top-level item
+/// with a mega-menu panel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TemplateLink {
     pub title: String,
     pub url: String,
+    #[serde(default)]
+    pub children: Vec<TemplateLink>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mega: Option<TemplateMega>,
+}
+
+/// A mega-menu panel (contract §6): column count plus one optional
+/// featured card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TemplateMega {
+    pub columns: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub featured: Option<TemplateFeatured>,
+}
+
+/// The featured card of a mega-menu panel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TemplateFeatured {
+    pub title: String,
+    pub url: String,
+    /// `post` | `product` | `course`.
+    pub kind: String,
+}
+
+impl TemplateLink {
+    pub fn leaf(title: &str, url: &str) -> Self {
+        Self {
+            title: title.to_string(),
+            url: url.to_string(),
+            children: Vec::new(),
+            mega: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +136,12 @@ pub struct TemplateContext {
     pub site_name: String,
     pub description: String,
     pub nav: Vec<TemplateLink>,
+    /// Menus for other locations (`mobile`, `footer`, `sidebar`, …),
+    /// keyed by location. The header menu lives in `nav`; the mobile
+    /// drawer falls back to `nav` when `mobile` is absent (contract
+    /// §4.1). Populated by `finish_page`; empty in unit tests that
+    /// build a context directly.
+    pub nav_menus: std::collections::HashMap<String, Vec<TemplateLink>>,
     pub kind: TemplateKind,
     /// Page `<title>` text (without the site name suffix).
     pub title: String,
@@ -120,6 +170,7 @@ impl TemplateContext {
             site_name: site_name.to_string(),
             description: description.to_string(),
             nav,
+            nav_menus: std::collections::HashMap::new(),
             kind,
             title: String::new(),
             post: None,
@@ -159,6 +210,7 @@ fn template_candidates(kind: TemplateKind) -> &'static [&'static str] {
         TemplateKind::Search => &["search.html", "archive.html", "index.html"],
         TemplateKind::NotFound => &["404.html", "index.html"],
         TemplateKind::Index => &["index.html"],
+        TemplateKind::Product => &["product.html", "page.html", "index.html"],
     }
 }
 
@@ -526,6 +578,144 @@ fn to_content_block(block: &TemplateBlock) -> Block {
     )
 }
 
+// ------------------------------------------------------------ menus
+//
+// One nav renderer for both render paths (contract §7): the block
+// theme's `wp:navigation` block and the M2/layout fallback call this
+// with the same tree, so a menu looks and behaves the same whichever
+// path renders the page. Zero JavaScript: dropdowns open on
+// `:hover`/`:focus-within`, the mobile drawer is a native `<details>`.
+
+/// Render a menu tree as nested lists. `class` is the `<nav>` class
+/// (`wp-block-navigation` on the theme path, `wl-nav` on the fallback
+/// path). A top-level item with `mega` renders a panel instead of a
+/// plain dropdown: its children fill `columns` columns, plus the
+/// featured card when present.
+pub(crate) fn render_nav_html(links: &[TemplateLink], class: &str, aria_label: &str) -> String {
+    if links.is_empty() {
+        return String::new();
+    }
+    let items = render_nav_items(links, true);
+    format!(
+        "<nav class=\"{}\" aria-label=\"{}\"><ul class=\"wl-nav-list\">{items}</ul></nav>",
+        escape_html(class),
+        escape_html(aria_label)
+    )
+}
+
+/// Render a menu as a flat list (footer, sidebar, plugin slots —
+/// contract §7.1: a footer is a sitemap, not a nav, so children
+/// follow their parent flatly).
+pub(crate) fn render_nav_flat_html(links: &[TemplateLink], class: &str, aria_label: &str) -> String {
+    if links.is_empty() {
+        return String::new();
+    }
+    fn flat(links: &[TemplateLink], out: &mut Vec<String>) {
+        for link in links {
+            out.push(format!(
+                "<li><a href=\"{}\">{}</a></li>",
+                escape_html(&link.url),
+                escape_html(&link.title)
+            ));
+            flat(&link.children, out);
+        }
+    }
+    let mut items = Vec::new();
+    flat(links, &mut items);
+    format!(
+        "<nav class=\"{}\" aria-label=\"{}\"><ul class=\"wl-nav-list\">{}</ul></nav>",
+        escape_html(class),
+        escape_html(aria_label),
+        items.join("")
+    )
+}
+
+fn render_nav_items(links: &[TemplateLink], top_level: bool) -> String {
+    let mut out = String::new();
+    for link in links {
+        let has_children = !link.children.is_empty();
+        if let Some(mega) = &link.mega {
+            if top_level {
+                out.push_str(&render_mega_item(link, mega));
+                continue;
+            }
+        }
+        if has_children {
+            out.push_str(&format!(
+                "<li class=\"wl-has-children\"><a href=\"{}\" aria-haspopup=\"true\" aria-expanded=\"false\">{}</a><ul class=\"wl-submenu\">{}</ul></li>",
+                escape_html(&link.url),
+                escape_html(&link.title),
+                render_nav_items(&link.children, false)
+            ));
+        } else {
+            out.push_str(&format!(
+                "<li><a href=\"{}\">{}</a></li>",
+                escape_html(&link.url),
+                escape_html(&link.title)
+            ));
+        }
+    }
+    out
+}
+
+fn render_mega_item(link: &TemplateLink, mega: &TemplateMega) -> String {
+    let columns = wordless_kernel::menu::mega_columns(&link.children, mega.columns as usize);
+    let mut cols_html = String::new();
+    for column in columns {
+        let items = render_nav_items(column, false);
+        cols_html.push_str(&format!("<div class=\"wl-mega-column\"><ul>{items}</ul></div>"));
+    }
+    let featured_html = match &mega.featured {
+        Some(f) => format!(
+            "<a class=\"wl-mega-featured\" href=\"{}\"><span class=\"wl-mega-featured-kind\">{}</span><span class=\"wl-mega-featured-title\">{}</span></a>",
+            escape_html(&f.url),
+            escape_html(&f.kind),
+            escape_html(&f.title)
+        ),
+        None => String::new(),
+    };
+    format!(
+        "<li class=\"wl-has-children wl-mega\"><a href=\"{}\" aria-haspopup=\"true\" aria-expanded=\"false\">{}</a><div class=\"wl-mega-panel\"><div class=\"wl-mega-columns\">{cols_html}</div>{featured_html}</div></li>",
+        escape_html(&link.url),
+        escape_html(&link.title)
+    )
+}
+
+/// The mobile menu as a real bottom sheet / drawer (contract §7.1):
+/// a native `<details>` fixed to the bottom of the viewport on phone
+/// widths, with the mobile location's menu (or the header menu when
+/// no mobile menu is assigned — the caller passes the resolved list).
+/// Nested items are nested `<details>`; everything works without JS
+/// and is keyboard-operable through the `<summary>` toggles.
+pub(crate) fn render_mobile_drawer_html(links: &[TemplateLink]) -> String {
+    if links.is_empty() {
+        return String::new();
+    }
+    fn drawer_items(links: &[TemplateLink]) -> String {
+        let mut out = String::new();
+        for link in links {
+            if link.children.is_empty() {
+                out.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a></li>",
+                    escape_html(&link.url),
+                    escape_html(&link.title)
+                ));
+            } else {
+                out.push_str(&format!(
+                    "<li><details class=\"wl-mobile-submenu\"><summary>{}</summary><ul>{}</ul></details></li>",
+                    escape_html(&link.title),
+                    drawer_items(&link.children)
+                ));
+            }
+        }
+        out
+    }
+    format!(
+        "<details class=\"wl-mobile-nav\"><summary class=\"wl-mobile-nav-toggle\">Menu</summary><div class=\"wl-mobile-nav-sheet\"><ul class=\"wl-mobile-nav-list\">{}</ul></div></details>",
+        drawer_items(links)
+    )
+}
+
 fn render_blocks(
     blocks: &[TemplateBlock],
     ctx: &TemplateContext,
@@ -594,22 +784,40 @@ fn render_template_block(
             }
         }
         "navigation" => {
-            if ctx.nav.is_empty() {
+            // `{"location": "footer"}` (or `sidebar`, or a plugin
+            // location) renders that location's menu; no location
+            // means the header menu (contract §4). The header nav is
+            // followed by the mobile drawer, which shows the mobile
+            // menu or falls back to the header menu (contract §4.1).
+            let location = {
+                let l = attr_str("location");
+                if l.is_empty() { "header" } else { l }
+            };
+            let links: &[TemplateLink] = if location == "header" {
+                &ctx.nav
+            } else {
+                ctx.nav_menus.get(location).map(|v| v.as_slice()).unwrap_or(&[])
+            };
+            if location == "footer" || location == "sidebar" {
+                return render_nav_flat_html(links, "wp-block-navigation wl-footer-nav", "Secondary");
+            }
+            if location != "header" {
+                return render_nav_html(links, "wp-block-navigation", "Secondary");
+            }
+            if links.is_empty() {
                 return String::new();
             }
-            let items = ctx
-                .nav
-                .iter()
-                .map(|item| {
-                    format!(
-                        "<li><a href=\"{}\">{}</a></li>",
-                        escape_html(&item.url),
-                        escape_html(&item.title)
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("");
-            format!("<nav class=\"wp-block-navigation\" aria-label=\"Primary\"><ul>{items}</ul></nav>")
+            let mobile: &[TemplateLink] = ctx
+                .nav_menus
+                .get("mobile")
+                .map(|v| v.as_slice())
+                .filter(|v| !v.is_empty())
+                .unwrap_or(links);
+            format!(
+                "{}{}",
+                render_nav_html(links, "wp-block-navigation", "Primary"),
+                render_mobile_drawer_html(mobile)
+            )
         }
         "query" => {
             let posts = ctx.posts.clone().unwrap_or_default();
@@ -983,10 +1191,7 @@ mod tests {
         let mut ctx = TemplateContext::new(
             "Wordless",
             "A site",
-            vec![TemplateLink {
-                title: "Home".to_string(),
-                url: "/".to_string(),
-            }],
+            vec![TemplateLink::leaf("Home", "/")],
             TemplateKind::Home,
         );
         ctx.title = "Home".to_string();
@@ -1037,6 +1242,27 @@ mod tests {
             resolve_template_name(TemplateKind::Home, &home),
             Some("home.html".to_string())
         );
+        // P4: a product page uses the theme's product template when
+        // present, the page template when not, the index as the last
+        // resort inside the theme.
+        let with_product: HashSet<String> = ["product.html".to_string(), "page.html".to_string()]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            resolve_template_name(TemplateKind::Product, &with_product),
+            Some("product.html".to_string())
+        );
+        let no_product: HashSet<String> = ["page.html".to_string(), "index.html".to_string()]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            resolve_template_name(TemplateKind::Product, &no_product),
+            Some("page.html".to_string())
+        );
+        assert_eq!(
+            resolve_template_name(TemplateKind::Product, &empty),
+            None
+        );
     }
 
     #[test]
@@ -1080,6 +1306,29 @@ mod tests {
             rendered.html
         );
         assert!(rendered.html.contains("Powered by"), "{}", rendered.html);
+    }
+
+    #[test]
+    fn real_market_fallback_template_keeps_its_html_comment() {
+        // Integration-pass probe: the Market fallback's only marker
+        // distinguishing it from the default theme's page.html is
+        // its HTML comment — the renderer must preserve it.
+        let fallback = include_str!("../../../plugins/market/templates/product.html");
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "parts/header.html".to_string(),
+            "<header><!-- wp:site-title /--></header>".to_string(),
+        );
+        files.insert("parts/footer.html".to_string(), "<p>Footer</p>".to_string());
+        files.insert("templates/product.html".to_string(), fallback.to_string());
+        let mut ctx = ctx_home();
+        ctx.kind = TemplateKind::Product;
+        let rendered = render_template_file("product.html", &files, &ctx);
+        assert!(
+            rendered.html.contains("Market fallback template"),
+            "comment lost; html = {}",
+            rendered.html
+        );
     }
 
     #[test]

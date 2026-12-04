@@ -216,6 +216,7 @@ mod tests {
             filename: format!("file-{id}"),
             size: 10,
             alt: String::new(),
+            alt_missing: true,
         }
     }
 

@@ -18,19 +18,30 @@ use rusqlite::{params_from_iter, Connection};
 use serde_json::Value;
 use wordless_db::{Db, DbError, Param, Row, RunMeta};
 
-/// The P6 tables (migration `0012_p6.sql`). Keep in sync.
+/// The P6 tables (migration `0012_p6.sql`, rebuilt by `0019_p2.sql`
+/// for the v3 lifecycle: primary key `(site_id, slug)`, v3 statuses
+/// plus the legacy `loaded`/`disabled` values, `runtime_disabled`
+/// kill-switch column, manifest/migration/template records).
+/// Keep in sync with `migrations/0019_p2.sql`.
 pub const SCHEMA_P6: &str = "
 CREATE TABLE wl_extension_instances (
-  slug TEXT PRIMARY KEY,
+  site_id INTEGER NOT NULL DEFAULT 1,
+  slug TEXT NOT NULL,
   version TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'loaded' CHECK (status IN ('loaded', 'disabled')),
+  status TEXT NOT NULL DEFAULT 'inactive' CHECK (status IN ('inactive', 'activating', 'active', 'deactivating', 'failed', 'removed', 'loaded', 'disabled')),
   permissions_json TEXT NOT NULL DEFAULT '[]',
   script_key TEXT NOT NULL DEFAULT '',
   host_token_hash TEXT NOT NULL DEFAULT '',
   token_epoch INTEGER NOT NULL DEFAULT 0,
   dev_url TEXT,
+  manifest_json TEXT NOT NULL DEFAULT '',
+  migrations_applied_json TEXT NOT NULL DEFAULT '[]',
+  templates_json TEXT NOT NULL DEFAULT '',
+  failure_reason TEXT,
+  runtime_disabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (site_id, slug)
 );
 CREATE TABLE wl_extension_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

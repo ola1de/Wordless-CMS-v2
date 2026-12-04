@@ -9,6 +9,7 @@ wordless-kernel = { path = "../wordless-kernel" }
 wordless-db = { path = "../wordless-db" }
 wordless-multisite = { path = "../wordless-multisite" }
 wordless-themes = { path = "../wordless-themes" }
+wordless-toggles = { path = "../wordless-toggles" }
 # P3: shop pages (commerce money/types), and share links
 # (integrations social). The Elementor renderer left with the
 # 2026-11-20 split (it runs in the wordless-converter Worker); this
@@ -16,6 +17,15 @@ wordless-themes = { path = "../wordless-themes" }
 # in via RenderOptions.
 wordless-commerce = { path = "../wordless-commerce" }
 wordless-integrations = { path = "../wordless-integrations" }
+# P1: v3 document rendering resolves image-block media ids to public
+# URLs through the media service (get_media_record).
+wordless-media = { path = "../wordless-media" }
+# Layouts (Package B, docs/v3/05-layout-contract.md): theme layout
+# declarations, per-page resolution, diagram, layout CSS,
+# undeclared-region flagging, header/footer config.
+wordless-layouts = { path = "../wordless-layouts" }
+# Kernel 3: indexed search (wordless-search) for the public search page.
+wordless-search = { path = "../wordless-search" }
 # Size remedy (2026-11-20): the WooCommerce types left with the
 # split — the storefront reads Woo data through the kernel's
 # WooClient trait, passed in via RenderOptions (same pattern as the

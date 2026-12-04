@@ -14,6 +14,8 @@ pub mod crypto;
 pub mod envelope;
 pub mod error;
 pub mod html;
+pub mod http;
+pub mod menu;
 pub mod router;
 pub mod security;
 pub mod storage;
@@ -26,4 +28,5 @@ pub use envelope::RouteResponse;
 pub use error::{
     bad_request, conflict, forbidden, internal_error, not_found, unauthorized, WordlessError,
 };
+pub use http::{HttpClient, HttpError, HttpResponse};
 pub use router::{RequestContext, RouteOptions, Router};

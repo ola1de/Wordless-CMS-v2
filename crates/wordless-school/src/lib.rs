@@ -31,10 +31,16 @@
 //! return typed results; route handlers live in `wordless-worker`
 //! (`routes_p9.rs`).
 
+pub mod academics;
+pub mod admissions;
+pub mod attendance;
 pub mod courses;
 pub mod exams;
+pub mod fees;
 pub mod grading;
+pub mod people;
 pub mod questions;
+pub mod results;
 pub mod types;
 
 #[cfg(test)]

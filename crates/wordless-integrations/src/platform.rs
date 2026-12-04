@@ -2,9 +2,11 @@
 //! JS environment.
 //!
 //! `reqwest` does not work in Workers (no sockets), so outbound HTTP
-//! goes through `worker::Fetch` only. All other code talks to the
-//! [`HttpClient`] trait, so it stays testable on native targets with a
-//! fake.
+//! goes through `worker::Fetch` only. The [`HttpClient`] trait itself
+//! now lives in `wordless-kernel` (`kernel::http`) so the kernel mail
+//! service (`wordless-mail`) and this crate share one definition; this
+//! module re-exports it and keeps the real `worker::Fetch`
+//! implementation (`WorkerHttpClient`).
 //!
 //! Honest limit: v1's email provider used `AbortSignal.timeout(10000)`
 //! (a 10 s timeout). This client does not reproduce that timeout —
@@ -12,53 +14,10 @@
 //! API is wired here yet. A timeout wrapper is future work, not a
 //! silent claim.
 
+pub use wordless_kernel::http::{HttpClient, HttpError, HttpResponse};
+
 use async_trait::async_trait;
 use serde_json::Value;
-
-/// One HTTP response: status code plus the full body as text.
-#[derive(Debug, Clone)]
-pub struct HttpResponse {
-    pub status: u16,
-    pub body: String,
-}
-
-impl HttpResponse {
-    /// True for 2xx statuses (v1 treats any `res.ok` as delivered).
-    pub fn is_ok(&self) -> bool {
-        (200..300).contains(&self.status)
-    }
-}
-
-/// A transport failure (DNS, TLS, network, invalid URL, …) — as a
-/// plain message, never a secret. Non-2xx HTTP statuses are NOT
-/// errors here: they come back as [`HttpResponse`] so the caller can
-/// record the outcome (v1 records `failed` in the mail log).
-#[derive(Debug, Clone)]
-pub struct HttpError(pub String);
-
-impl std::fmt::Display for HttpError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for HttpError {}
-
-/// Minimal outbound HTTP surface this crate needs: one JSON POST
-/// with a Bearer token. `?Send` like the `Db` trait (the Workers
-/// runtime is single-threaded).
-#[async_trait(?Send)]
-pub trait HttpClient {
-    /// POST `body` as JSON to `url` with
-    /// `Authorization: Bearer <bearer_token>` and
-    /// `Content-Type: application/json`.
-    async fn post_json(
-        &self,
-        url: &str,
-        bearer_token: &str,
-        body: &Value,
-    ) -> Result<HttpResponse, HttpError>;
-}
 
 /// The real client: `worker::Fetch` on wasm32. On native targets it
 /// compiles to a stub that always fails — native code must inject a

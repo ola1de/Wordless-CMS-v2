@@ -35,8 +35,13 @@
 //! - Shop pages (`render_shop`, cart, checkout) live in `shop`
 //!   (P3, `wordless-commerce`).
 
+//! - `document` — v3 document JSON renderer (P1, 04-document-model.md).
+//!   A stored `post_content` that parses as `{ "version": 3, … }`
+//!   renders through here; everything else keeps the v2 block path.
+
 pub mod blocks;
 pub mod cache;
+pub mod document;
 pub mod feeds;
 pub mod pages;
 pub mod shop;

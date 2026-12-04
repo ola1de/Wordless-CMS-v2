@@ -1,0 +1,15 @@
+[package]
+name = "wordless-layouts"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 layouts (Package B): the layout contract (docs/v3/05-layout-contract.md) as pure, cargo-testable code — theme layout declarations, kernel defaults, per-page resolution, plugin layout registration + fallbacks, the live layout diagram, phone-first layout CSS, undeclared-region flagging, and the header/footer builder config. No D1, no Worker types."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

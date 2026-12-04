@@ -1,0 +1,22 @@
+[package]
+name = "wordless-notifications"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Notifications centre (new-plugins builder #2): one in-dashboard inbox for everything — comment awaiting moderation, new order, new subscription, failed mail, plugin update — with an email digest via the kernel Mail service. Kernel service, not a plugin: no manifest, no activation, always present. Pure logic over wordless-db — no Worker types, cargo-testable on native targets."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+wordless-mail = { path = "../wordless-mail" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,9 +1,20 @@
 //! Extension registry — D1 tables for P6 (`wl_extension_instances`,
-//! `wl_extension_runs`, `wl_extension_logs`, migration `0012_p6.sql`).
+//! `wl_extension_runs`, `wl_extension_logs`, migration `0012_p6.sql`,
+//! rebuilt by `0019_p2.sql` for the v3 lifecycle).
 //!
 //! The registry is the kill switch: [`InstanceStatus::Disabled`]
 //! instances are never dispatched, and the status is re-checked on
 //! every invocation (disabling stops hooks within one request).
+//!
+//! P2 (v3 lifecycle): the table's primary key is now
+//! `(site_id, slug)` and `status` holds the v3 lifecycle states
+//! (`inactive` / `activating` / `active` / `deactivating` /
+//! `failed` / `removed`). The P6 runtime view maps onto it:
+//! `Loaded` = status `active` with `runtime_disabled = 0`;
+//! `Disabled` = `runtime_disabled = 1` (the kill switch, whatever
+//! the lifecycle status is). The P6 runtime is network-level, so its
+//! rows live under `site_id = 1`; per-site activation state is the
+//! lifecycle module's concern (`crate::lifecycle`).
 //!
 //! Install metadata stays in `wl_extensions` (P3) — its `report_json`
 //! is the load gate's truth. This registry records only runtime state:
@@ -94,6 +105,23 @@ pub struct ExtensionLog {
     pub created_at: String,
 }
 
+/// Map a v3 lifecycle row to the P6 runtime status: kill-switched
+/// (`runtime_disabled = 1`) reads as `disabled`; lifecycle `active`
+/// (or legacy `loaded`) reads as `loaded`; any other lifecycle state
+/// reads as itself, which dispatch treats as "not loaded"
+/// (see `hooks.rs`: dispatch requires exactly `loaded`).
+fn runtime_status(row: &Row) -> String {
+    if row_int(row, "runtime_disabled") == 1 {
+        return "disabled".to_string();
+    }
+    let status = row_text(row, "status");
+    if status == "active" || status == "loaded" {
+        "loaded".to_string()
+    } else {
+        status
+    }
+}
+
 fn instance_from_row(row: &Row) -> ExtensionInstance {
     let permissions: Vec<String> =
         serde_json::from_str(&row_opt_text(row, "permissions_json").unwrap_or_default())
@@ -101,7 +129,7 @@ fn instance_from_row(row: &Row) -> ExtensionInstance {
     ExtensionInstance {
         slug: row_text(row, "slug"),
         version: row_text(row, "version"),
-        status: row_text(row, "status"),
+        status: runtime_status(row),
         permissions,
         script_key: row_text(row, "script_key"),
         host_token_hash: row_text(row, "host_token_hash"),
@@ -115,9 +143,37 @@ fn instance_from_row(row: &Row) -> ExtensionInstance {
 /// Record (or re-record) a loaded instance. Re-loading rotates the
 /// host token (the epoch increments, so [`crate::host::derive_host_token`]
 /// yields a new token) and replaces the granted permissions.
+///
+/// The P6 runtime is network-level: its rows live under `site_id = 1`.
+/// Loading also marks the lifecycle status `active` (a loaded plugin
+/// is an active one in the P6 flow).
 #[allow(clippy::too_many_arguments)]
 pub async fn record_instance(
     db: &dyn Db,
+    slug: &str,
+    version: &str,
+    permissions: &[Capability],
+    script_key: &str,
+    host_token_hash: &str,
+    dev_url: Option<&str>,
+) -> Result<ExtensionInstance, WordlessError> {
+    record_instance_for_site(
+        db,
+        1,
+        slug,
+        version,
+        permissions,
+        script_key,
+        host_token_hash,
+        dev_url,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn record_instance_for_site(
+    db: &dyn Db,
+    site_id: i64,
     slug: &str,
     version: &str,
     permissions: &[Capability],
@@ -130,14 +186,15 @@ pub async fn record_instance(
         serde_json::to_string(&permissions.iter().map(|c| c.id()).collect::<Vec<_>>())
             .map_err(|e| WordlessError::new("internal_error", 500, &e.to_string()))?;
     db.exec(
-        "INSERT INTO wl_extension_instances (slug, version, status, permissions_json, script_key, host_token_hash, token_epoch, dev_url, created_at, updated_at) \
-         VALUES (?, ?, 'loaded', ?, ?, ?, 0, ?, ?, ?) \
-         ON CONFLICT(slug) DO UPDATE SET version = excluded.version, status = 'loaded', \
+        "INSERT INTO wl_extension_instances (site_id, slug, version, status, permissions_json, script_key, host_token_hash, token_epoch, dev_url, runtime_disabled, created_at, updated_at) \
+         VALUES (?, ?, ?, 'active', ?, ?, ?, 0, ?, 0, ?, ?) \
+         ON CONFLICT(site_id, slug) DO UPDATE SET version = excluded.version, status = 'active', \
          permissions_json = excluded.permissions_json, script_key = excluded.script_key, \
-         host_token_hash = excluded.host_token_hash, \
+         host_token_hash = excluded.host_token_hash, runtime_disabled = 0, \
          token_epoch = wl_extension_instances.token_epoch + 1, \
          dev_url = excluded.dev_url, updated_at = excluded.updated_at",
         &[
+            Param::Integer(site_id),
             Param::Text(slug.to_string()),
             Param::Text(version.to_string()),
             Param::Text(permissions_json),
@@ -149,7 +206,7 @@ pub async fn record_instance(
         ],
     )
     .await?;
-    get_instance(db, slug).await?.ok_or_else(|| {
+    get_instance_for_site(db, site_id, slug).await?.ok_or_else(|| {
         WordlessError::new("internal_error", 500, "instance row missing after insert")
     })
 }
@@ -158,10 +215,18 @@ pub async fn get_instance(
     db: &dyn Db,
     slug: &str,
 ) -> Result<Option<ExtensionInstance>, WordlessError> {
+    get_instance_for_site(db, 1, slug).await
+}
+
+pub async fn get_instance_for_site(
+    db: &dyn Db,
+    site_id: i64,
+    slug: &str,
+) -> Result<Option<ExtensionInstance>, WordlessError> {
     let row = db
         .query_one(
-            "SELECT * FROM wl_extension_instances WHERE slug = ? LIMIT 1",
-            &[Param::Text(slug.to_string())],
+            "SELECT * FROM wl_extension_instances WHERE site_id = ? AND slug = ? LIMIT 1",
+            &[Param::Integer(site_id), Param::Text(slug.to_string())],
         )
         .await?;
     Ok(row.as_ref().map(instance_from_row))
@@ -170,7 +235,7 @@ pub async fn get_instance(
 pub async fn list_instances(db: &dyn Db) -> Result<Vec<ExtensionInstance>, WordlessError> {
     let rows = db
         .query_all(
-            "SELECT * FROM wl_extension_instances ORDER BY slug ASC",
+            "SELECT * FROM wl_extension_instances WHERE site_id = 1 ORDER BY slug ASC",
             &[],
         )
         .await?;
@@ -179,7 +244,10 @@ pub async fn list_instances(db: &dyn Db) -> Result<Vec<ExtensionInstance>, Wordl
 
 /// Set an instance's status. This is the kill switch: `disabled`
 /// takes effect on the very next invocation (status is re-read per
-/// dispatch — see [`crate::hooks`]).
+/// dispatch — see [`crate::hooks`]). Disabling sets
+/// `runtime_disabled = 1` and leaves the lifecycle status alone;
+/// enabling clears it and restores the lifecycle status to `active`
+/// (a load implies activation in the P6 flow).
 pub async fn set_instance_status(
     db: &dyn Db,
     slug: &str,
@@ -188,15 +256,22 @@ pub async fn set_instance_status(
     let existing = get_instance(db, slug)
         .await?
         .ok_or_else(|| WordlessError::new("not_found", 404, "extension instance not found"))?;
-    db.exec(
-        "UPDATE wl_extension_instances SET status = ?, updated_at = ? WHERE slug = ?",
-        &[
-            Param::Text(status.as_str().to_string()),
-            Param::Text(now_iso()),
-            Param::Text(slug.to_string()),
-        ],
-    )
-    .await?;
+    match status {
+        InstanceStatus::Disabled => {
+            db.exec(
+                "UPDATE wl_extension_instances SET runtime_disabled = 1, updated_at = ? WHERE site_id = 1 AND slug = ?",
+                &[Param::Text(now_iso()), Param::Text(slug.to_string())],
+            )
+            .await?;
+        }
+        InstanceStatus::Loaded => {
+            db.exec(
+                "UPDATE wl_extension_instances SET runtime_disabled = 0, status = 'active', updated_at = ? WHERE site_id = 1 AND slug = ?",
+                &[Param::Text(now_iso()), Param::Text(slug.to_string())],
+            )
+            .await?;
+        }
+    }
     Ok(ExtensionInstance {
         status: status.as_str().to_string(),
         ..existing
@@ -218,7 +293,7 @@ pub async fn set_instance_permissions(
         serde_json::to_string(&permissions.iter().map(|c| c.id()).collect::<Vec<_>>())
             .map_err(|e| WordlessError::new("internal_error", 500, &e.to_string()))?;
     db.exec(
-        "UPDATE wl_extension_instances SET permissions_json = ?, updated_at = ? WHERE slug = ?",
+        "UPDATE wl_extension_instances SET permissions_json = ?, updated_at = ? WHERE site_id = 1 AND slug = ?",
         &[
             Param::Text(permissions_json),
             Param::Text(now_iso()),
@@ -238,7 +313,7 @@ pub async fn set_instance_permissions(
 pub async fn delete_instance(db: &dyn Db, slug: &str) -> Result<bool, WordlessError> {
     let meta = db
         .exec(
-            "DELETE FROM wl_extension_instances WHERE slug = ?",
+            "DELETE FROM wl_extension_instances WHERE site_id = 1 AND slug = ?",
             &[Param::Text(slug.to_string())],
         )
         .await?;

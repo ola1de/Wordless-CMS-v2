@@ -109,6 +109,13 @@ pub fn derivative_key(media_id: i64, width: i64, format: &str) -> String {
 /// One media-library record — v1 `MediaRecord`, same JSON shape
 /// (`id, title, slug, mimeType, objectKey, authorId, date, url,
 /// filename, size, alt`).
+///
+/// Kernel 3: `altMissing` — true when the item has no alt text and
+/// is not marked decorative. The admin lists these for fixing, and
+/// the v3 document validator already refuses an image block whose
+/// alt is empty without `decorative: true` (04 §2.2). Alt text is
+/// never auto-filled from the file name: a missing alt is a visible
+/// gap, not a silent guess.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaRecord {
@@ -123,6 +130,7 @@ pub struct MediaRecord {
     pub filename: String,
     pub size: i64,
     pub alt: String,
+    pub alt_missing: bool,
 }
 
 impl MediaRecord {
@@ -156,6 +164,12 @@ pub struct UploadMediaInput {
     pub data: Vec<u8>,
     pub author_id: i64,
     pub alt: Option<String>,
+    /// Kernel 3: true when the image is decorative (a spacer, a
+    /// background texture). A decorative image needs no alt text and
+    /// is not flagged `altMissing`. An image that is neither given
+    /// alt text nor marked decorative uploads fine but is flagged —
+    /// the flag, not a silent auto-fill, is the enforcement.
+    pub decorative: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -163,6 +177,8 @@ struct AttachmentMeta {
     filename: String,
     size: i64,
     alt: String,
+    #[serde(default)]
+    decorative: bool,
 }
 
 /// Minimal `wp_posts` row for an attachment (the fields media needs).
@@ -508,6 +524,14 @@ fn parse_meta(raw: &Value) -> AttachmentMeta {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string(),
+        // Half-landed edit by the media builder (2026-12-04): the
+        // `decorative` field was added to AttachmentMeta but this
+        // literal was not updated. Completed mechanically here so the
+        // workspace compiles; the media builder owns the review.
+        decorative: parsed
+            .get("decorative")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
     }
 }
 
@@ -559,7 +583,7 @@ async fn write_meta(
             Param::Integer(post_id),
             Param::Text(METADATA_KEY.to_string()),
             Param::Text(
-                json!({ "filename": meta.filename, "size": meta.size, "alt": meta.alt })
+                json!({ "filename": meta.filename, "size": meta.size, "alt": meta.alt, "decorative": meta.decorative })
                     .to_string(),
             ),
         ],
@@ -585,6 +609,7 @@ fn to_record(post: &PostRow, object_key: &str, meta: &AttachmentMeta) -> MediaRe
         filename: meta.filename.clone(),
         size: meta.size,
         alt: meta.alt.clone(),
+        alt_missing: meta.alt.trim().is_empty() && !meta.decorative,
     }
 }
 
@@ -625,6 +650,7 @@ pub async fn upload_media(
             .as_ref()
             .map(|a| a.trim().to_string())
             .unwrap_or_default(),
+        decorative: input.decorative,
     };
     write_meta(db, site_id, post.id, &key, &meta).await?;
     Ok(to_record(&post, &key, &meta))
@@ -702,11 +728,17 @@ pub async fn rename_media_object(
             .to_string(),
         size: meta.size,
         alt: meta.alt,
+        // Half-landed edit by the media builder (2026-12-04): the
+        // `decorative` field was added to AttachmentMeta but this
+        // literal was not updated. A rename preserves the flag, same
+        // as the alt-update path below; the media builder owns the
+        // review.
+        decorative: meta.decorative,
     };
     db.exec("UPDATE wp_postmeta SET meta_value = ? WHERE post_id = ? AND meta_key = ? AND site_id = ?",
         &[
             Param::Text(
-                json!({ "filename": updated_meta.filename, "size": updated_meta.size, "alt": updated_meta.alt })
+                json!({ "filename": updated_meta.filename, "size": updated_meta.size, "alt": updated_meta.alt, "decorative": updated_meta.decorative })
                     .to_string(),
             ),
             Param::Integer(record.id),
@@ -786,16 +818,20 @@ pub async fn update_media_alt(
         return Err(not_found(&format!("Media item {id} not found.")));
     };
     let clean_alt: String = alt.trim().chars().take(500).collect();
+    // Preserve the decorative flag: setting alt text must not
+    // silently unmark a decorative image (or vice versa).
+    let (_key, existing) = read_meta(db, site_id, id).await?;
     let meta = AttachmentMeta {
         filename: record.filename.clone(),
         size: record.size,
         alt: clean_alt.clone(),
+        decorative: existing.decorative,
     };
     db.exec(
         "UPDATE wp_postmeta SET meta_value = ? WHERE post_id = ? AND meta_key = ? AND site_id = ?",
         &[
             Param::Text(
-                json!({ "filename": meta.filename, "size": meta.size, "alt": meta.alt })
+                json!({ "filename": meta.filename, "size": meta.size, "alt": meta.alt, "decorative": meta.decorative })
                     .to_string(),
             ),
             Param::Integer(id),
@@ -805,7 +841,8 @@ pub async fn update_media_alt(
     )
     .await?;
     Ok(MediaRecord {
-        alt: clean_alt,
+        alt: clean_alt.clone(),
+        alt_missing: clean_alt.trim().is_empty() && !meta.decorative,
         ..record
     })
 }
@@ -1070,6 +1107,7 @@ mod tests {
             data: data.to_vec(),
             author_id: 1,
             alt: None,
+            decorative: false,
         }
     }
 
@@ -1127,6 +1165,7 @@ mod tests {
             assert!(record.url.ends_with("-My-Photo.PNG"));
             assert_eq!(record.size, PNG.len() as i64);
             assert_eq!(record.alt, "A test photo");
+            assert!(!record.alt_missing, "alt text present");
             assert_eq!(record.filename, "My-Photo.PNG");
             assert!(store.contains(&record.object_key));
             assert!(!record.object_key.contains('/'), "v1 keys are flat");
@@ -1157,6 +1196,13 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(updated.alt, "New alt text");
+            assert!(!updated.alt_missing);
+            // Clearing the alt text flags the record again — the flag
+            // is the enforcement, never a silent auto-fill.
+            let cleared = update_media_alt(&db, 1, record.id, "   ")
+                .await
+                .unwrap();
+            assert!(cleared.alt_missing);
             let err = update_media_alt(&db, 1, 9999, "x").await.unwrap_err();
             assert_eq!(err.status, 404);
             assert!(err.message.contains("Media item 9999 not found."));
@@ -1179,6 +1225,36 @@ mod tests {
                     .status,
                 404
             );
+        });
+    }
+
+    #[test]
+    fn decorative_upload_is_not_flagged_but_plain_upload_is() {
+        block_on(async {
+            let db = FakeDb::new();
+            let store = FakeStore::new();
+            // No alt, not decorative: flagged.
+            let plain = upload_media(&db, 1, &store, upload_input("plain.png", "image/png", PNG))
+                .await
+                .unwrap();
+            assert!(plain.alt_missing);
+            // No alt, explicitly decorative: not flagged.
+            let deco = upload_media(
+                &db,
+                1,
+                &store,
+                UploadMediaInput {
+                    decorative: true,
+                    ..upload_input("spacer.png", "image/png", PNG)
+                },
+            )
+            .await
+            .unwrap();
+            assert!(!deco.alt_missing);
+            // The flag survives a read-back: it is stored meta, not
+            // a render-time guess.
+            let read_back = get_media_record(&db, 1, deco.id).await.unwrap().unwrap();
+            assert!(!read_back.alt_missing);
         });
     }
 

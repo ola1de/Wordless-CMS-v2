@@ -41,11 +41,25 @@ use wordless_kernel::error::{not_found, WordlessError};
 use wordless_kernel::woo_client::WooClient;
 
 use crate::blocks::{escape_html, plain_text_excerpt, render_content};
+use crate::document::{is_v3_document, render_document};
 use crate::feeds::site_url;
 use crate::templates::{
-    render_template_file, resolve_template_name, themed_document, TemplateContext, TemplateKind,
-    TemplateLink, TemplatePostData, TemplateTerm,
+    render_mobile_drawer_html, render_nav_flat_html, render_nav_html, render_template_file,
+    themed_document, TemplateContext, TemplateFeatured, TemplateKind, TemplateLink,
+    TemplateMega, TemplatePostData, TemplateTerm,
 };
+// Layouts (Package B, docs/v3/05-layout-contract.md): the layout
+// contract as code — resolution, diagram, CSS, region flagging,
+// header/footer config.
+use wordless_layouts::{
+    all_fallback_layouts, flag_undeclared_regions, layout_css, parse_theme_layouts,
+    resolve_layout, select_template, shell_classes, undeclared_region_comment,
+    HeaderFooterConfig, Layout, MenuLocation, PageLayoutChoice, Region, ResolvedLayout,
+    SidebarSide,
+};
+
+/// The postmeta key a page's layout choice is stored under (05 §5).
+pub const LAYOUT_META_KEY: &str = "_wl_layout";
 
 /// Elementor rendering is implemented (P3, `wordless-elementor` — in
 /// the wordless-converter Worker since the 2026-11-20 split).
@@ -172,11 +186,69 @@ pub struct Comment {
     pub children: Vec<Comment>,
 }
 
-/// A primary-nav item (v1 `NavItem`: title + url).
+/// The featured object of a mega-menu panel (contract §6): a live
+/// post, product or course, resolved at render time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavFeatured {
+    pub title: String,
+    pub url: String,
+    /// `post` | `product` | `course`.
+    pub kind: String,
+}
+
+/// A mega-menu panel on a top-level nav item (contract §6). The
+/// panel's columns are built from the item's `children`; `featured`
+/// is one extra card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavMega {
+    pub columns: u8,
+    pub featured: Option<NavFeatured>,
+}
+
+/// A nav item (v1 `NavItem`: title + url), now a tree: `children`
+/// nest to any depth for dropdowns, and a top-level item may carry a
+/// mega-menu panel (contract §6). Visibility filtering has already
+/// happened by the time a `NavItem` exists — a hidden item (and its
+/// subtree) never reaches the renderer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NavItem {
     pub title: String,
     pub url: String,
+    pub children: Vec<NavItem>,
+    pub mega: Option<NavMega>,
+}
+
+impl NavItem {
+    pub fn leaf(title: &str, url: &str) -> Self {
+        Self {
+            title: title.to_string(),
+            url: url.to_string(),
+            children: Vec::new(),
+            mega: None,
+        }
+    }
+}
+
+/// Who is viewing a public page (contract §5). The worker builds this
+/// from the request session; anonymous is the default.
+#[derive(Debug, Clone, Default)]
+pub struct Viewer {
+    pub logged_in: bool,
+    /// Kernel role slug, `None` when signed out.
+    pub role: Option<String>,
+}
+
+impl Viewer {
+    pub fn anonymous() -> Self {
+        Self::default()
+    }
+
+    pub fn signed_in(role: &str) -> Self {
+        Self {
+            logged_in: true,
+            role: Some(role.to_string()),
+        }
+    }
 }
 
 /// The active theme as loaded by `wordless-themes` (`loadActiveTheme`).
@@ -225,6 +297,34 @@ pub struct RenderOptions {
     /// `None` → the plain add-to-cart form / no shipping-method
     /// selector (public pages never 500 on a missing Woo Worker).
     pub woo_client: Option<Rc<dyn WooClient>>,
+    /// Layouts (Package B, docs/v3/05-layout-contract.md §5): the
+    /// page's stored `_wl_layout` postmeta value (raw JSON string),
+    /// read by the worker in `render_post_page`. `None` → the kind
+    /// default layout. An invalid value is ignored at resolve time.
+    pub layout_choice: Option<String>,
+    /// Layouts (§8): the site's header/footer builder config
+    /// (`wl_header_footer` option), loaded best-effort by the worker.
+    /// `None` → the defaults (primary menu, search on, no buttons).
+    pub header_footer: Option<wordless_layouts::HeaderFooterConfig>,
+    /// The site id this render is for (multisite). The layout shell
+    /// needs it for sidebar content (recent posts + categories).
+    /// `0` means unknown — the sidebar renders empty.
+    pub site_id: i64,
+    /// Who is viewing the page (contract §5). The worker builds this
+    /// from the request session; the default is anonymous. Menu
+    /// visibility is evaluated from this, never from browser state.
+    pub viewer: Viewer,
+    /// Plugin fallback template (contract 03 §3.3 step 2, integration
+    /// pass): `(template file name, content)` — e.g. `("product.html",
+    /// <the Market fallback>)`. The renderer injects it into the
+    /// theme's files only when the theme ships no template of that
+    /// name, so precedence is theme template, then plugin fallback,
+    /// then the theme's `index.html`. `None` means no fallback is
+    /// supplied for this page (core kinds, or a plugin page rendered
+    /// outside the block renderer). The worker supplies the content
+    /// from `wordless_extensions::first_party_template`; this crate
+    /// never reads plugin files itself.
+    pub plugin_fallback_template: Option<(String, String)>,
 }
 
 impl std::fmt::Debug for RenderOptions {
@@ -238,6 +338,17 @@ impl std::fmt::Debug for RenderOptions {
                 &self.converter.as_ref().map(|_| "ConverterClient"),
             )
             .field("woo_client", &self.woo_client.as_ref().map(|_| "WooClient"))
+            .field("layout_choice", &self.layout_choice)
+            .field("header_footer", &self.header_footer)
+            .field("site_id", &self.site_id)
+            .field("viewer", &self.viewer)
+            .field(
+                "plugin_fallback_template",
+                &self
+                    .plugin_fallback_template
+                    .as_ref()
+                    .map(|(name, _)| name.as_str()),
+            )
             .finish()
     }
 }
@@ -465,8 +576,13 @@ fn escape_like(q: &str) -> String {
     out
 }
 
-/// Search published posts/pages. Port of v1 `searchPosts` (title
-/// matches first, then date; `q` must be 1–200 chars).
+/// Search published posts/pages (Kernel 3: the maintained token
+/// index in `wordless-search`, not a LIKE scan of `wp_posts`).
+/// Title matches rank first (weight 3), then body (1), then newest.
+/// When the index holds no rows for the site yet (pre-0027 content
+/// never rebuilt), the legacy LIKE scan runs instead — the search
+/// page does not advertise which path ran; the API does
+/// (`fallbackUsed` on `/api/search`).
 pub async fn search_posts(
     db: &dyn Db,
     site_id: i64,
@@ -484,6 +600,39 @@ pub async fn search_posts(
     }
     let page = page.max(1);
     let per_page = per_page.clamp(1, 100);
+    let indexed = wordless_search::indexed_count(db, site_id).await?;
+    if indexed > 0 {
+        let kinds = [wordless_search::KIND_POST, wordless_search::KIND_PAGE];
+        let hits = wordless_search::search(db, site_id, q, Some(&kinds), page, per_page).await?;
+        let mut posts = Vec::new();
+        for hit in &hits.results {
+            if let Some(post) = get_post_by_id(db, site_id, hit.entity_id).await? {
+                if post.status == "publish" {
+                    posts.push(post);
+                }
+            }
+        }
+        return Ok(PostListResult {
+            posts,
+            total: hits.total,
+            page: hits.page,
+            per_page: hits.per_page,
+            total_pages: hits.total_pages,
+        });
+    }
+    search_posts_like(db, site_id, q, page, per_page).await
+}
+
+/// Legacy LIKE search — fallback only, while a site's index is empty
+/// (see `search_posts`). Kept verbatim from the v1 port so the
+/// fallback behaves exactly as search did before Kernel 3.
+async fn search_posts_like(
+    db: &dyn Db,
+    site_id: i64,
+    q: &str,
+    page: i64,
+    per_page: i64,
+) -> Result<PostListResult, WordlessError> {
     let like = format!("%{}%", escape_like(q));
     let where_sql = "WHERE site_id = ? AND post_status = 'publish' AND post_type IN ('post', 'page') \
         AND (post_title LIKE ? ESCAPE '\\' OR post_content LIKE ? ESCAPE '\\')";
@@ -765,15 +914,47 @@ pub async fn get_posts_per_page(db: &dyn Db, site_id: i64) -> Result<i64, Wordle
     Ok(n.clamp(1, 100))
 }
 
-pub(crate) async fn nav_items(db: &dyn Db, site_id: i64) -> Result<Vec<NavItem>, WordlessError> {
-    // v1: menu assigned to location "primary" (option
-    // `nav_menu_locations`, JSON map location -> term_taxonomy_id);
-    // items are `nav_menu_item` posts linked by term relationship,
-    // nested by parent, then flattened [item, ...children].
+/// The menu assigned to a location, as a tree for this viewer
+/// (contract §4, §5, §6).
+///
+/// Location keys are the contract §4 keys (`header`, `mobile`,
+/// `footer`, `sidebar`, plugin `slug:name`); the v2 key `primary`
+/// still resolves to `header`. Items the viewer may not see are
+/// dropped with their whole subtree, before nesting. Mega-menu
+/// configs are resolved to panels (columns from the item's children,
+/// featured object resolved live).
+/// Slugs of the plugins active on this site (`wl_extension_instances`
+/// status = 'active'). `None` when the lookup fails (e.g. the table
+/// does not exist yet on a fresh install) — the caller then hides
+/// nothing, so a DB problem never strips a menu. Mirrors
+/// `wordless_extensions::is_plugin_active` (no row = inactive) without
+/// taking the dependency.
+async fn active_plugin_slugs(
+    db: &dyn Db,
+    site_id: i64,
+) -> Option<std::collections::HashSet<String>> {
+    let rows = db
+        .prepare(
+            "SELECT slug FROM wl_extension_instances WHERE site_id = ? AND status = 'active'",
+        )
+        .bind(vec![Param::Integer(site_id)])
+        .all::<Row>()
+        .await
+        .ok()?;
+    Some(rows.iter().map(|r| row_text(r, "slug")).collect())
+}
+
+pub(crate) async fn nav_items(
+    db: &dyn Db,
+    site_id: i64,
+    location: &str,
+    viewer: &Viewer,
+) -> Result<Vec<NavItem>, WordlessError> {
+    let canonical = wordless_kernel::menu::canonical_location_key(location).into_owned();
     let locations: Value = wordless_multisite::get_site_option(db, site_id, "nav_menu_locations", Value::Object(Default::default()))
         .await
         .map_err(WordlessError::from)?;
-    let Some(menu_id) = locations.get("primary").and_then(|v| v.as_i64()) else {
+    let Some(menu_id) = locations.get(&canonical).and_then(|v| v.as_i64()) else {
         return Ok(Vec::new());
     };
     let term = match get_term_by_taxonomy_id(db, site_id, menu_id).await? {
@@ -797,21 +978,20 @@ pub(crate) async fn nav_items(db: &dyn Db, site_id: i64) -> Result<Vec<NavItem>,
         id: i64,
         title: String,
         parent_id: i64,
+        url: String,
+        visibility: wordless_kernel::menu::Visibility,
+        mega: Option<wordless_kernel::menu::MegaConfig>,
+        /// Plugin slug for `plugin` items (`_menu_item_object`,
+        /// contract 07 §2); `None` for every other item type, and
+        /// for plugin items that name no plugin (shown, fail-open).
+        plugin_slug: Option<String>,
     }
     let mut raw: Vec<RawItem> = Vec::new();
     for row in &rows {
-        raw.push(RawItem {
-            id: row_int(row, "ID"),
-            title: row_text(row, "post_title"),
-            parent_id: row_int(row, "post_parent"),
-        });
-    }
-    // Resolve each item's URL from its postmeta.
-    let mut items: Vec<(NavItem, i64, i64)> = Vec::new(); // (item, id, parent_id)
-    for r in &raw {
+        let id = row_int(row, "ID");
         let meta_rows: Vec<Row> = db
             .prepare("SELECT meta_key, meta_value FROM wp_postmeta WHERE post_id = ?")
-            .bind(vec![Param::Integer(r.id)])
+            .bind(vec![Param::Integer(id)])
             .all::<Row>()
             .await
             .map_err(WordlessError::from)?;
@@ -823,66 +1003,237 @@ pub(crate) async fn nav_items(db: &dyn Db, site_id: i64) -> Result<Vec<NavItem>,
             .get("_menu_item_type")
             .map(|s| s.as_str())
             .unwrap_or("custom");
-        let url = if item_type == "custom" {
-            meta.get("_menu_item_url")
-                .cloned()
-                .unwrap_or_else(|| "#".to_string())
-        } else {
-            let object_id: i64 = meta
-                .get("_menu_item_object_id")
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0);
-            if object_id == 0 {
-                "#".to_string()
-            } else if item_type == "post" || item_type == "page" {
-                match get_post_by_id(db, site_id, object_id).await? {
-                    Some(post) => post_url(db, site_id, &post).await?,
-                    None => "#".to_string(),
-                }
-            } else if item_type == "term" {
-                match get_term_by_taxonomy_id(db, site_id, object_id).await? {
-                    Some(term) => term_url(&term.taxonomy, &term.slug),
-                    None => "#".to_string(),
-                }
-            } else {
-                meta.get("_menu_item_url")
+        let url = nav_item_url(db, site_id, item_type, &meta).await?;
+        raw.push(RawItem {
+            id,
+            title: row_text(row, "post_title"),
+            parent_id: row_int(row, "post_parent"),
+            url,
+            visibility: wordless_kernel::menu::Visibility::parse(
+                meta.get(wordless_kernel::menu::VISIBILITY_META_KEY)
+                    .map(|s| s.as_str()),
+            ),
+            mega: wordless_kernel::menu::MegaConfig::parse(
+                meta.get(wordless_kernel::menu::MEGA_META_KEY)
+                    .map(|s| s.as_str()),
+            ),
+            plugin_slug: if item_type == "plugin" {
+                meta.get("_menu_item_object")
+                    .filter(|s| !s.trim().is_empty())
                     .cloned()
-                    .unwrap_or_else(|| "#".to_string())
-            }
-        };
-        items.push((
-            NavItem {
-                title: r.title.clone(),
-                url,
+            } else {
+                None
             },
-            r.id,
-            r.parent_id,
-        ));
+        });
     }
-    // Nest, then flatten [item, ...children] like v1's navItems
-    // (one level: grandchildren are dropped by v1's flatMap too —
-    // it maps each item to {title, url} only).
-    let mut ordered: Vec<NavItem> = Vec::new();
-    let mut emitted: std::collections::HashSet<i64> = Default::default();
-    for (item, id, parent_id) in &items {
-        if *parent_id != 0 {
-            continue; // emitted with its parent below
+    // Integration pass (contract 07 §2, as amended): a `plugin` menu
+    // item names its plugin in `_menu_item_object`; while that plugin
+    // is inactive the item is hidden from the public render (the
+    // admin builder still lists it, marked "Plugin inactive").
+    // Custom links are user content and are never hidden, whatever
+    // they point at — a user-placed /shop link stays visible. The
+    // lookup runs once per menu, only when the menu actually has
+    // plugin items, and a lookup failure hides nothing (fail-open).
+    let active_plugins = if raw.iter().any(|r| r.plugin_slug.is_some()) {
+        active_plugin_slugs(db, site_id).await
+    } else {
+        None
+    };
+    // Visibility first: drop hidden items before nesting (contract
+    // §5). Note the nesting below promotes an item whose parent was
+    // dropped to top level (the orphan rule) — a hidden parent does
+    // not hide its visible children. Plugin-inactive items drop at
+    // the same stage, with the same orphan behaviour.
+    let visible: Vec<&RawItem> = raw
+        .iter()
+        .filter(|r| {
+            r.visibility
+                .is_visible(viewer.logged_in, viewer.role.as_deref())
+                && r.plugin_slug.as_ref().map_or(true, |slug| {
+                    active_plugins
+                        .as_ref()
+                        .map_or(true, |set| set.contains(slug))
+                })
+        })
+        .collect();
+    let visible_ids: std::collections::HashSet<i64> = visible.iter().map(|r| r.id).collect();
+    // An item whose parent is not among the visible items becomes
+    // a root (orphan rule): that covers deleted parents and parents
+    // dropped by visibility or by plugin-inactivity alike.
+    fn build(
+        items: &[&RawItem],
+        ids: &std::collections::HashSet<i64>,
+        parent_id: i64,
+    ) -> Vec<(i64, NavItem, Option<wordless_kernel::menu::MegaConfig>)> {
+        items
+            .iter()
+            .filter(|r| {
+                r.parent_id == parent_id
+                    || (parent_id == 0 && (r.parent_id == 0 || !ids.contains(&r.parent_id)))
+            })
+            .map(|r| {
+                let children = build(items, ids, r.id);
+                (
+                    r.id,
+                    NavItem {
+                        title: r.title.clone(),
+                        url: r.url.clone(),
+                        children: children.into_iter().map(|(_, c, _)| c).collect(),
+                        mega: None,
+                    },
+                    r.mega.clone(),
+                )
+            })
+            .collect()
+    }
+    let tree = build(&visible, &visible_ids, 0);
+    // Resolve mega panels (top level only, contract §6). The
+    // featured object resolves live; a deleted/unpublished object
+    // drops the card, never the panel.
+    let mut out: Vec<NavItem> = Vec::new();
+    for (_, mut item, mega) in tree {
+        if let Some(cfg) = mega {
+            let featured = match &cfg.featured {
+                Some(f) => resolve_nav_featured(db, site_id, &f.kind, f.object_id).await?,
+                None => None,
+            };
+            item.mega = Some(NavMega {
+                columns: cfg.columns,
+                featured,
+            });
         }
-        ordered.push(item.clone());
-        emitted.insert(*id);
-        for (child, cid, cparent) in &items {
-            if *cparent == *id {
-                ordered.push(child.clone());
-                emitted.insert(*cid);
+        out.push(item);
+    }
+    Ok(out)
+}
+
+/// Resolve one nav item's URL from its postmeta (same rules as the
+/// CMS service's `resolve_item_url`, re-implemented here because
+/// this crate does not depend on `wordless-cms`).
+async fn nav_item_url(
+    db: &dyn Db,
+    site_id: i64,
+    item_type: &str,
+    meta: &std::collections::HashMap<String, String>,
+) -> Result<String, WordlessError> {
+    if item_type == "custom" || item_type == "plugin" {
+        return Ok(meta
+            .get("_menu_item_url")
+            .cloned()
+            .unwrap_or_else(|| "#".to_string()));
+    }
+    let object_id: i64 = meta
+        .get("_menu_item_object_id")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    if object_id == 0 {
+        return Ok("#".to_string());
+    }
+    if item_type == "post" || item_type == "page" {
+        return Ok(match get_post_by_id(db, site_id, object_id).await? {
+            Some(post) => post_url(db, site_id, &post).await?,
+            None => "#".to_string(),
+        });
+    }
+    if item_type == "term" {
+        return Ok(match get_term_by_taxonomy_id(db, site_id, object_id).await? {
+            Some(term) => term_url(&term.taxonomy, &term.slug),
+            None => "#".to_string(),
+        });
+    }
+    if item_type == "product" {
+        let row: Option<Row> = db
+            .prepare("SELECT slug, status FROM wl_products WHERE id = ? LIMIT 1")
+            .bind(vec![Param::Integer(object_id)])
+            .first()
+            .await
+            .map_err(WordlessError::from)
+            .ok()
+            .flatten();
+        return Ok(match row {
+            Some(r) if row_text(&r, "status") == "published" => {
+                format!("/shop/{}", row_text(&r, "slug"))
             }
-        }
+            _ => "#".to_string(),
+        });
     }
-    for (item, id, _) in &items {
-        if !emitted.contains(id) {
-            ordered.push(item.clone());
-        }
+    if item_type == "course" {
+        let row: Option<Row> = db
+            .prepare("SELECT slug, status FROM wl_courses WHERE id = ? LIMIT 1")
+            .bind(vec![Param::Integer(object_id)])
+            .first()
+            .await
+            .map_err(WordlessError::from)
+            .ok()
+            .flatten();
+        return Ok(match row {
+            Some(r) if row_text(&r, "status") == "published" => {
+                format!("/school/courses/{}", row_text(&r, "slug"))
+            }
+            _ => "#".to_string(),
+        });
     }
-    Ok(ordered)
+    Ok(meta
+        .get("_menu_item_url")
+        .cloned()
+        .unwrap_or_else(|| "#".to_string()))
+}
+
+/// Resolve a mega-menu featured object to its live title + URL
+/// (contract §6). `None` when the object is missing or unpublished.
+async fn resolve_nav_featured(
+    db: &dyn Db,
+    site_id: i64,
+    kind: &str,
+    object_id: i64,
+) -> Result<Option<NavFeatured>, WordlessError> {
+    match kind {
+        "post" => Ok(match get_post_by_id(db, site_id, object_id).await? {
+            Some(post) if post.status == "publish" => Some(NavFeatured {
+                title: post.title.clone(),
+                url: post_url(db, site_id, &post).await?,
+                kind: "post".to_string(),
+            }),
+            _ => None,
+        }),
+        "product" => {
+            let row: Option<Row> = db
+                .prepare("SELECT name, slug, status FROM wl_products WHERE id = ? LIMIT 1")
+                .bind(vec![Param::Integer(object_id)])
+                .first()
+                .await
+                .map_err(WordlessError::from)
+                .ok()
+                .flatten();
+            Ok(match row {
+                Some(r) if row_text(&r, "status") == "published" => Some(NavFeatured {
+                    title: row_text(&r, "name"),
+                    url: format!("/shop/{}", row_text(&r, "slug")),
+                    kind: "product".to_string(),
+                }),
+                _ => None,
+            })
+        }
+        "course" => {
+            let row: Option<Row> = db
+                .prepare("SELECT title, slug, status FROM wl_courses WHERE id = ? LIMIT 1")
+                .bind(vec![Param::Integer(object_id)])
+                .first()
+                .await
+                .map_err(WordlessError::from)
+                .ok()
+                .flatten();
+            Ok(match row {
+                Some(r) if row_text(&r, "status") == "published" => Some(NavFeatured {
+                    title: row_text(&r, "title"),
+                    url: format!("/school/courses/{}", row_text(&r, "slug")),
+                    kind: "course".to_string(),
+                }),
+                _ => None,
+            })
+        }
+        _ => Ok(None),
+    }
 }
 
 // ------------------------------------------------------------ rendering bits
@@ -971,7 +1322,13 @@ pub fn share_links(page_url: &str, title: &str) -> Vec<(String, String)> {
 /// Analytics snippet, or `None` when unconfigured (v1
 /// `buildAnalyticsSnippet`: option `wl_integration_analytics`,
 /// `{provider: "ga4"|"plausible", measurementId}`).
-pub async fn build_analytics_snippet(db: &dyn Db) -> Result<Option<String>, WordlessError> {
+/// Toggles (docs/v3/06-toggles-contract.md §7): `None` also when the
+/// Analytics switch is off for this site — the provider stays
+/// configured in Integrations, but nothing is injected.
+pub async fn build_analytics_snippet(db: &dyn Db, site_id: i64) -> Result<Option<String>, WordlessError> {
+    if !wordless_toggles::analytics_enabled(db, site_id).await {
+        return Ok(None);
+    }
     let config: Value = get_option(
         db,
         "wl_integration_analytics",
@@ -1040,10 +1397,11 @@ pub async fn has_elementor_data(db: &dyn Db, site_id: i64, post_id: i64) -> Resu
 /// layout is used instead of the block content; otherwise the normal
 /// block renderer runs (v1 rule).
 ///
-/// Split (2026-11-20): the Elementor rendering runs in the
-/// wordless-converter Worker. When no converter is configured, or the
-/// converter call fails, the post falls back to block content — a
-/// public page never 500s on a missing converter.
+/// P1: a v3 document (`04-document-model.md` — stored `post_content`
+/// that parses as `{ "version": 3, … }`) renders through the document
+/// renderer, with image/gallery media ids resolved to public URLs
+/// through the media service. v2 block-comment HTML and classic HTML
+/// keep the legacy path, unchanged.
 pub async fn render_post_content(
     db: &dyn Db,
     site_id: i64,
@@ -1073,6 +1431,39 @@ pub async fn render_post_content(
                 }
             }
         }
+    }
+    if is_v3_document(&post.content) {
+        let doc: Value = serde_json::from_str(post.content.trim_start())
+            .unwrap_or(Value::Null);
+        // Resolve every media id the document references up front (one
+        // query each — a document rarely carries many images); the
+        // renderer itself stays a pure function over the map.
+        let mut urls: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
+        if let Some(blocks) = doc.get("blocks").and_then(Value::as_array) {
+            let mut ids: Vec<i64> = Vec::new();
+            for block in blocks {
+                let attrs = block.get("attrs");
+                if let Some(id) = attrs.and_then(|a| a.get("mediaId")).and_then(Value::as_i64) {
+                    ids.push(id);
+                }
+                if let Some(list) = attrs.and_then(|a| a.get("mediaIds")).and_then(Value::as_array)
+                {
+                    ids.extend(list.iter().filter_map(Value::as_i64));
+                }
+            }
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                if let Ok(Some(record)) =
+                    wordless_media::get_media_record(db, site_id, id).await
+                {
+                    if !record.url.is_empty() {
+                        urls.insert(id, record.url);
+                    }
+                }
+            }
+        }
+        return Ok(render_document(&doc, &|id| urls.get(&id).cloned()));
     }
     Ok(render_content(&post.content))
 }
@@ -1118,6 +1509,290 @@ async fn to_template_post(
 /// The built-in default theme layout (v1 `src/modules/render/theme.ts`
 /// `layout`). Clean semantic HTML + minimal inline CSS. All
 /// interpolated text is escaped here; renderers pass raw strings.
+// ------------------------------------------------------------ layouts
+//
+// Layouts (Package B, docs/v3/05-layout-contract.md). Resolution
+// never fails: the worst case is the kernel default for the kind, so
+// a theme switch can never leave a page unstyled.
+//
+// NOTE on plugin layouts: the renderer resolves theme + kernel
+// layouts here. Plugin layouts (registered at activation, 05 §9)
+// are merged by the worker's layouts API for the admin picker; the
+// plugin page renderers (P3/P4: shop/school/social) must pass their
+// plugin's layouts into `resolve_layout` when they render a plugin
+// kind — the resolver's `plugin_layouts` parameter exists for that.
+
+/// Resolve the layout for one page render from the active theme's
+/// `theme.json` and the page's stored `_wl_layout` choice.
+pub fn resolve_page_layout(opts: &RenderOptions, kind: &str) -> ResolvedLayout {
+    let theme_json: Value = opts
+        .theme
+        .as_ref()
+        .and_then(|t| t.files.get("theme.json"))
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or(Value::Null);
+    let theme_set = parse_theme_layouts(&theme_json);
+    let choice: Option<PageLayoutChoice> = opts
+        .layout_choice
+        .as_deref()
+        .and_then(PageLayoutChoice::parse_lenient);
+    // Integration pass: pass the kernel's per-plugin fallback layouts
+    // (05 §9) so a plugin kind (product/course/exam/profile) resolves
+    // to its fallback layout — whose template is None — instead of
+    // falling through to the kernel-default "page" layout. That last
+    // resort carries template "page.html", and select_template lets a
+    // layout template win before the kind-default candidates, so
+    // without this the plugin-fallback template (contract 03 §3.3
+    // step 2) would never be selected on a theme that ships
+    // page.html — which is every theme. Theme layouts still win
+    // first, and a stored choice still wins first; the fallback
+    // layouts only cover plugin kinds, so core kinds resolve exactly
+    // as before.
+    resolve_layout(
+        &theme_set,
+        &[],
+        &all_fallback_layouts(),
+        kind,
+        choice.as_ref(),
+    )
+}
+
+/// The current year, for the footer copyright (03 §4: real site name
+/// and year). Civil-date conversion from the Unix clock, no date
+/// dependency (Howard Hinnant's algorithm).
+pub fn current_year() -> i64 {
+    // Platform clock (05 §7): `std::time::SystemTime::now()` PANICS
+    // on the Workers wasm target (`std::sys::time::unsupported`) —
+    // every page through the layout shell hung live on 2026-12-04
+    // while passing `cargo test` natively. Use the kernel clock,
+    // which is `js_sys::Date::now()` on wasm32 and SystemTime
+    // natively. Howard Hinnant's days-from-civil algorithm, as in
+    // `wordless_kernel::time` (whose `civil_from_days` is private).
+    let secs = (wordless_kernel::time::now_ms() / 1000) as i64;
+    let days = secs.div_euclid(86_400) + 719_468;
+    let era = days.div_euclid(146_097);
+    let doe = days.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    era * 400 + yoe
+}
+
+/// Sidebar content for the kernel fallback shell (05 §7 step 2):
+/// recent posts + categories — real data, never placeholder text.
+/// Only called when the resolved layout actually declares a sidebar.
+pub(crate) async fn sidebar_html(db: &dyn Db, site_id: i64, viewer: &Viewer) -> String {
+    let mut sections: Vec<String> = Vec::new();
+    // Menus (07 §4.1): the sidebar location's menu, first, when one
+    // is assigned. It renders as a plain vertical list.
+    if let Ok(items) = nav_items(db, site_id, "sidebar", viewer).await {
+        if !items.is_empty() {
+            let links = template_nav(&items);
+            sections.push(format!(
+                "<section><h2>Menu</h2>{}</section>",
+                render_nav_flat_html(&links, "wl-side-nav", "Sidebar")
+            ));
+        }
+    }
+    if let Ok(result) = list_posts(db, site_id, "publish", "post", 1, 5).await {
+        if !result.posts.is_empty() {
+            let items = result
+                .posts
+                .iter()
+                .map(|p| {
+                    format!(
+                        "<li><a href=\"{}\">{}</a></li>",
+                        escape_html(&p.slug),
+                        escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("");
+            sections.push(format!(
+                "<section><h2>Recent posts</h2><ul>{items}</ul></section>"
+            ));
+        }
+    }
+    let cats: Vec<Row> = db
+        .prepare(
+            "SELECT t.name, t.slug FROM wp_terms t JOIN wp_term_taxonomy tt ON tt.term_id = t.term_id \
+             WHERE tt.taxonomy = 'category' AND tt.count > 0 ORDER BY t.name ASC LIMIT 20",
+        )
+        .all::<Row>()
+        .await
+        .unwrap_or_default();
+    if !cats.is_empty() {
+        let items = cats
+            .iter()
+            .map(|r| {
+                format!(
+                    "<li><a href=\"/category/{}\">{}</a></li>",
+                    escape_html(&row_text(r, "slug")),
+                    escape_html(&row_text(r, "name"))
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        sections.push(format!(
+            "<section><h2>Categories</h2><ul>{items}</ul></section>"
+        ));
+    }
+    sections.join("")
+}
+
+/// The layout-aware page shell (05 §7): the kernel fallback shell
+/// that renders a resolved layout directly — header (from the
+/// header/footer config, §8), optional hero band, the content grid
+/// with its sidebar, and the footer with the real site name and year.
+/// The layout CSS (§4, phone-first, tokens only) is emitted in
+/// `head_extra` by the caller. `hero` is pre-rendered hero HTML (list
+/// kinds only — single/page carry their title in the article);
+/// `sidebar` is pre-rendered sidebar HTML, or `None` when the layout
+/// has no sidebar.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_page(
+    title: &str,
+    site_name: &str,
+    description: &str,
+    nav: &[NavItem],
+    body: &str,
+    head_extra: Option<&str>,
+    stylesheet_href: Option<&str>,
+    layout: &Layout,
+    header_footer: &HeaderFooterConfig,
+    hero: Option<&str>,
+    sidebar: Option<&str>,
+    mobile_nav: &[NavItem],
+    footer_nav: &[NavItem],
+) -> String {
+    // Menus (07 §7): the header nav renders as a tree (dropdowns +
+    // mega panels); the mobile drawer shows the mobile menu, or the
+    // header menu when no mobile menu is assigned. The footer shows
+    // the footer menu when assigned; otherwise the header menu when
+    // the header/footer builder places the menu in the footer
+    // (MenuLocation::Secondary), else nothing.
+    let nav_links = template_nav(nav);
+    let nav_html = if nav.is_empty() || header_footer.menu_location == MenuLocation::None {
+        String::new()
+    } else if header_footer.menu_location == MenuLocation::Primary {
+        format!(
+            "{}{}",
+            render_nav_html(&nav_links, "wl-nav", "Primary"),
+            render_mobile_drawer_html(&template_nav(
+                if mobile_nav.is_empty() { nav } else { mobile_nav }
+            ))
+        )
+    } else {
+        String::new()
+    };
+    let footer_nav_html = if !footer_nav.is_empty() {
+        render_nav_flat_html(&template_nav(footer_nav), "wl-footer-nav", "Secondary")
+    } else if header_footer.menu_location == MenuLocation::Secondary && !nav.is_empty() {
+        render_nav_flat_html(&nav_links, "wl-footer-nav", "Secondary")
+    } else {
+        String::new()
+    };
+    let style = match stylesheet_href {
+        Some(href) => format!(
+            "<link rel=\"stylesheet\" href=\"{}\">",
+            escape_html(href)
+        ),
+        None => format!("<style>{DEFAULT_CSS}</style>"),
+    };
+    let layout_style = format!("<style>{}</style>", layout_css(layout));
+    let head = match head_extra {
+        Some(extra) if !extra.is_empty() => format!("{extra}\n{layout_style}"),
+        _ => layout_style,
+    };
+    let announcement = match &header_footer.announcement_bar {
+        Some(bar) => {
+            let text = escape_html(&bar.text);
+            match &bar.url {
+                Some(url) => format!(
+                    "<div class=\"wl-announcement\" data-wl-region=\"announcement\"><a href=\"{}\">{text}</a></div>",
+                    escape_html(url)
+                ),
+                None => format!(
+                    "<div class=\"wl-announcement\" data-wl-region=\"announcement\">{text}</div>"
+                ),
+            }
+        }
+        None => String::new(),
+    };
+    let brand = match &header_footer.logo {
+        Some(logo) => format!(
+            "<a class=\"brand\" href=\"/\"><img src=\"{}\" alt=\"{}\"></a>",
+            escape_html(logo),
+            escape_html(site_name)
+        ),
+        None => format!(
+            "<a class=\"brand\" href=\"/\">{}</a>",
+            escape_html(site_name)
+        ),
+    };
+    let search = if header_footer.show_search {
+        "<form role=\"search\" action=\"/search\" method=\"get\"><label>Search <input type=\"search\" name=\"q\" placeholder=\"Search\"></label><button type=\"submit\">Search</button></form>".to_string()
+    } else {
+        String::new()
+    };
+    let buttons = if header_footer.buttons.is_empty() {
+        String::new()
+    } else {
+        let items = header_footer
+            .buttons
+            .iter()
+            .map(|b| {
+                format!(
+                    "<a class=\"wl-header-button\" href=\"{}\">{}</a>",
+                    escape_html(&b.url),
+                    escape_html(&b.label)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        format!("<div class=\"wl-header-buttons\">{items}</div>")
+    };
+    let hero_html = hero.unwrap_or("");
+    // The sidebar region name for the data attribute is the closed-set
+    // name (05 §2): sidebar-left / sidebar-right.
+    let sidebar_region = match layout.sidebar() {
+        SidebarSide::Left => "sidebar-left",
+        SidebarSide::Right => "sidebar-right",
+        SidebarSide::None => "",
+    };
+    let sidebar_html = match (layout.sidebar(), sidebar) {
+        (SidebarSide::None, _) => String::new(),
+        (_, Some(html)) if !html.is_empty() => format!(
+            "<aside class=\"wl-sidebar\" aria-label=\"Sidebar\" data-wl-region=\"{sidebar_region}\">{html}</aside>"
+        ),
+        (_, _) => String::new(),
+    };
+    let tagline = if description.is_empty() {
+        String::new()
+    } else {
+        format!("<p class=\"tagline\">{}</p>", escape_html(description))
+    };
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title} — {site_name}</title>\n<meta name=\"description\" content=\"{description}\">\n{head}\n{style}\n</head>\n<body>\n{announcement}<header class=\"site\" data-wl-region=\"header\">\n  {brand}\n  {tagline}\n  {nav_html}\n  {search}\n  {buttons}\n</header>\n{hero_html}<div class=\"{classes}\" data-wl-layout=\"{layout_slug}\">\n<main data-wl-region=\"content\">\n{body}\n</main>\n{sidebar_html}</div>\n<footer class=\"site\" data-wl-region=\"footer\">{footer_nav}<p>© {year} {site_name} · Powered by <a href=\"/admin\">Wordless</a></p></footer>\n</body>\n</html>",
+        title = escape_html(title),
+        site_name = escape_html(site_name),
+        description = escape_html(description),
+        head = head,
+        style = style,
+        announcement = announcement,
+        brand = brand,
+        tagline = tagline,
+        nav_html = nav_html,
+        search = search,
+        buttons = buttons,
+        hero_html = hero_html,
+        classes = shell_classes(layout),
+        layout_slug = escape_html(&layout.slug),
+        body = body,
+        sidebar_html = sidebar_html,
+        footer_nav = footer_nav_html,
+        year = current_year(),
+    )
+}
+
 pub fn layout(
     title: &str,
     site_name: &str,
@@ -1127,21 +1802,19 @@ pub fn layout(
     head_extra: Option<&str>,
     stylesheet_href: Option<&str>,
 ) -> String {
+    // Menus (07 §7): tree nav (dropdowns + mega panels) plus the
+    // mobile drawer, which shows the header menu here — the M2
+    // layout predates locations, so there is no separate mobile menu
+    // to show. The block-theme and layout_page paths show the
+    // assigned mobile menu.
     let nav_html = if nav.is_empty() {
         String::new()
     } else {
-        let items = nav
-            .iter()
-            .map(|item| {
-                format!(
-                    "<li><a href=\"{}\">{}</a></li>",
-                    escape_html(&item.url),
-                    escape_html(&item.title)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("");
-        format!("<nav aria-label=\"Primary\"><ul>{items}</ul></nav>")
+        format!(
+            "{}{}",
+            render_nav_html(&template_nav(nav), "wl-nav", "Primary"),
+            render_mobile_drawer_html(&template_nav(nav))
+        )
     };
     let style = match stylesheet_href {
         Some(href) => format!("<link rel=\"stylesheet\" href=\"{}\">", escape_html(href)),
@@ -1216,6 +1889,38 @@ pub const DEFAULT_CSS: &str = r#"
   form.comment-form input:focus, form.comment-form textarea:focus { outline: none; border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,0.22); }
   form.comment-form button { margin-top: 16px; padding: 10px 20px; background: #0d9488; color: #fff; border: 0; border-radius: 999px; font-weight: 600; cursor: pointer; }
   footer.site { border-top: 1px solid #e6edeb; padding: 24px; color: #64748b; font-size: 14px; text-align: center; }
+  /* ---- menus (07 §7): dropdowns, mega panel, mobile drawer ---- */
+  /* Zero JavaScript: dropdowns open on :hover / :focus-within, the
+     mobile drawer is a native <details> bottom sheet. */
+  .wl-nav .wl-nav-list { position: relative; }
+  .wl-nav .wl-has-children { position: relative; }
+  .wl-nav .wl-submenu { display: none; position: absolute; top: 100%; left: 0; min-width: 200px; margin: 0; padding: 8px 0; list-style: none; background: #fff; border: 1px solid #e6edeb; border-radius: 12px; box-shadow: 0 4px 12px rgba(17,24,39,0.12); z-index: 30; flex-direction: column; }
+  .wl-nav .wl-submenu li a { display: block; padding: 8px 16px; border-radius: 0; }
+  .wl-nav .wl-submenu .wl-submenu { top: 0; left: 100%; }
+  .wl-nav .wl-has-children:hover > .wl-submenu, .wl-nav .wl-has-children:focus-within > .wl-submenu { display: flex; }
+  .wl-nav .wl-mega-panel { display: none; position: absolute; top: 100%; left: 0; right: 0; min-width: 560px; padding: 16px; background: #fff; border: 1px solid #e6edeb; border-radius: 12px; box-shadow: 0 4px 12px rgba(17,24,39,0.12); z-index: 30; }
+  .wl-nav .wl-mega:hover > .wl-mega-panel, .wl-nav .wl-mega:focus-within > .wl-mega-panel { display: block; }
+  .wl-mega-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; }
+  .wl-mega-column ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .wl-mega-column li a { display: block; padding: 6px 8px; border-radius: 8px; }
+  .wl-mega-featured { display: block; margin-top: 16px; padding: 12px 16px; border: 1px solid #e6edeb; border-radius: 12px; text-decoration: none; }
+  .wl-mega-featured-kind { display: block; font-size: 12px; text-transform: uppercase; color: #64748b; }
+  .wl-mega-featured-title { font-weight: 700; }
+  .wl-mobile-nav { display: none; }
+  .wl-footer-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .wl-footer-nav a { color: #64748b; text-decoration: none; font-size: 14px; padding: 6px 12px; }
+  .wl-side-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  @media (max-width: 640px) {
+    .wl-nav { display: none; }
+    .wl-mobile-nav { display: block; margin-top: 12px; }
+    .wl-mobile-nav-toggle { display: inline-block; padding: 10px 20px; background: #0d9488; color: #fff; border: 0; border-radius: 999px; font-weight: 600; cursor: pointer; list-style: none; }
+    .wl-mobile-nav-toggle::-webkit-details-marker { display: none; }
+    .wl-mobile-nav[open] .wl-mobile-nav-sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 75vh; overflow-y: auto; background: #fff; border-top: 1px solid #e6edeb; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 12px rgba(17,24,39,0.12); padding: 16px 24px 32px; z-index: 40; }
+    .wl-mobile-nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    .wl-mobile-nav-list a, .wl-mobile-submenu summary { display: block; padding: 12px 8px; font-weight: 600; cursor: pointer; }
+    .wl-mobile-submenu ul { list-style: none; margin: 0; padding: 0 0 0 16px; }
+    .wl-mega-panel { position: static; min-width: 0; box-shadow: none; border: 0; padding: 0; }
+  }
 "#;
 
 // ------------------------------------------------------------ finish_page
@@ -1230,15 +1935,53 @@ pub(crate) struct FallbackPage {
     pub status: u16,
 }
 
+/// Kernel 3 — PWA head tags for every public page: the install
+/// manifest plus the service-worker registration. The registration
+/// script is 141 bytes inline and registers nothing when the browser
+/// has no service-worker support; the worker itself (`/sw.js`) is a
+/// separate fetch and is not counted in the page's JS budget. The
+/// theme colour is the P0 accent (#1D4ED8).
+pub fn pwa_head_tags() -> &'static str {
+    // No inline script: the v1 render vector test asserts no literal
+    // `<script>` in rendered HTML, and the SW registration already
+    // lives in the external /wl-client.js (served by the worker,
+    // `CLIENT_JS` in wordless-worker/src/pwa.rs). An external
+    // `<script src=…>` tag does not trip that assertion.
+    "<link rel=\"manifest\" href=\"/manifest.webmanifest\">\n<meta name=\"theme-color\" content=\"#1D4ED8\">\n<script src=\"/wl-client.js\" defer></script>"
+}
+
 pub(crate) async fn finish_page(
     db: &dyn Db,
     opts: &RenderOptions,
-    ctx: TemplateContext,
+    mut ctx: TemplateContext,
     fallback: FallbackPage,
     extra_body: Option<String>,
 ) -> Result<RenderedPage, WordlessError> {
     let status = fallback.status;
-    let analytics = build_analytics_snippet(db).await?;
+    let analytics = build_analytics_snippet(db, opts.site_id).await?;
+    // Layouts (05 §7 step 1): resolve before rendering. Resolution
+    // never fails — the worst case is the kernel default for the kind.
+    let resolved = resolve_page_layout(opts, ctx.kind.as_str());
+    let header_footer = opts.header_footer.clone().unwrap_or_default();
+    // Menus (07 §4, §5): the other locations for this viewer. The
+    // mobile menu falls back to the header menu when unassigned; the
+    // footer menu is empty when unassigned. Best-effort: a menu
+    // failure never fails the page — the nav just renders empty.
+    let mobile_nav_items = nav_items(db, opts.site_id, "mobile", &opts.viewer)
+        .await
+        .unwrap_or_default();
+    let mobile_nav_items = if mobile_nav_items.is_empty() {
+        fallback.nav.clone()
+    } else {
+        mobile_nav_items
+    };
+    let footer_nav_items = nav_items(db, opts.site_id, "footer", &opts.viewer)
+        .await
+        .unwrap_or_default();
+    ctx.nav_menus
+        .insert("mobile".to_string(), template_nav(&mobile_nav_items));
+    ctx.nav_menus
+        .insert("footer".to_string(), template_nav(&footer_nav_items));
     // Effective title/description: the coordinator-supplied SEO
     // values replace the fallback values (v1 `buildPageSeo`).
     let (title, description, seo_head) = match &opts.seo {
@@ -1266,6 +2009,8 @@ pub(crate) async fn finish_page(
         if let Some(a) = &analytics {
             parts.push(a.clone());
         }
+        // Kernel 3: PWA tags on every public page (manifest + SW).
+        parts.push(pwa_head_tags().to_string());
         if parts.is_empty() {
             None
         } else {
@@ -1284,25 +2029,108 @@ pub(crate) async fn finish_page(
         }
         _ => fallback.body.clone(),
     };
+    // Layouts (§7 step 2): the sidebar renders only when the resolved
+    // layout declares one; the hero band renders only on list kinds
+    // (single/page carry their title in the article).
+    let sidebar: Option<String> = if resolved.layout.sidebar() == SidebarSide::None {
+        None
+    } else {
+        let html = sidebar_html(db, opts.site_id, &opts.viewer).await;
+        if html.is_empty() {
+            None
+        } else {
+            Some(html)
+        }
+    };
+    let hero: Option<String> = if resolved.layout.has_region(Region::Hero)
+        && matches!(
+            ctx.kind,
+            TemplateKind::Home | TemplateKind::Archive | TemplateKind::Search | TemplateKind::NotFound
+        )
+    {
+        let tagline = if description.is_empty() {
+            String::new()
+        } else {
+            format!("<p>{}</p>", escape_html(&description))
+        };
+        Some(format!(
+            "<section class=\"wl-hero\" data-wl-region=\"hero\"><h1>{}</h1>{tagline}</section>",
+            escape_html(&title)
+        ))
+    } else {
+        None
+    };
     if let Some(theme) = &opts.theme {
         let mut href = format!("/theme.css?v={}", theme.stylesheet_hash);
         if let Some(token) = &opts.preview_token {
             href.push_str(&format!("&wl_preview={}", encode_uri_component(token)));
         }
         if theme.kind == "block" {
-            let available: std::collections::HashSet<String> = theme
-                .files
+            // Plugin fallback (contract 03 §3.3 step 2): when the
+            // theme ships no template of the fallback's name, the
+            // fallback content stands in for it — the theme's own
+            // template always wins, and the fallback beats the
+            // theme's index.html (select_template's kind-default
+            // candidates). The injected file renders against the
+            // theme's own parts (header/footer), so the page keeps
+            // the theme's chrome on the theme's tokens. No clone
+            // when there is no fallback or the theme already ships
+            // the template.
+            let owned_files: Option<BTreeMap<String, String>>;
+            let files: &BTreeMap<String, String> =
+                match &opts.plugin_fallback_template {
+                    Some((name, content)) => {
+                        let key = format!("templates/{name}");
+                        if theme.files.contains_key(&key) {
+                            &theme.files
+                        } else {
+                            let mut merged = theme.files.clone();
+                            merged.insert(key, content.clone());
+                            owned_files = Some(merged);
+                            owned_files.as_ref().unwrap()
+                        }
+                    }
+                    None => &theme.files,
+                };
+            let available: std::collections::HashSet<String> = files
                 .keys()
                 .filter(|k| k.starts_with("templates/"))
                 .map(|k| k["templates/".len()..].to_string())
                 .collect();
-            if let Some(name) = resolve_template_name(ctx.kind, &available) {
-                let rendered = render_template_file(&name, &theme.files, &ctx);
+            // Layouts (§6): the resolved layout's template wins when
+            // the theme ships it; otherwise the kind-default hierarchy.
+            if let Some(name) = select_template(ctx.kind.as_str(), &available, &resolved) {
+                let rendered = render_template_file(&name, files, &ctx);
                 let themed_body = match &opts.seo {
                     Some(seo) if !seo.breadcrumbs_html.is_empty() => {
                         format!("{}{}", seo.breadcrumbs_html, rendered.html)
                     }
                     _ => rendered.html.clone(),
+                };
+                // Layouts (§2, §7 step 3): flag template regions the
+                // resolved layout does not declare — flagged, not
+                // silently rendered. The page still renders. Scan the
+                // template source (rendering replaces template-part
+                // comments with the part content) plus the rendered
+                // HTML (for data-wl-region attributes in parts).
+                let template_source = files
+                    .get(&format!("templates/{name}"))
+                    .cloned()
+                    .unwrap_or_default();
+                let mut scan = template_source;
+                scan.push_str(&rendered.html);
+                let flags = flag_undeclared_regions(&scan, &name, &resolved.layout);
+                let themed_body = if flags.is_empty() {
+                    themed_body
+                } else {
+                    let comments = flags
+                        .iter()
+                        .map(|f| {
+                            undeclared_region_comment(&f.region, &f.template, &resolved.layout.slug)
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    format!("{comments}\n{themed_body}")
                 };
                 let head_extra = {
                     let mut parts: Vec<String> = Vec::new();
@@ -1312,6 +2140,8 @@ pub(crate) async fn finish_page(
                     if let Some(a) = &analytics {
                         parts.push(a.clone());
                     }
+                    // Kernel 3: PWA tags on the themed path too.
+                    parts.push(pwa_head_tags().to_string());
                     if parts.is_empty() {
                         None
                     } else {
@@ -1338,7 +2168,7 @@ pub(crate) async fn finish_page(
         }
         return Ok(RenderedPage {
             status,
-            html: layout(
+            html: layout_page(
                 &title,
                 &fallback.site_name,
                 &description,
@@ -1346,12 +2176,18 @@ pub(crate) async fn finish_page(
                 &body_with_crumbs,
                 fallback_head.as_deref(),
                 Some(&href),
+                &resolved.layout,
+                &header_footer,
+                hero.as_deref(),
+                sidebar.as_deref(),
+                &mobile_nav_items,
+                &footer_nav_items,
             ),
         });
     }
     Ok(RenderedPage {
         status,
-        html: layout(
+        html: layout_page(
             &title,
             &fallback.site_name,
             &description,
@@ -1359,6 +2195,12 @@ pub(crate) async fn finish_page(
             &body_with_crumbs,
             fallback_head.as_deref(),
             None,
+            &resolved.layout,
+            &header_footer,
+            hero.as_deref(),
+            sidebar.as_deref(),
+            &mobile_nav_items,
+            &footer_nav_items,
         ),
     })
 }
@@ -1368,6 +2210,15 @@ pub(crate) fn template_nav(nav: &[NavItem]) -> Vec<TemplateLink> {
         .map(|n| TemplateLink {
             title: n.title.clone(),
             url: n.url.clone(),
+            children: template_nav(&n.children),
+            mega: n.mega.as_ref().map(|m| TemplateMega {
+                columns: m.columns,
+                featured: m.featured.as_ref().map(|f| TemplateFeatured {
+                    title: f.title.clone(),
+                    url: f.url.clone(),
+                    kind: f.kind.clone(),
+                }),
+            }),
         })
         .collect()
 }
@@ -1521,7 +2372,7 @@ pub async fn render_home(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let per_page = get_posts_per_page(db, site_id).await?;
     let result = list_posts(db, site_id, "publish", "post", page, per_page).await?;
     let body = if result.posts.is_empty() {
@@ -1572,7 +2423,7 @@ pub async fn render_single(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let comments = if post.comment_status == "open" || post.comment_count > 0 {
         comments_html(db, site_id, post).await?
     } else {
@@ -1588,7 +2439,7 @@ pub async fn render_single(
         },
     );
     let share_html = format!(
-        "<section class=\"share\"><h2>Share this</h2><p>{}</p></section>",
+        "<section class=\"share\" data-wl-region=\"after-content\"><h2>Share this</h2><p>{}</p></section>",
         share
             .iter()
             .map(|(label, url)| format!(
@@ -1654,7 +2505,7 @@ pub async fn render_page(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let post_data = to_template_post(db, site_id, post, false, opts.converter.as_deref()).await?;
     let body = format!(
         "<article>\n<h1>{}</h1>\n{}\n</article>",
@@ -1711,7 +2562,7 @@ pub async fn render_term_archive(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let per_page = get_posts_per_page(db, site_id).await?;
     let result = list_posts_by_term(db, site_id, term.term_taxonomy_id, page, per_page).await?;
     let kind = if term.taxonomy == "category" {
@@ -1784,7 +2635,7 @@ pub async fn render_date_archive(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let prefix = match month {
         Some(m) => format!("{year}-{m:02}"),
         None => format!("{year}"),
@@ -1856,7 +2707,7 @@ pub async fn render_post_type_archive(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let per_page = get_posts_per_page(db, site_id).await?;
     let result = list_posts(db, site_id, "publish", post_type_slug, page, per_page).await?;
     let base = format!("/{rewrite_slug}");
@@ -1910,11 +2761,18 @@ pub async fn render_search_page(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let per_page = get_posts_per_page(db, site_id).await?;
     let result = search_posts(db, site_id, query, page, per_page).await?;
+    // Kernel 3: products and courses from the same index, shown as
+    // their own sections under the post results. The search form
+    // carries a suggestions datalist fed by /api/search/suggest —
+    // wired by the external /wl-client.js (PWA client script), never
+    // by an inline <script> here: public pages carry no inline
+    // scripts (the v1 render vector test asserts that).
     let mut body = format!(
-        "<h1>Search results for &ldquo;{}&rdquo;</h1>",
+        "<form role=\"search\" method=\"get\" action=\"/search\"><label for=\"wl-search-q\">Search</label> <input id=\"wl-search-q\" name=\"q\" type=\"search\" value=\"{}\" list=\"wl-suggest\" autocomplete=\"off\"><datalist id=\"wl-suggest\"></datalist> <button type=\"submit\">Search</button></form>\n<h1>Search results for &ldquo;{}&rdquo;</h1>",
+        escape_html(query),
         escape_html(query)
     );
     body.push_str(&format!(
@@ -1930,6 +2788,36 @@ pub async fn render_search_page(
             "/search",
             &format!("&q={}", encode_uri_component(query)),
         ));
+    }
+    if wordless_search::indexed_count(db, site_id).await? > 0 {
+        let kinds = [wordless_search::KIND_PRODUCT, wordless_search::KIND_COURSE];
+        if let Ok(extra) = wordless_search::search(db, site_id, query, Some(&kinds), 1, 10).await
+        {
+            let mut products: Vec<&wordless_search::SearchHit> = Vec::new();
+            let mut courses: Vec<&wordless_search::SearchHit> = Vec::new();
+            for hit in &extra.results {
+                if hit.entity_kind == wordless_search::KIND_PRODUCT {
+                    products.push(hit);
+                } else if hit.entity_kind == wordless_search::KIND_COURSE {
+                    courses.push(hit);
+                }
+            }
+            for (heading, hits) in [("Products", products), ("Courses", courses)] {
+                if hits.is_empty() {
+                    continue;
+                }
+                body.push_str(&format!("<h2>{heading}</h2><ul>"));
+                for hit in hits {
+                    body.push_str(&format!(
+                        "<li><a href=\"{}\">{}</a><p>{}</p></li>",
+                        escape_html(&hit.url),
+                        escape_html(&hit.title),
+                        escape_html(&hit.excerpt)
+                    ));
+                }
+                body.push_str("</ul>");
+            }
+        }
     }
     let mut posts: Vec<TemplatePostData> = Vec::new();
     for p in &result.posts {
@@ -1971,7 +2859,7 @@ pub async fn render_not_found(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let mut ctx = TemplateContext::new(
         &site_name,
         &site_description,
@@ -2143,6 +3031,11 @@ mod tests {
                 preview_token: None,
                 converter: None,
                 woo_client: None,
+                layout_choice: None,
+                header_footer: None,
+                site_id: 1,
+                viewer: Viewer::anonymous(),
+                plugin_fallback_template: None,
             };
             let page = render_home(&db, 1, 1, &opts).await.unwrap();
             assert!(
@@ -2381,6 +3274,555 @@ mod tests {
             );
             assert_eq!(term_url("category", "news"), "/category/news");
             assert_eq!(term_url("post_tag", "x"), "/post_tag/x");
+        });
+    }
+
+    // Layouts (Package B, docs/v3/05-layout-contract.md).
+
+    fn theme_json_with_layouts() -> String {
+        serde_json::json!({
+            "settings": { "layout": { "contentSize": "720px", "wideSize": "1140px" } },
+            "wordless": { "layouts": [
+                { "slug": "single-post", "name": "Single Post", "kinds": ["single"],
+                  "template": "single.html",
+                  "regions": ["header", "content", "sidebar-right", "after-content", "footer"],
+                  "width": "narrow" },
+                { "slug": "landing", "name": "Landing", "kinds": ["page"],
+                  "template": "page.html",
+                  "regions": ["header", "hero", "content", "footer"],
+                  "width": "full" }
+            ]}
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn layout_shell_renders_sidebar_right_narrow_and_footer_year() {
+        let layouts = wordless_layouts::kernel_default_layouts();
+        let layout = layouts.iter().find(|l| l.slug == "single-post").unwrap();
+        let mut hf = HeaderFooterConfig::default();
+        hf.announcement_bar = Some(wordless_layouts::AnnouncementBar {
+            text: "Admissions open".to_string(),
+            url: Some("/school/admissions".to_string()),
+        });
+        hf.buttons = vec![wordless_layouts::HeaderButton {
+            label: "Apply".to_string(),
+            url: "/school/admissions".to_string(),
+        }];
+        let html = layout_page(
+            "Hello",
+            "Wordless",
+            "Tagline",
+            &[],
+            "<article><h1>Hello</h1></article>",
+            None,
+            None,
+            layout,
+            &hf,
+            None,
+            Some("<section><h2>Recent posts</h2></section>"),
+            &[],
+            &[],
+        );
+        // Region order matches the diagram: header, content, sidebar, footer.
+        let order = ["data-wl-region=\"header\"", "data-wl-region=\"content\"",
+            "data-wl-region=\"sidebar-right\"", "data-wl-region=\"footer\""];
+        let mut last = 0;
+        for marker in order {
+            let pos = html.find(marker).unwrap_or_else(|| panic!("{marker} missing in {html}"));
+            assert!(pos >= last, "{marker} out of order");
+            last = pos;
+        }
+        assert!(html.contains("class=\"wl-layout wl-layout--sidebar-right wl-layout--width-narrow\""), "{html}");
+        assert!(html.contains("data-wl-layout=\"single-post\""), "{html}");
+        assert!(html.contains("@media (min-width:1024px)"), "{html}");
+        assert!(html.contains("max-width:720px"), "{html}");
+        assert!(html.contains("Admissions open"), "{html}");
+        assert!(html.contains(">Apply</a>"), "{html}");
+        assert!(html.contains("role=\"search\""), "{html}");
+        assert!(html.contains(&format!("© {} Wordless", current_year())), "{html}");
+        // Zero JavaScript in the shell.
+        assert!(!html.contains("<script"), "{html}");
+        // Phone-first: no grid before the desktop media query.
+        let first_media = html.find("@media").unwrap();
+        assert!(!html[..first_media].contains("grid-template-columns"), "{html}");
+    }
+
+    #[test]
+    fn layout_shell_without_sidebar_and_search_off() {
+        let layouts = wordless_layouts::kernel_default_layouts();
+        let layout = layouts.iter().find(|l| l.slug == "page").unwrap();
+        let mut hf = HeaderFooterConfig::default();
+        hf.show_search = false;
+        let html = layout_page(
+            "About", "Wordless", "", &[], "<article>About</article>",
+            None, None, layout, &hf, None, None, &[], &[],
+        );
+        assert!(!html.contains("<aside"), "{html}");
+        assert!(!html.contains("role=\"search\""), "{html}");
+        assert!(html.contains("wl-layout--sidebar-none wl-layout--width-narrow"), "{html}");
+    }
+
+    #[test]
+    fn resolve_page_layout_prefers_stored_choice_then_kind_default() {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert("theme.json".to_string(), theme_json_with_layouts());
+        let mut opts = RenderOptions {
+            theme: Some(ThemeView {
+                kind: "block".to_string(),
+                files,
+                stylesheet_hash: "x".to_string(),
+            }),
+            ..RenderOptions::default()
+        };
+        // No choice: kind default for a page is the landing layout
+        // (the fixture's only layout covering "page").
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.slug, "landing");
+        // Stored choice wins.
+        opts.layout_choice = Some(r#"{"layout":"landing","sidebar":"right","width":"wide"}"#.to_string());
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.slug, "landing");
+        assert_eq!(resolved.layout.sidebar(), SidebarSide::Right);
+        // Unknown stored slug: kind default, never unstyled.
+        opts.layout_choice = Some(r#"{"layout":"gone"}"#.to_string());
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.slug, "landing");
+        assert!(!resolved.warnings.is_empty());
+        // Garbage choice: kind default.
+        opts.layout_choice = Some("not json".to_string());
+        assert_eq!(resolve_page_layout(&opts, "page").layout.slug, "landing");
+    }
+
+    #[test]
+    fn finish_page_flags_undeclared_template_part() {
+        let db = seeded_db();
+        block_on(async {
+            let id = db.insert_post(
+                "Hello",
+                "<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph -->",
+                "Intro.",
+                "publish",
+                "hello",
+                "post",
+                "2026-11-19T00:00:00.000Z",
+                1,
+            )
+            .await;
+            let mut files: BTreeMap<String, String> = BTreeMap::new();
+            files.insert("theme.json".to_string(), theme_json_with_layouts());
+            files.insert("parts/header.html".to_string(), "<header>Head</header>".to_string());
+            files.insert("parts/footer.html".to_string(), "<footer>Foot</footer>".to_string());
+            files.insert(
+                "parts/promo.html".to_string(),
+                "<section>Promo</section>".to_string(),
+            );
+            files.insert(
+                "templates/single.html".to_string(),
+                "<!-- wp:template-part {\"slug\":\"header\"} /--><!-- wp:template-part {\"slug\":\"promo\"} /--><!-- wp:post-title {\"level\":1} /--><!-- wp:post-content /--><!-- wp:template-part {\"slug\":\"footer\"} /-->".to_string(),
+            );
+            let opts = RenderOptions {
+                theme: Some(ThemeView {
+                    kind: "block".to_string(),
+                    files,
+                    stylesheet_hash: "abc123".to_string(),
+                }),
+                ..RenderOptions::default()
+            };
+            let post = get_post_by_id(&db, 1, id).await.unwrap().unwrap();
+            let page = render_single(&db, 1, &post, &opts).await.unwrap();
+            assert!(
+                page.html.contains(
+                    "<!-- wordless-layout: undeclared region \"promo\" in template \"single.html\" (layout \"single-post\") -->"
+                ),
+                "{}",
+                page.html
+            );
+            // The page still renders — a flag is never a blank page.
+            assert!(page.html.contains("Hello"), "{}", page.html);
+            assert!(page.html.contains("Promo"), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn finish_page_falls_back_to_layout_shell_without_a_template() {
+        let db = seeded_db();
+        block_on(async {
+            let id = db.insert_post(
+                "About",
+                "<!-- wp:paragraph --><p>About body</p><!-- /wp:paragraph -->",
+                "",
+                "publish",
+                "about",
+                "page",
+                "2026-11-19T00:00:00.000Z",
+                1,
+            )
+            .await;
+            // Classic theme: no block templates, so the kernel layout
+            // shell renders — with the stored right-sidebar choice.
+            let mut files: BTreeMap<String, String> = BTreeMap::new();
+            files.insert("theme.json".to_string(), theme_json_with_layouts());
+            files.insert("style.css".to_string(), "/* Theme Name: Classic */".to_string());
+            let opts = RenderOptions {
+                theme: Some(ThemeView {
+                    kind: "classic".to_string(),
+                    files,
+                    stylesheet_hash: "cls1".to_string(),
+                }),
+                layout_choice: Some(
+                    r#"{"layout":"landing","sidebar":"right","width":"wide"}"#.to_string(),
+                ),
+                ..RenderOptions::default()
+            };
+            let post = get_post_by_id(&db, 1, id).await.unwrap().unwrap();
+            let page = render_page(&db, 1, &post, &opts).await.unwrap();
+            assert!(page.html.contains("data-wl-layout=\"landing\""), "{}", page.html);
+            assert!(page.html.contains("wl-layout--sidebar-right"), "{}", page.html);
+            assert!(page.html.contains("wl-layout--width-wide"), "{}", page.html);
+            assert!(page.html.contains("max-width:1140px"), "{}", page.html);
+            assert!(page.html.contains("About body"), "{}", page.html);
+            // Budgets (05 §11 + P0): the shell ships no external JS
+            // except Kernel 3's PWA client script (/wl-client.js,
+            // ~0.7 KB — service-worker registration + search
+            // suggestions), inside the 50 KB JS budget. No inline
+            // <script> either — the v1 vector test asserts that, so
+            // the registration lives in the external script, not
+            // inline. (An earlier revision of this test asserted
+            // zero external JS and an earlier pwa_head_tags shipped
+            // the registration inline; both cannot hold with PWA, so
+            // the assertion is the budget rule, not zero JS.)
+            assert!(!page.html.contains("<script>"), "{}", page.html);
+            assert_eq!(page.html.matches("<script src=").count(), 1, "{}", page.html);
+            assert!(
+                page.html.contains("<script src=\"/wl-client.js\" defer></script>"),
+                "{}",
+                page.html
+            );
+        });
+    }
+
+    /// Seed a `nav_menu` term + items straight into the test DB.
+    /// Returns (term_taxonomy_id, item ids in insertion order).
+    async fn seed_menu(db: &SqliteDb, items: &[(&str, &str, i64, i64, Option<&str>, Option<&str>)]) -> (i64, Vec<i64>) {
+        // items: (title, url, parent_index+1 (0 = top), order, visibility_json, mega_json)
+        let term_id = db
+            .prepare("INSERT INTO wp_terms (name, slug, site_id) VALUES ('Main', 'main', 1)")
+            .run()
+            .await
+            .expect("term")
+            .last_row_id
+            .unwrap();
+        let tt_id = db
+            .prepare("INSERT INTO wp_term_taxonomy (term_id, taxonomy, description, parent, count, site_id) VALUES (?, 'nav_menu', '', 0, 0, 1)")
+            .bind(vec![Param::Integer(term_id)])
+            .run()
+            .await
+            .expect("taxonomy")
+            .last_row_id
+            .unwrap();
+        let mut ids: Vec<i64> = Vec::new();
+        for (title, url, parent_idx, order, visibility, mega) in items {
+            let parent_id = if *parent_idx == 0 { 0 } else { ids[(parent_idx - 1) as usize] };
+            let id = db
+                .prepare("INSERT INTO wp_posts (post_author, post_date, post_date_gmt, post_content, post_title, post_status, post_name, post_modified, post_modified_gmt, post_parent, post_type, menu_order, site_id) VALUES (0, '2026-12-04', '2026-12-04', '', ?, 'publish', '', '2026-12-04', '2026-12-04', ?, 'nav_menu_item', ?, 1)")
+                .bind(vec![
+                    Param::Text(title.to_string()),
+                    Param::Integer(parent_id),
+                    Param::Integer(*order),
+                ])
+                .run()
+                .await
+                .expect("item")
+                .last_row_id
+                .unwrap();
+            for (key, value) in [
+                ("_menu_item_type", "custom"),
+                ("_menu_item_url", url),
+                ("_menu_item_object", ""),
+                ("_menu_item_object_id", "0"),
+            ] {
+                db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, ?, ?, 1)")
+                    .bind(vec![Param::Integer(id), Param::Text(key.to_string()), Param::Text(value.to_string())])
+                    .run()
+                    .await
+                    .expect("meta");
+            }
+            if let Some(v) = visibility {
+                db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_menu_item_visibility', ?, 1)")
+                    .bind(vec![Param::Integer(id), Param::Text(v.to_string())])
+                    .run()
+                    .await
+                    .expect("visibility meta");
+            }
+            if let Some(m) = mega {
+                db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_menu_item_mega', ?, 1)")
+                    .bind(vec![Param::Integer(id), Param::Text(m.to_string())])
+                    .run()
+                    .await
+                    .expect("mega meta");
+            }
+            db.prepare("INSERT INTO wp_term_relationships (object_id, term_taxonomy_id, term_order, site_id) VALUES (?, ?, 0, 1)")
+                .bind(vec![Param::Integer(id), Param::Integer(tt_id)])
+                .run()
+                .await
+                .expect("link");
+            ids.push(id);
+        }
+        db.set_option_raw(
+            "nav_menu_locations",
+            &format!("{{\"header\":{tt_id},\"mobile\":{tt_id},\"footer\":{tt_id}}}"),
+        )
+        .await;
+        (tt_id, ids)
+    }
+
+    #[test]
+    fn nav_tree_mega_and_visibility_render_for_each_viewer() {
+        let db = seeded_db();
+        block_on(async {
+            let featured = db
+                .insert_post(
+                    "Featured Post",
+                    "Body",
+                    "",
+                    "publish",
+                    "featured-post",
+                    "post",
+                    "2026-12-04T00:00:00.000Z",
+                    1,
+                )
+                .await;
+            let mega = format!(
+                "{{\"enabled\":true,\"columns\":2,\"featured\":{{\"kind\":\"post\",\"objectId\":{featured}}}}}"
+            );
+            let (_tt, _ids) = seed_menu(
+                &db,
+                &[
+                    ("Home", "/", 0, 0, None, None),
+                    ("Courses", "/school/courses", 0, 1, None, Some(&mega)),
+                    ("Maths", "/school/courses/maths-101", 2, 2, None, None),
+                    ("Lesson 1", "/lesson-1", 3, 3, None, None),
+                    ("My exams", "/school/exams", 0, 4, Some(r#"{"kind":"role","role":"subscriber"}"#), None),
+                    ("Log in", "/login", 0, 5, Some(r#"{"kind":"logged_out"}"#), None),
+                ],
+            )
+            .await;
+
+            // Anonymous: 3 top-level items (Home, Courses, Log in);
+            // the subscriber-only item is gone with its subtree.
+            let anon = nav_items(&db, 1, "header", &Viewer::anonymous()).await.unwrap();
+            assert_eq!(anon.len(), 3);
+            let courses = anon.iter().find(|i| i.title == "Courses").unwrap();
+            assert_eq!(courses.children.len(), 1);
+            assert_eq!(courses.children[0].children.len(), 1);
+            assert_eq!(courses.children[0].children[0].title, "Lesson 1");
+            let mega_panel = courses.mega.as_ref().expect("mega panel");
+            assert_eq!(mega_panel.columns, 2);
+            assert_eq!(mega_panel.featured.as_ref().unwrap().title, "Featured Post");
+            assert_eq!(mega_panel.featured.as_ref().unwrap().url, "/featured-post");
+            assert!(!anon.iter().any(|i| i.title == "My exams"));
+            assert!(anon.iter().any(|i| i.title == "Log in"));
+
+            // Subscriber: exams appear, Log in disappears.
+            let sub = nav_items(&db, 1, "header", &Viewer::signed_in("subscriber"))
+                .await
+                .unwrap();
+            assert!(sub.iter().any(|i| i.title == "My exams"));
+            assert!(!sub.iter().any(|i| i.title == "Log in"));
+
+            // The legacy `primary` key resolves to the same menu.
+            let legacy = nav_items(&db, 1, "primary", &Viewer::anonymous()).await.unwrap();
+            assert_eq!(legacy.len(), 3);
+
+            // The rendered home page (fallback layout path) carries
+            // the dropdown, the mega panel, the mobile drawer and
+            // the footer nav — and no trace of the hidden item.
+            // finish_page reads the other locations from opts.site_id.
+            let mut home_opts = opts();
+            home_opts.site_id = 1;
+            let page = render_home(&db, 1, 1, &home_opts).await.unwrap();
+            assert!(page.html.contains("wl-has-children"), "{}", page.html);
+            assert!(page.html.contains("wl-mega-panel"), "{}", page.html);
+            assert!(page.html.contains("Featured Post"), "{}", page.html);
+            assert!(page.html.contains("wl-mobile-nav"), "{}", page.html);
+            assert!(page.html.contains("wl-footer-nav"), "{}", page.html);
+            assert!(page.html.contains("Lesson 1"), "{}", page.html);
+            assert!(page.html.contains("Log in"), "{}", page.html);
+            assert!(!page.html.contains("My exams"), "{}", page.html);
+            // Zero JavaScript from the menu itself (the page still
+            // carries the PWA service-worker snippet — that is not
+            // menu code).
+            assert!(!page.html.contains("addEventListener"), "{}", page.html);
+            assert!(!page.html.contains("onclick"), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn plugin_menu_items_hide_while_their_plugin_is_inactive() {
+        // Integration pass (contract 07 §2, as amended): a `plugin`
+        // menu item names its plugin in `_menu_item_object`; while
+        // that plugin is inactive the public render hides the item.
+        // A custom link to the same path is user content and stays.
+        let db = seeded_db();
+        block_on(async {
+            db.prepare(
+                "CREATE TABLE wl_extension_instances (site_id INTEGER NOT NULL, slug TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY (site_id, slug))",
+            )
+            .run()
+            .await
+            .expect("activation table");
+            db.prepare(
+                "INSERT INTO wl_extension_instances (site_id, slug, status) VALUES (1, 'market', 'active')",
+            )
+            .run()
+            .await
+            .expect("activation");
+            let (_tt, ids) = seed_menu(
+                &db,
+                &[
+                    ("Home", "/", 0, 0, None, None),
+                    ("Shop", "/shop", 0, 1, None, None),
+                    ("Members", "/members", 0, 2, None, None),
+                    ("Shop (custom)", "/shop", 0, 3, None, None),
+                ],
+            )
+            .await;
+            // Items 2 and 3 become plugin items naming their plugin.
+            for (id, slug) in [(ids[1], "market"), (ids[2], "socio")] {
+                db.prepare("UPDATE wp_postmeta SET meta_value = 'plugin' WHERE post_id = ? AND meta_key = '_menu_item_type'")
+                    .bind(vec![Param::Integer(id)])
+                    .run()
+                    .await
+                    .expect("type");
+                db.prepare("UPDATE wp_postmeta SET meta_value = ? WHERE post_id = ? AND meta_key = '_menu_item_object'")
+                    .bind(vec![Param::Text(slug.to_string()), Param::Integer(id)])
+                    .run()
+                    .await
+                    .expect("object");
+            }
+            let titles = |items: &[NavItem]| {
+                items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+            };
+            // Market active, Socio inactive: Shop (plugin) shows,
+            // Members hides, the custom /shop link stays.
+            let nav = nav_items(&db, 1, "header", &Viewer::anonymous())
+                .await
+                .unwrap();
+            assert_eq!(titles(&nav), vec!["Home", "Shop", "Shop (custom)"]);
+            // Flip it: Socio active, Market inactive.
+            db.prepare("UPDATE wl_extension_instances SET status = 'inactive' WHERE slug = 'market'")
+                .run()
+                .await
+                .expect("deactivate");
+            db.prepare(
+                "INSERT INTO wl_extension_instances (site_id, slug, status) VALUES (1, 'socio', 'active')",
+            )
+            .run()
+            .await
+            .expect("activate socio");
+            let nav = nav_items(&db, 1, "header", &Viewer::anonymous())
+                .await
+                .unwrap();
+            assert_eq!(titles(&nav), vec!["Home", "Members", "Shop (custom)"]);
+            // A lookup failure hides nothing (fail-open): with the
+            // table gone, both plugin items render again.
+            db.prepare("DROP TABLE wl_extension_instances")
+                .run()
+                .await
+                .expect("drop");
+            let nav = nav_items(&db, 1, "header", &Viewer::anonymous())
+                .await
+                .unwrap();
+            assert_eq!(
+                titles(&nav),
+                vec!["Home", "Shop", "Members", "Shop (custom)"]
+            );
+        });
+    }
+
+    #[test]
+    fn product_page_uses_plugin_fallback_when_theme_has_no_product_template() {
+        // Contract 03 §3.3 step 2 (integration pass): theme
+        // product.html first, plugin fallback second, theme
+        // index.html last — never page.html, never a bare layout.
+        let db = seeded_db();
+        block_on(async {
+            let product = wordless_commerce::types::Product {
+                id: 1,
+                name: "Test Hoodie".to_string(),
+                slug: "test-hoodie".to_string(),
+                description: "<!-- wp:paragraph --><p>Warm.</p><!-- /wp:paragraph -->".to_string(),
+                price_minor: 1299,
+                currency: "NGN".to_string(),
+                stock: 5,
+                status: "publish".to_string(),
+                image_id: 0,
+                product_type: "simple".to_string(),
+                sku: String::new(),
+                created_at: String::new(),
+                updated_at: String::new(),
+            };
+            let mut files: BTreeMap<String, String> = BTreeMap::new();
+            files.insert(
+                "parts/header.html".to_string(),
+                "<!-- wp:group {\"tagName\":\"header\"} --><header><!-- wp:site-title /--></header><!-- /wp:group -->".to_string(),
+            );
+            files.insert(
+                "parts/footer.html".to_string(),
+                "<p>Footer</p>".to_string(),
+            );
+            files.insert(
+                "templates/index.html".to_string(),
+                "<!-- wp:template-part {\"slug\":\"header\"} /--><p>INDEX MARKER</p><!-- wp:post-title {\"level\":1} /--><!-- wp:post-content /--><!-- wp:template-part {\"slug\":\"footer\"} /-->".to_string(),
+            );
+            // The default theme ships page.html: before the
+            // integration pass the kernel-default "page" layout's
+            // template won in select_template before the kind
+            // candidates, so the fallback was never selected live
+            // even though the unit test (no page.html) passed. The
+            // fallback must beat page.html too.
+            files.insert(
+                "templates/page.html".to_string(),
+                "<!-- wp:template-part {\"slug\":\"header\"} /--><p>PAGE MARKER</p><!-- wp:post-title {\"level\":1} /--><!-- wp:post-content /--><!-- wp:template-part {\"slug\":\"footer\"} /-->".to_string(),
+            );
+            let fallback = "<!-- wp:template-part {\"slug\":\"header\"} /--><p>FALLBACK MARKER</p><!-- wp:post-title {\"level\":1} /--><!-- wp:post-content /--><!-- wp:template-part {\"slug\":\"footer\"} /-->";
+            let mut render_opts = opts();
+            render_opts.site_id = 1;
+            render_opts.theme = Some(ThemeView {
+                kind: "block".to_string(),
+                files: files.clone(),
+                stylesheet_hash: "abc".to_string(),
+            });
+            render_opts.plugin_fallback_template =
+                Some(("product.html".to_string(), fallback.to_string()));
+            let page = crate::shop::render_product_page(&db, 1, &product, &render_opts)
+                .await
+                .unwrap();
+            assert!(page.html.contains("FALLBACK MARKER"), "{}", page.html);
+            assert!(!page.html.contains("INDEX MARKER"), "{}", page.html);
+            assert!(!page.html.contains("PAGE MARKER"), "{}", page.html);
+            assert!(page.html.contains("Test Hoodie"), "{}", page.html);
+            // A theme product.html wins over the fallback.
+            let mut themed_files = files.clone();
+            themed_files.insert(
+                "templates/product.html".to_string(),
+                "<!-- wp:template-part {\"slug\":\"header\"} /--><p>THEME PRODUCT MARKER</p><!-- wp:post-title {\"level\":1} /--><!-- wp:post-content /--><!-- wp:template-part {\"slug\":\"footer\"} /-->".to_string(),
+            );
+            let mut render_opts2 = opts();
+            render_opts2.site_id = 1;
+            render_opts2.theme = Some(ThemeView {
+                kind: "block".to_string(),
+                files: themed_files,
+                stylesheet_hash: "abc".to_string(),
+            });
+            render_opts2.plugin_fallback_template =
+                Some(("product.html".to_string(), fallback.to_string()));
+            let page2 = crate::shop::render_product_page(&db, 1, &product, &render_opts2)
+                .await
+                .unwrap();
+            assert!(page2.html.contains("THEME PRODUCT MARKER"), "{}", page2.html);
+            assert!(!page2.html.contains("FALLBACK MARKER"), "{}", page2.html);
         });
     }
 }

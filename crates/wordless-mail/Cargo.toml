@@ -1,0 +1,22 @@
+[package]
+name = "wordless-mail"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 kernel mail service (Package B, Mail): one configured provider for core + all plugins, shared templates, central queue + log, per-plugin and daily caps, retry with backoff. Pure logic over wordless-db — no Worker types, cargo-testable on native targets. Providers are HTTP APIs only: Workers have no TCP sockets, so direct SMTP from the Worker is impossible (see docs/v3/MAIL-COMPLETION.md)."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+wordless-toggles = { path = "../wordless-toggles" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

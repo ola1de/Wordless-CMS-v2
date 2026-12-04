@@ -205,7 +205,7 @@ pub async fn render_shop(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let per_page = get_posts_per_page(db, site_id).await?;
     let result = list_products(db, Some("published"), page, per_page).await?;
     let cart_link = match cart {
@@ -286,7 +286,7 @@ pub async fn render_product_page(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let url = format!("/shop/{}", product.slug);
     let share = share_links(&format!("{}{}", site_url(db, site_id).await?, url), &product.name);
     let share_html = format!(
@@ -357,7 +357,10 @@ pub async fn render_product_page(
         &site_name,
         &site_description,
         template_nav(&nav),
-        TemplateKind::Page,
+        // P4: a product page resolves through the theme's
+        // `product.html` when it ships one (Storefront does), else
+        // the page template, then the index.
+        TemplateKind::Product,
     );
     ctx.title = product.name.clone();
     ctx.post = Some(shop_post(&product.name, &url, inner));
@@ -391,7 +394,7 @@ pub async fn render_cart_page(
     notice: Option<&str>,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let notice_html = notice
         .map(|n| format!("<p class=\"notice\">{}</p>", escape_html(n)))
         .unwrap_or_default();
@@ -539,7 +542,7 @@ pub async fn render_test_checkout(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let inner = format!(
         "<p><strong>This is a test checkout — no money moves.</strong> The store is using the mock payment provider (local development / tests only).</p>\n<p>Order {} — total {}.</p>\n<form method=\"post\" action=\"/shop/checkout/test\">\n<input type=\"hidden\" name=\"orderId\" value=\"{}\">\n<input type=\"hidden\" name=\"reference\" value=\"{}\">\n<button type=\"submit\">Simulate successful payment (test only)</button>\n</form>\n<p><a href=\"/shop/cart\">Back to cart</a></p>",
         escape_html(&order.id),
@@ -585,7 +588,7 @@ pub async fn render_checkout_result(
     opts: &RenderOptions,
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
-    let nav = nav_items(db, site_id).await?;
+    let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let (title, body, inner) = match order {
         None => (
             "Checkout".to_string(),

@@ -432,6 +432,7 @@ mod tests {
                 data: PNG.to_vec(),
                 author_id: 1,
                 alt: None,
+                decorative: false,
             },
         )
         .await

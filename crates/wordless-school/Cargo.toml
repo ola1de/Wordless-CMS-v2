@@ -7,6 +7,12 @@ description = "WORDLESS v2 School portal + CBT (P9): courses, enrolment, questio
 [dependencies]
 wordless-kernel = { path = "../wordless-kernel" }
 wordless-db = { path = "../wordless-db" }
+# P3 Edu: fee webhooks reuse the existing Paystack/Flutterwave
+# signature verification (never re-implemented here).
+wordless-commerce = { path = "../wordless-commerce" }
+# Kernel 3: indexed search + entity revisions for courses.
+wordless-search = { path = "../wordless-search" }
+wordless-revisions = { path = "../wordless-revisions" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 async-trait = { workspace = true }
@@ -17,6 +23,8 @@ sha2 = "0.10"
 futures-executor = "0.3"
 rusqlite = { version = "0.32.1", features = ["bundled"] }
 wasm-bindgen-test = { workspace = true }
+# P3: HMAC-SHA512 for the Paystack webhook test (valid signature).
+hmac = { workspace = true }
 
 [lints]
 workspace = true
