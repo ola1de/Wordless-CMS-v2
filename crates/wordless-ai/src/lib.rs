@@ -136,6 +136,8 @@ pub mod providers;
 pub mod service;
 pub mod types;
 pub mod util;
+/// Kernel 3: Writer Studio assist, AI alt text, AI site setup.
+pub mod writer;
 
 #[cfg(test)]
 pub(crate) mod test_support;

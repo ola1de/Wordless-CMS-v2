@@ -15,7 +15,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { ThemeDetail, ThemeRecord, ThemeVariation } from "../lib/types";
-import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton } from "../components/elements";
+import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton, Toggle } from "../components/elements";
+import { LayoutDiagram } from "../components/LayoutDiagram";
+import type { HeaderFooterConfig, LayoutsResponse } from "../lib/layouts";
 
 type Settings = Record<string, unknown>;
 
@@ -153,13 +155,17 @@ export function ThemeEditorPage(): React.ReactElement {
   const [variation, setVariation] = useState<ThemeVariation | null>(null);
   const [settings, setSettings] = useState<Settings>({});
   const [variationName, setVariationName] = useState("Custom");
-  const [importKind, setImportKind] = useState<"block" | "classic">("block");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewExpires, setPreviewExpires] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<Settings | null>(null);
+  // Layouts (Package B, 05 §8–§10): the active theme's layouts and
+  // the header/footer builder config.
+  const [layouts, setLayouts] = useState<LayoutsResponse | null>(null);
+  const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig | null>(null);
+  const [hfSaving, setHfSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const load = async (): Promise<void> => {
@@ -179,6 +185,16 @@ export function ThemeEditorPage(): React.ReactElement {
         setDetail(null);
         setVariation(null);
         setSettings({});
+      }
+      // Layouts + header/footer are best-effort: the page stays usable
+      // if the (new) endpoints are unavailable.
+      try {
+        const [lays, hf] = await Promise.all([api.getLayouts(), api.getHeaderFooter()]);
+        setLayouts(lays);
+        setHeaderFooter(hf);
+      } catch {
+        setLayouts(null);
+        setHeaderFooter(null);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load themes.");
@@ -204,8 +220,14 @@ export function ThemeEditorPage(): React.ReactElement {
     setNotice(null);
     setWorking(true);
     try {
-      const theme = await api.importTheme(file, importKind);
-      setNotice(`Imported “${theme.name}” (${theme.kind}). Activate it to use it on the public site.`);
+      // P1 (03 §2.3): the kind is derived from the ZIP — there is no
+      // kind input. The result states which path was taken.
+      const { theme, kind } = await api.importTheme(file);
+      setNotice(
+        kind === "block"
+          ? `Imported “${theme.name}” as a block theme. Activate it to use it on the public site.`
+          : `Imported “${theme.name}” as a classic theme — theme.json was not found, so the stylesheet was imported and the PHP analysed (never executed). Activate it to use it on the public site.`,
+      );
       if (fileRef.current) fileRef.current.value = "";
       await load();
     } catch (err: unknown) {
@@ -273,6 +295,21 @@ export function ThemeEditorPage(): React.ReactElement {
       setError(err instanceof Error ? err.message : "Save failed.");
     } finally {
       setWorking(false);
+    }
+  };
+
+  const doSaveHeaderFooter = async (): Promise<void> => {
+    if (headerFooter === null) return;
+    setError(null);
+    setHfSaving(true);
+    try {
+      const saved = await api.saveHeaderFooter(headerFooter);
+      setHeaderFooter(saved);
+      setNotice("Header & footer saved — the public site uses them on every layout.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save header & footer.");
+    } finally {
+      setHfSaving(false);
     }
   };
 
@@ -361,13 +398,9 @@ export function ThemeEditorPage(): React.ReactElement {
       {error !== null ? <Alert tone="err" title="Themes" onDismiss={() => setError(null)}>{error}</Alert> : null}
       {notice !== null ? <Alert tone="ok" onDismiss={() => setNotice(null)}>{notice}</Alert> : null}
 
-      <Card title="Import a theme" sub="Upload a theme .zip (max 50 MB). Block themes need style.css with a theme header plus theme.json; classic themes are imported for their stylesheet plus a per-file conversion report — their PHP templates are analysed, never executed or fully converted.">
+      <Card title="Import a theme" sub="Upload a theme .zip (max 50 MB). Wordless reads the ZIP and decides: theme.json present means a block theme; style.css without theme.json means a classic theme, imported for its stylesheet plus a per-file conversion report — its PHP templates are analysed, never executed or fully converted. A ZIP with neither file cannot be imported.">
         <div className="toolbar">
           <input ref={fileRef} type="file" accept=".zip" aria-label="Theme ZIP file" />
-          <Select label="Theme kind" value={importKind} onChange={(e) => setImportKind(e.target.value as "block" | "classic")} aria-label="Theme kind">
-            <option value="block">Block theme</option>
-            <option value="classic">Classic theme</option>
-          </Select>
           <Button variant="primary" icon="upload" disabled={working} onClick={() => void doImport()}>{working ? "Importing…" : "Import"}</Button>
         </div>
       </Card>
@@ -395,6 +428,134 @@ export function ThemeEditorPage(): React.ReactElement {
               </div>
             );
           })}
+        </Card>
+      )}
+
+      <h2>Layouts</h2>
+      <p className="hint">Every theme declares its layouts — the arrangements of header, hero, content, sidebar and footer a page can use. The diagrams below are generated from the declared layouts. Plugin layouts appear when their plugin is active; a fallback layout is used (and labelled) when the theme has none for that kind.</p>
+      {layouts === null ? (
+        <p className="muted">Layouts could not be loaded.</p>
+      ) : (
+        <>
+          {layouts.isKernelDefault ? (
+            <Alert tone="warn">This theme declares no layouts — using the kernel defaults.</Alert>
+          ) : null}
+          {layouts.issues.map((issue, i) => (
+            <Alert key={i} tone="warn">{issue.message}</Alert>
+          ))}
+          {[...layouts.layouts, ...layouts.pluginLayouts].map((layout) => (
+            <Card
+              key={`${layout.source}-${layout.slug}`}
+              title={`${layout.name} (${layout.slug})`}
+              sub={`${layout.kinds.join(", ")} · ${layout.source === "theme" ? "theme" : layout.source === "plugin" ? `plugin: ${layout.plugin ?? ""}` : layout.source === "fallback" ? `fallback: ${layout.plugin ?? ""}` : "kernel default"}`}
+            >
+              {layout.fallbackInUse ? (
+                <Alert tone="warn">
+                  {layout.name} is the {layout.plugin} fallback layout — your theme does not ship one for {layout.kinds.join(", ")}.
+                </Alert>
+              ) : null}
+              <LayoutDiagram diagram={layout.diagram} />
+            </Card>
+          ))}
+        </>
+      )}
+
+      <h2>Header &amp; footer</h2>
+      <p className="hint">Site chrome, editable here — not in theme files. Applies to every layout of the active theme. The logo must be a media-library file (site-relative path) or left empty for the site title text.</p>
+      {headerFooter === null ? (
+        <p className="muted">Header &amp; footer settings could not be loaded.</p>
+      ) : (
+        <Card title="Header & footer">
+          <Input
+            label="Logo (site-relative media path, empty for the site title)"
+            value={headerFooter.logo ?? ""}
+            onChange={(e) => setHeaderFooter({ ...headerFooter, logo: e.target.value.trim() === "" ? null : e.target.value })}
+            placeholder="e.g. 2026/12/logo.png"
+          />
+          <Select
+            label="Menu location"
+            value={headerFooter.menuLocation}
+            onChange={(e) => setHeaderFooter({ ...headerFooter, menuLocation: e.target.value as HeaderFooterConfig["menuLocation"] })}
+          >
+            <option value="primary">Header (primary)</option>
+            <option value="secondary">Footer (secondary)</option>
+            <option value="none">No menu</option>
+          </Select>
+          <Toggle
+            label="Show search in the header"
+            checked={headerFooter.showSearch}
+            onChange={(checked) => setHeaderFooter({ ...headerFooter, showSearch: checked })}
+          />
+          <Input
+            label="Announcement bar text (empty for none)"
+            value={headerFooter.announcementBar?.text ?? ""}
+            onChange={(e) => {
+              const text = e.target.value;
+              setHeaderFooter({
+                ...headerFooter,
+                announcementBar: text.trim() === "" ? null : { text, url: headerFooter.announcementBar?.url },
+              });
+            }}
+            placeholder="e.g. Admissions open for 2027"
+            hint="Shown above the header on every layout."
+          />
+          {headerFooter.announcementBar !== null && headerFooter.announcementBar !== undefined ? (
+            <Input
+              label="Announcement bar link (optional)"
+              value={headerFooter.announcementBar.url ?? ""}
+              onChange={(e) => setHeaderFooter({
+                ...headerFooter,
+                announcementBar: { text: headerFooter.announcementBar?.text ?? "", url: e.target.value.trim() === "" ? undefined : e.target.value },
+              })}
+              placeholder="e.g. /school/admissions"
+            />
+          ) : null}
+          <div className="field">
+            <label>Header buttons (up to 3)</label>
+            {headerFooter.buttons.map((btn, i) => (
+              <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                <Input
+                  label={`Button ${i + 1} label`}
+                  value={btn.label}
+                  onChange={(e) => setHeaderFooter({
+                    ...headerFooter,
+                    buttons: headerFooter.buttons.map((b, j) => (j === i ? { ...b, label: e.target.value } : b)),
+                  })}
+                />
+                <Input
+                  label={`Button ${i + 1} link`}
+                  value={btn.url}
+                  onChange={(e) => setHeaderFooter({
+                    ...headerFooter,
+                    buttons: headerFooter.buttons.map((b, j) => (j === i ? { ...b, url: e.target.value } : b)),
+                  })}
+                  placeholder="/pricing"
+                />
+                <Button
+                  variant="ghost"
+                  size="small"
+                  aria-label={`Remove button ${i + 1}`}
+                  onClick={() => setHeaderFooter({ ...headerFooter, buttons: headerFooter.buttons.filter((_, j) => j !== i) })}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+            {headerFooter.buttons.length < 3 ? (
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={() => setHeaderFooter({ ...headerFooter, buttons: [...headerFooter.buttons, { label: "", url: "/" }] })}
+              >
+                Add button
+              </Button>
+            ) : null}
+          </div>
+          <div className="actions">
+            <Button variant="primary" disabled={hfSaving} onClick={() => void doSaveHeaderFooter()}>
+              {hfSaving ? "Saving…" : "Save header & footer"}
+            </Button>
+          </div>
         </Card>
       )}
 

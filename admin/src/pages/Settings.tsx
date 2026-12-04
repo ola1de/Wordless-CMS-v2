@@ -13,6 +13,7 @@ import type { Settings, User } from "../lib/types";
 import { Alert, Button, Card, Input, Select, Skeleton, Tabs } from "../components/elements";
 import { DashboardThemesScreen } from "./DashboardThemes";
 import { LoginCustomiserScreen } from "./LoginCustomiser";
+import { TogglesPage } from "./Toggles";
 import { applyTheme } from "../lib/theme";
 import type { ThemeId } from "../lib/theme";
 import type { AppSettings } from "../App";
@@ -91,6 +92,7 @@ export function SettingsPage({ onSaved }: { onSaved: (s: AppSettings) => void })
       { id: "permalinks", label: "Permalinks", text: "permalink structure url slug" },
       { id: "comments", label: "Comments", text: "comments moderation links default status" },
       { id: "appearance", label: "Appearance", text: "appearance dashboard themes login customiser colours logo background" },
+      { id: "toggles", label: "Toggles", text: "toggles switches maintenance coming soon comments registration search indexing mail analytics ai public api plugins" },
     ],
     [],
   );
@@ -131,6 +133,18 @@ export function SettingsPage({ onSaved }: { onSaved: (s: AppSettings) => void })
         </Card>
       ) : null}
 
+      {tab === "general" ? (
+        <Card title="Domains" sub="Your site's address: claim a subdomain on wordless.site, rename it, or attach a custom domain.">
+          <p className="muted" style={{ marginTop: 0 }}>
+            A subdomain is live the moment you claim it. A custom domain can be verified here — serving it needs the
+            platform mapping, which is a paid decision still to be made.
+          </p>
+          <a href="#/domains">
+            <Button variant="secondary">Open Domains</Button>
+          </a>
+        </Card>
+      ) : null}
+
       {tab === "permalinks" && settings !== null ? (
         <Card title="Permalinks" sub="How post URLs are built.">
           <Select label="Permalink structure" id="set-permalink" value={settings.permalinkStructure} onChange={(e) => update("permalinkStructure", e.target.value)} hint="Changing the structure does not break existing URLs: the old URL keeps working through an automatic redirect.">
@@ -151,6 +165,10 @@ export function SettingsPage({ onSaved }: { onSaved: (s: AppSettings) => void })
           <Input label="Maximum links before a comment is held for moderation" id="set-max-links" type="number" min={0} max={10} value={String(settings.commentMaxLinks)} onChange={(e) => update("commentMaxLinks", Number(e.target.value))} hint="0 means any comment with a link is held for moderation." />
           <Button variant="primary" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save settings"}</Button>
         </Card>
+      ) : null}
+
+      {tab === "toggles" && settings !== null ? (
+        <TogglesPage timezone={settings.timezone} />
       ) : null}
 
       {tab === "appearance" ? (

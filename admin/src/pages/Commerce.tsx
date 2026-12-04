@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { Coupon, WooImportReport, MarketplaceExtension, Order, OrderList, PaymentProviderInfo, Product, ProductList, SelectedPayment, ShippingZone, TaxRate, TaxSettings, WebhookLogList, WooAttribute, WooCustomer, WooProduct, WooVariation, ZoneWithMethods } from "../lib/types";
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton, Table, Tabs } from "../components/elements";
+import RevisionsPanel from "../components/RevisionsPanel";
 
 export function fmtMoney(minor: number, currency: string): string {
   try {
@@ -71,6 +72,8 @@ export function CommercePage(): React.ReactElement {
 
   // P8: the variable product being edited (attributes + variations).
   const [wooProduct, setWooProduct] = useState<WooProduct | null>(null);
+  // Kernel 3: the product whose revision history is open.
+  const [historyProduct, setHistoryProduct] = useState<Product | null>(null);
   const [attrName, setAttrName] = useState("");
   const [attrOptions, setAttrOptions] = useState("");
   const [attrVariation, setAttrVariation] = useState(true);
@@ -639,9 +642,19 @@ export function CommercePage(): React.ReactElement {
     setError(null);
     setNotice(null);
     try {
-      const updated = await api.transitionOrder(id, to);
+      const result = await api.transitionOrder(id, to);
+      const updated = result.order;
       setSelectedOrder(updated);
-      setNotice(`Order ${id} is now ${updated.status}.`);
+      const mailKind = to === "fulfilled" ? "Shipping" : to === "paid" ? "Confirmation" : "";
+      const mailNote =
+        mailKind === ""
+          ? ""
+          : result.mail.queued > 0
+            ? ` ${mailKind} email queued.`
+            : result.mail.delivered > 0
+              ? ` ${mailKind} email sent.`
+              : "";
+      setNotice(`Order ${id} is now ${updated.status}.${mailNote}`);
       await loadOrders(orderPage);
       await loadRevenue();
     } catch (err) {
@@ -744,6 +757,7 @@ export function CommercePage(): React.ReactElement {
                     actions: (
                       <span className="actions">
                         {(p.type ?? "simple") === "variable" ? <Button size="small" onClick={() => void loadWooProduct(p.id)}>Variations</Button> : null}
+                        <Button size="small" onClick={() => setHistoryProduct(p)}>History</Button>
                         <Button size="small" onClick={() => void toggleProductStatus(p)}>{p.status === "published" ? "Unpublish" : "Publish"}</Button>
                         <Button size="small" variant="danger" onClick={() => void deleteProduct(p.id, p.name)}>Delete</Button>
                       </span>
@@ -776,6 +790,11 @@ export function CommercePage(): React.ReactElement {
             </div>
             <Button variant="primary" icon="plus" disabled={savingProduct} onClick={() => void createProduct()}>{savingProduct ? "Creating…" : "Create product"}</Button>
           </Card>
+          {historyProduct !== null ? (
+            <Card title={`History: ${historyProduct.name}`} actions={<Button size="small" icon="x" aria-label="Close history" onClick={() => setHistoryProduct(null)}>Close</Button>}>
+              <RevisionsPanel kind="product" entityId={historyProduct.id} onRestored={() => void loadProducts(productPage)} />
+            </Card>
+          ) : null}
           {wooProduct !== null ? (
             <Card title={`Variable product: ${wooProduct.name}`} sub="Attributes are the option lists (e.g. Size: S, M, L). Variations are the purchasable combinations — each has its own price, sale price and stock. The product price is the lowest variation price." actions={<Button size="small" icon="x" aria-label="Close variable product" onClick={() => setWooProduct(null)}>Close</Button>}>
               <h3>Attributes</h3>

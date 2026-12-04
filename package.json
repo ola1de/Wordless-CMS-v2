@@ -24,6 +24,7 @@
     "deploy:staging": "node scripts/deploy.mjs --env staging --confirm",
     "publish-extension": "node scripts/publish-extensions.mjs",
     "test": "cargo test --workspace --lib",
+    "test:golden": "node tests/golden/run.mjs",
     "seed-admin": "node scripts/seed-admin.mjs"
   },
   "version": "2.0.0-dev"

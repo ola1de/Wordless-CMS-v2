@@ -3,7 +3,7 @@ import { api } from "../lib/api";
 import type { MediaItem, MediaList, Role, User, UserList, UserProfile } from "../lib/types";
 import { Alert, Avatar, Badge, Button, Card, EmptyState, Input, Modal, Select, Skeleton, Table } from "../components/elements";
 
-const ROLES: Role[] = ["administrator", "editor", "author", "contributor", "subscriber"];
+const ROLES: Role[] = ["administrator", "editor", "author", "contributor", "subscriber", "teacher"];
 
 /** Role descriptions in plain language (§6.3 Users row). */
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
@@ -12,6 +12,7 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
   author: "Can write and publish their own posts.",
   contributor: "Can write posts, but cannot publish them.",
   subscriber: "Can only manage their own profile.",
+  teacher: "Can read and edit posts and upload files, but cannot publish, manage options or edit users.",
 };
 
 /** Media picker modal (avatar): pick an existing image or upload a new one. */

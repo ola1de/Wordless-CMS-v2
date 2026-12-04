@@ -10,9 +10,10 @@
  * original file is served and why.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { formatBytes, formatDateTime } from "../lib/format";
-import type { DerivativeStatus, MediaItem, MediaList } from "../lib/types";
+import { t } from "../lib/strings";
+import type { AltTextSuggestion, DerivativeStatus, MediaItem, MediaList } from "../lib/types";
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Select, Skeleton } from "../components/elements";
 import { Icon } from "../components/icons";
 
@@ -77,6 +78,9 @@ export function MediaPage(): React.ReactElement {
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<MediaItem | null>(null);
   const [altDraft, setAltDraft] = useState("");
+  // Kernel 3: AI alt-text suggestion for the item being edited.
+  const [suggestion, setSuggestion] = useState<AltTextSuggestion | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
   const [derivatives, setDerivatives] = useState<DerivativeStatus | null>(null);
   const [uploads, setUploads] = useState<UploadState[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -132,12 +136,33 @@ export function MediaPage(): React.ReactElement {
   const saveAlt = async (): Promise<void> => {
     if (!editing) return;
     try {
-      await api.put<MediaItem>(`/api/media/${editing.id}`, { alt: altDraft });
-      setNotice("Alt text saved.");
+      await api.updateMediaAlt(editing.id, altDraft);
+      setNotice(t("media.altApplied"));
       setEditing(null);
+      setSuggestion(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save alt text.");
+    }
+  };
+
+  /** Kernel 3: ask the AI for an alt-text suggestion. A suggestion
+   *  only — it is applied only when the owner picks "Use this alt
+   *  text". No provider configured → the panel says so honestly. */
+  const suggestAlt = async (): Promise<void> => {
+    if (!editing) return;
+    setSuggesting(true);
+    setSuggestion(null);
+    try {
+      setSuggestion(await api.suggestMediaAlt(editing.id));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503) {
+        setError(t("media.altNotConfigured"));
+      } else {
+        setError(err instanceof Error ? err.message : "Could not suggest alt text.");
+      }
+    } finally {
+      setSuggesting(false);
     }
   };
 
@@ -264,7 +289,11 @@ export function MediaPage(): React.ReactElement {
               <article key={item.id} className="media-card">
                 <div className="thumb">
                   {item.mimeType.startsWith("image/") ? (
-                    <img src={item.url} alt={item.alt || item.filename} loading="lazy" />
+                    // Kernel 3: the thumbnail's alt is the stored alt
+                    // text, or empty when there is none — the file
+                    // name is shown as text below, so a missing alt
+                    // is never silently filled in from the file name.
+                    <img src={item.url} alt={item.alt} loading="lazy" />
                   ) : (
                     <span className="file-icon"><Icon name="file" size={20} />{item.mimeType}<br />{item.filename}</span>
                   )}
@@ -273,9 +302,12 @@ export function MediaPage(): React.ReactElement {
                   <div className="name">{item.filename}</div>
                   <div className="sub">{formatBytes(item.size)} · {formatDateTime(item.date)}</div>
                   {item.alt ? <div className="sub">Alt: {item.alt}</div> : <div className="sub">No alt text yet.</div>}
+                  {/* Kernel 3: the missing-alt flag, straight from
+                      the record — decorative images are not flagged. */}
+                  {item.altMissing ? <Badge tone="amber">{t("media.altMissing")}</Badge> : null}
                 </div>
                 <div className="actions">
-                  <Button size="small" icon="edit" onClick={() => { setEditing(item); setAltDraft(item.alt); }}>Edit alt</Button>
+                  <Button size="small" icon="edit" onClick={() => { setEditing(item); setAltDraft(item.alt); setSuggestion(null); }}>Edit alt</Button>
                   <Button size="small" variant="danger" icon="trash" onClick={() => void remove(item)}>Delete</Button>
                 </div>
               </article>
@@ -301,6 +333,21 @@ export function MediaPage(): React.ReactElement {
           }
         >
           <Input label="Alt text" id="media-alt" value={altDraft} onChange={(e) => setAltDraft(e.target.value)} maxLength={500} hint="Describe the image for screen readers and search engines." />
+          <Button size="small" disabled={suggesting} onClick={() => void suggestAlt()}>
+            {suggesting ? "Suggesting…" : t("media.suggestAlt")}
+          </Button>
+          {suggestion !== null ? (
+            <div style={{ marginTop: 12 }}>
+              <p>
+                <strong>{t("media.altSuggestion")}</strong> · {suggestion.provider} / {suggestion.model}
+              </p>
+              <p>{suggestion.suggestion}</p>
+              <p className="muted">{suggestion.note}</p>
+              <Button size="small" variant="primary" onClick={() => setAltDraft(suggestion.suggestion)}>
+                {t("media.applyAlt")}
+              </Button>
+            </div>
+          ) : null}
         </Modal>
       ) : null}
     </div>

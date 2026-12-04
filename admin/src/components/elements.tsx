@@ -586,11 +586,21 @@ export function CommandPalette({
   open,
   onClose,
   entries,
+  extraEntries,
+  onQueryChange,
   placeholder = "Search pages, posts, actions…",
 }: {
   open: boolean;
   onClose: () => void;
   entries: PaletteEntry[];
+  /**
+   * Live results for the current query (global search, contract §8):
+   * appended after the static entries whenever the query is non-empty.
+   * The palette owns the query text; the caller owns the fetching and
+   * reports results here via `onQueryChange`.
+   */
+  extraEntries?: PaletteEntry[];
+  onQueryChange?: (query: string) => void;
   placeholder?: string;
 }): React.ReactElement | null {
   const [query, setQuery] = useState("");
@@ -607,15 +617,19 @@ export function CommandPalette({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q === "") return entries;
-    return entries.filter(
-      (e) => e.label.toLowerCase().includes(q) || (e.group ?? "").toLowerCase().includes(q),
-    );
-  }, [entries, query]);
+    const base =
+      q === ""
+        ? entries
+        : entries.filter(
+            (e) => e.label.toLowerCase().includes(q) || (e.group ?? "").toLowerCase().includes(q),
+          );
+    if (q === "" || extraEntries === undefined || extraEntries.length === 0) return base;
+    return [...base, ...extraEntries];
+  }, [entries, extraEntries, query]);
 
   useEffect(() => {
     setActive(0);
-  }, [query]);
+  }, [query, extraEntries]);
 
   if (!open) return null;
   const activeEntry = filtered[active];
@@ -647,7 +661,10 @@ export function CommandPalette({
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              onQueryChange?.(e.target.value);
+            }}
             onKeyDown={onKeyDown}
             placeholder={placeholder}
             aria-label="Search commands"

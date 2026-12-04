@@ -1,40 +1,55 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, getCurrentSiteId, setCurrentSite } from "./lib/api";
-import type { Settings, Site, User } from "./lib/types";
+import type { Settings, Site, User, V3Plugin } from "./lib/types";
 import { THEMES, applyTheme, loadTheme, readCachedTheme, saveTheme } from "./lib/theme";
 import type { ThemeId, ThemePersistence } from "./lib/theme";
+import { globalSearch } from "./lib/globalSearch";
 import { Icon, LogoMark } from "./components/icons";
 import type { IconName } from "./components/icons";
-import { CommandPalette, ToastProvider, useCommandPaletteHotkey } from "./components/elements";
+import { Button, Card, CommandPalette, ToastProvider, useCommandPaletteHotkey } from "./components/elements";
 import type { PaletteEntry } from "./components/elements";
 import { LoginPage } from "./pages/Login";
 import { DashboardPage } from "./pages/Dashboard";
-import { PostsPage } from "./pages/Posts";
-import { EditorPage } from "./pages/Editor";
-import { MediaPage } from "./pages/Media";
-import { TermsPage } from "./pages/Terms";
-import { CommentsPage } from "./pages/Comments";
-import { MenusPage } from "./pages/Menus";
-import { UsersPage } from "./pages/Users";
-import { PluginsPage } from "./pages/Plugins";
-import { SettingsPage } from "./pages/Settings";
-import { HealthPage } from "./pages/Health";
-import { ActivityPage } from "./pages/Activity";
-import { ConversionPage } from "./pages/Conversion";
-import { ThemeEditorPage } from "./pages/ThemeEditor";
-import { CommandCentrePage } from "./pages/CommandCentre";
-import { SeoPage } from "./pages/Seo";
-import { StudioPage } from "./pages/Studio";
-import { CommercePage } from "./pages/Commerce";
-import { IntegrationsPage } from "./pages/Integrations";
-import { SecurityPage } from "./pages/Security";
-import { BackupPage } from "./pages/Backup";
-import { ImportPage } from "./pages/Import";
-import { FilesPage } from "./pages/Files";
-import { SocialPage } from "./pages/Social";
-import { SchoolPage } from "./pages/School";
-import { BuilderPage } from "./pages/Builder";
-import { SitesPage } from "./pages/Sites";
+// P2 code-split: every other page loads on demand (React.lazy), so
+// the first-load entry chunk is the shell + Dashboard only. The
+// heavy pages (Writer Studio, School, Store, Community) are the
+// ones that pushed the single P1 chunk over the 500 KB budget.
+// Login + Dashboard stay in the entry: they are the first paint.
+const PostsPage = lazy(() => import("./pages/Posts").then((m) => ({ default: m.PostsPage })));
+const WriterStudioPage = lazy(() => import("./pages/WriterStudio").then((m) => ({ default: m.WriterStudioPage })));
+const MediaPage = lazy(() => import("./pages/Media").then((m) => ({ default: m.MediaPage })));
+const TermsPage = lazy(() => import("./pages/Terms").then((m) => ({ default: m.TermsPage })));
+const CommentsPage = lazy(() => import("./pages/Comments").then((m) => ({ default: m.CommentsPage })));
+const MenusPage = lazy(() => import("./pages/Menus").then((m) => ({ default: m.MenusPage })));
+const UsersPage = lazy(() => import("./pages/Users").then((m) => ({ default: m.UsersPage })));
+const PluginsPage = lazy(() => import("./pages/Plugins").then((m) => ({ default: m.PluginsPage })));
+const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
+const DomainsPage = lazy(() => import("./pages/Domains").then((m) => ({ default: m.DomainsPage })));
+const HealthPage = lazy(() => import("./pages/Health").then((m) => ({ default: m.HealthPage })));
+const ActivityPage = lazy(() => import("./pages/Activity").then((m) => ({ default: m.ActivityPage })));
+const ConversionPage = lazy(() => import("./pages/Conversion").then((m) => ({ default: m.ConversionPage })));
+const ThemeEditorPage = lazy(() => import("./pages/ThemeEditor").then((m) => ({ default: m.ThemeEditorPage })));
+const CommandCentrePage = lazy(() => import("./pages/CommandCentre").then((m) => ({ default: m.CommandCentrePage })));
+const SeoPage = lazy(() => import("./pages/Seo").then((m) => ({ default: m.SeoPage })));
+const StudioPage = lazy(() => import("./pages/Studio").then((m) => ({ default: m.StudioPage })));
+const CommercePage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.CommercePage })));
+const IntegrationsPage = lazy(() => import("./pages/Integrations").then((m) => ({ default: m.IntegrationsPage })));
+const MailPage = lazy(() => import("./pages/Mail").then((m) => ({ default: m.MailPage }))); // Mail (Package B): Settings > Mail, kernel mail service
+const NewsletterPage = lazy(() => import("./pages/Newsletter").then((m) => ({ default: m.NewsletterPage }))); // New-plugins #1
+const FormsPage = lazy(() => import("./pages/Forms").then((m) => ({ default: m.FormsPage }))); // New-plugins #1
+const EventsPage = lazy(() => import("./pages/Events").then((m) => ({ default: m.EventsPage }))); // New-plugins #1
+const MembershipPage = lazy(() => import("./pages/Membership").then((m) => ({ default: m.MembershipPage }))); // New-plugins #2
+const AnalyticsPage = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.AnalyticsPage }))); // New-plugins #2
+const NotificationsPage = lazy(() => import("./pages/Notifications").then((m) => ({ default: m.NotificationsPage }))); // New-plugins #2 (kernel)
+const SecurityPage = lazy(() => import("./pages/Security").then((m) => ({ default: m.SecurityPage })));
+const BackupPage = lazy(() => import("./pages/Backup").then((m) => ({ default: m.BackupPage })));
+const CapabilityMatrixPage = lazy(() => import("./pages/CapabilityMatrix").then((m) => ({ default: m.CapabilityMatrixPage }))); // P4: theme × plugin capability matrix
+const ImportPage = lazy(() => import("./pages/Import").then((m) => ({ default: m.ImportPage })));
+const FilesPage = lazy(() => import("./pages/Files").then((m) => ({ default: m.FilesPage })));
+const SocialPage = lazy(() => import("./pages/Social").then((m) => ({ default: m.SocialPage })));
+const SchoolPage = lazy(() => import("./pages/School").then((m) => ({ default: m.SchoolPage })));
+const BuilderPage = lazy(() => import("./pages/Builder").then((m) => ({ default: m.BuilderPage })));
+const SitesPage = lazy(() => import("./pages/Sites").then((m) => ({ default: m.SitesPage })));
 
 export interface AppSettings {
   timezone: string;
@@ -42,7 +57,12 @@ export interface AppSettings {
   siteTitle: string;
 }
 
-const NAV: Array<{ hash: string; label: string; icon: IconName; group: string }> = [
+// P1 shell (docs/v3/01-design-tokens.md): one nav grouped by job.
+// Content / Appearance / Plugins are always present; School, Store,
+// Community and SEO appear only when their plugin is active (see
+// `suiteActive` below). Every v2 page is reachable from exactly
+// one group — no page is orphaned by the regrouping.
+const NAV: Array<{ hash: string; label: string; icon: IconName; group: string; suite?: "school" | "store" | "community" | "seo" | "newsletter" | "forms" | "events" | "membership" | "analytics" }> = [
   { hash: "#/dashboard", label: "Dashboard", icon: "dashboard", group: "Content" },
   { hash: "#/posts", label: "Posts", icon: "posts", group: "Content" },
   { hash: "#/pages", label: "Pages", icon: "pages", group: "Content" },
@@ -52,27 +72,88 @@ const NAV: Array<{ hash: string; label: string; icon: IconName; group: string }>
   { hash: "#/terms", label: "Categories & Tags", icon: "terms", group: "Content" },
   { hash: "#/comments", label: "Comments", icon: "comments", group: "Content" },
   { hash: "#/menus", label: "Menus", icon: "menus", group: "Content" },
-  { hash: "#/users", label: "Users", icon: "users", group: "Site" },
-  { hash: "#/settings", label: "Settings", icon: "settings", group: "Site" },
-  { hash: "#/sites", label: "Sites", icon: "globe", group: "Site" },
-  { hash: "#/health", label: "Site Health", icon: "health", group: "Site" },
-  { hash: "#/activity", label: "Activity", icon: "activity", group: "Site" },
-  { hash: "#/themes", label: "Themes", icon: "themes", group: "Site" },
-  { hash: "#/ai", label: "AI", icon: "ai", group: "Grow" },
-  { hash: "#/seo", label: "SEO", icon: "seo", group: "Grow" },
-  { hash: "#/studio", label: "Content Studio", icon: "studio", group: "Grow" },
-  { hash: "#/commerce", label: "Commerce", icon: "commerce", group: "Grow" },
-  { hash: "#/social", label: "Community", icon: "users", group: "Grow" },
-  { hash: "#/school", label: "School", icon: "book", group: "Grow" },
-  { hash: "#/integrations", label: "Integrations", icon: "integrations", group: "Grow" },
-  { hash: "#/plugins", label: "Plugins", icon: "package", group: "System" },
-  { hash: "#/conversion", label: "Conversion", icon: "conversion", group: "System" },
-  { hash: "#/security", label: "Security", icon: "security", group: "System" },
-  { hash: "#/backup", label: "Backup", icon: "backup", group: "System" },
-  { hash: "#/import", label: "Import", icon: "import", group: "System" },
+  { hash: "#/ai", label: "AI", icon: "ai", group: "Content" },
+  { hash: "#/seo", label: "SEO", icon: "seo", group: "Content", suite: "seo" },
+  { hash: "#/studio", label: "Content Studio", icon: "studio", group: "Content" },
+  { hash: "#/themes", label: "Themes", icon: "themes", group: "Appearance" },
+  { hash: "#/plugins", label: "Plugins", icon: "package", group: "Plugins" },
+  { hash: "#/capability-matrix", label: "Capability matrix", icon: "chart", group: "Plugins" }, // P4: theme × plugin matrix, backed by the manifests
+  { hash: "#/integrations", label: "Integrations", icon: "integrations", group: "Plugins" },
+  { hash: "#/school", label: "School", icon: "book", group: "School", suite: "school" },
+  { hash: "#/commerce", label: "Store", icon: "commerce", group: "Store", suite: "store" },
+  { hash: "#/social", label: "Community", icon: "users", group: "Community", suite: "community" },
+  { hash: "#/newsletter", label: "Newsletter", icon: "mail", group: "Plugins", suite: "newsletter" }, // New-plugins #1
+  { hash: "#/forms", label: "Forms", icon: "fileText", group: "Plugins", suite: "forms" }, // New-plugins #1
+  { hash: "#/events", label: "Events", icon: "calendar", group: "Plugins", suite: "events" }, // New-plugins #1
+  { hash: "#/membership", label: "Membership", icon: "users", group: "Plugins", suite: "membership" }, // New-plugins #2
+  { hash: "#/analytics", label: "Analytics", icon: "chart", group: "Plugins", suite: "analytics" }, // New-plugins #2
+  { hash: "#/notifications", label: "Notifications", icon: "bell", group: "Settings" }, // New-plugins #2 (kernel)
+  { hash: "#/users", label: "Users", icon: "users", group: "Settings" },
+  { hash: "#/settings", label: "Settings", icon: "settings", group: "Settings" },
+  { hash: "#/domains", label: "Domains", icon: "globe", group: "Settings" },
+  { hash: "#/mail", label: "Mail", icon: "mail", group: "Settings" }, // Mail (Package B)
+  { hash: "#/sites", label: "Sites", icon: "globe", group: "Settings" },
+  { hash: "#/health", label: "Site Health", icon: "health", group: "Settings" },
+  { hash: "#/activity", label: "Activity", icon: "activity", group: "Settings" },
+  { hash: "#/conversion", label: "Conversion", icon: "conversion", group: "Settings" },
+  { hash: "#/security", label: "Security", icon: "security", group: "Settings" },
+  { hash: "#/backup", label: "Backup", icon: "backup", group: "Settings" },
+  { hash: "#/import", label: "Import", icon: "import", group: "Settings" },
 ];
 
-const NAV_GROUPS = ["Content", "Site", "Grow", "System"];
+const NAV_GROUP_ORDER = ["Content", "Appearance", "Plugins", "School", "Store", "Community", "Settings"];
+
+/** P2 suite gate — STRICT. The nav item (and its page, see the route
+ *  guards in the switch below) appears only when the owning plugin is
+ *  `active` for this site, per GET /api/plugins/v3. No record, or a
+ *  record that is not active, means hidden. While the list is still
+ *  loading — or when it fails to load — the suites stay hidden (fail
+ *  closed); a load failure is surfaced on the Plugins page, which
+ *  fetches the same endpoint and shows the error. This replaces the
+ *  P1 fail-open gate (no record = show), which could not tell an
+ *  inactive plugin from a not-yet-registered one. */
+type Suite = "school" | "store" | "community" | "seo" | "newsletter" | "forms" | "events" | "membership" | "analytics";
+const SUITE_PLUGIN: Record<Suite, string> = {
+  school: "edu",
+  store: "market",
+  community: "socio",
+  seo: "seo",
+  newsletter: "newsletter",
+  forms: "forms",
+  events: "events",
+  membership: "membership",
+  analytics: "analytics",
+};
+function suiteActive(suite: Suite, plugins: V3Plugin[] | null): boolean {
+  if (plugins === null) return false;
+  return plugins.find((p) => p.slug === SUITE_PLUGIN[suite])?.status === "active";
+}
+
+/** Shown instead of a suite page when its plugin is not active on
+ *  this site. The page stays reachable by direct URL, but explains
+ *  itself and points at Plugins instead of rendering a dead page. */
+function InactivePluginNotice({ plugin, label }: { plugin: string; label: string }): React.ReactElement {
+  return (
+    <Card title={`${label} is not active on this site`}>
+      <p>
+        The {plugin} plugin is not active here, so its pages are hidden and its routes answer 404. Your data is
+        still there — deactivation never deletes it.
+      </p>
+      <Button variant="primary" onClick={() => { window.location.hash = "#/plugins"; }}>
+        Go to Plugins to activate it
+      </Button>
+    </Card>
+  );
+}
+
+// Phone bottom navigation: the five jobs an owner does on a phone
+// (proposal p. 11). "Menu" opens the full navigation drawer.
+const BOTTOM_NAV: Array<{ hash: string; label: string; icon: IconName }> = [
+  { hash: "#/dashboard", label: "Dashboard", icon: "dashboard" },
+  { hash: "#/posts/new", label: "Write", icon: "pen" },
+  { hash: "#/media", label: "Media", icon: "media" },
+  { hash: "#/comments", label: "Comments", icon: "comments" },
+];
 
 function routeFromHash(): string {
   const hash = window.location.hash.replace(/^#\/?/, "");
@@ -99,6 +180,17 @@ export function App(): React.ReactElement {
   // under the new site.
   const [sites, setSites] = useState<Site[]>([]);
   const [siteId, setSiteIdState] = useState<number | null>(() => getCurrentSiteId());
+  // P2: v3 plugin activations for the strict suite gate (School /
+  // Store / Community / SEO nav + pages show only when their plugin
+  // is active for this site). null = still loading (suites hidden
+  // until it resolves); a load error is surfaced on the Plugins
+  // page, which fetches the same endpoint.
+  const [v3Plugins, setV3Plugins] = useState<V3Plugin[] | null>(null);
+  // Advanced Toggles (Package B, contract 06 §7): the AI nav item
+  // hides while the AI switch is off. Fail-open (false) when the
+  // toggles list cannot load — the switch defaults to on, and the
+  // Command Centre explains itself when the switch is off.
+  const [aiOff, setAiOff] = useState(false);
   const refreshSites = (): void => {
     api
       .listSites()
@@ -115,6 +207,13 @@ export function App(): React.ReactElement {
   const [theme, setTheme] = useState<ThemeId>(() => readCachedTheme() ?? "teal");
   const [themePersisted, setThemePersisted] = useState<ThemePersistence | "role-default" | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Global search hits for the palette (contract §8): static entries
+  // cover pages and actions; live results arrive via onPaletteQuery
+  // below. Declared here, with the other hooks, so no hook sits after
+  // the early returns further down.
+  const [searchHits, setSearchHits] = useState<PaletteEntry[]>([]);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSeq = useRef(0);
   // Set when session restore finds a forced password change pending:
   // the user is sent to sign-in with an explanation (see below).
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
@@ -130,6 +229,37 @@ export function App(): React.ReactElement {
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // P2: a plugin activated/deactivated/removed on the Plugins page
+  // re-reads the v3 list, so the School / Store / Community / SEO
+  // nav groups appear or disappear without a reload.
+  useEffect(() => {
+    const onV3Changed = (): void => {
+      void api
+        .listV3Plugins()
+        .then(({ plugins }) => setV3Plugins(plugins))
+        .catch(() => setV3Plugins([]));
+    };
+    window.addEventListener("wordless:v3-plugins-changed", onV3Changed);
+    return () => window.removeEventListener("wordless:v3-plugins-changed", onV3Changed);
+  }, []);
+
+  // Advanced Toggles: a flip on the Toggles page re-reads the AI
+  // switch, so the AI nav item appears or disappears without a reload.
+  useEffect(() => {
+    const onTogglesChanged = (): void => {
+      void api
+        .listToggles()
+        .then(({ toggles }) => {
+          setAiOff(toggles.find((t) => t.id === "ai")?.enabled === false);
+        })
+        .catch(() => {
+          // Fail-open: the AI nav stays visible.
+        });
+    };
+    window.addEventListener("wordless:toggles-changed", onTogglesChanged);
+    return () => window.removeEventListener("wordless:toggles-changed", onTogglesChanged);
   }, []);
 
   useEffect(() => {
@@ -177,6 +307,24 @@ export function App(): React.ReactElement {
           if (!cancelled) setSettings({ timezone: "UTC", permalinkStructure: "postname", siteTitle: "Wordless" });
         }
         if (!cancelled) refreshSites();
+        void api
+          .listV3Plugins()
+          .then(({ plugins }) => {
+            if (!cancelled) setV3Plugins(plugins);
+          })
+          .catch(() => {
+            // v3 list unavailable: the strict gate hides the suites
+            // (see suiteActive); the Plugins page shows the error.
+            if (!cancelled) setV3Plugins([]);
+          });
+        void api
+          .listToggles()
+          .then(({ toggles }) => {
+            if (!cancelled) setAiOff(toggles.find((t) => t.id === "ai")?.enabled === false);
+          })
+          .catch(() => {
+            // Fail-open: the AI nav stays visible.
+          });
       })
       .catch((err: unknown) => {
         if (!cancelled && !(err instanceof ApiError && err.status === 401)) {
@@ -247,10 +395,10 @@ export function App(): React.ReactElement {
   switch (section) {
     case "posts":
       if (rest[0] === "new") {
-        page = <EditorPage type="post" settings={{ timezone: tz, permalinkStructure }} onDone={() => go("#/posts")} />;
+        page = <WriterStudioPage type="post" settings={{ timezone: tz, permalinkStructure }} onDone={() => go("#/posts")} />;
       } else if (rest[0]) {
         page = (
-          <EditorPage
+          <WriterStudioPage
             type="post"
             postId={Number(rest[0])}
             settings={{ timezone: tz, permalinkStructure }}
@@ -263,10 +411,10 @@ export function App(): React.ReactElement {
       break;
     case "pages":
       if (rest[0] === "new") {
-        page = <EditorPage type="page" settings={{ timezone: tz, permalinkStructure }} onDone={() => go("#/pages")} />;
+        page = <WriterStudioPage type="page" settings={{ timezone: tz, permalinkStructure }} onDone={() => go("#/pages")} />;
       } else if (rest[0]) {
         page = (
-          <EditorPage
+          <WriterStudioPage
             type="page"
             postId={Number(rest[0])}
             settings={{ timezone: tz, permalinkStructure }}
@@ -301,6 +449,9 @@ export function App(): React.ReactElement {
     case "plugins":
       page = <PluginsPage />;
       break;
+    case "capability-matrix":
+      page = <CapabilityMatrixPage />;
+      break;
     case "settings":
       page = <SettingsPage onSaved={setSettings} />;
       break;
@@ -323,25 +474,90 @@ export function App(): React.ReactElement {
       page = <CommandCentrePage />;
       break;
     case "seo":
-      page = <SeoPage />;
+      // P2 route guard: the SEO page renders only while the SEO
+      // plugin is active for this site.
+      page = suiteActive("seo", v3Plugins) ? (
+        <SeoPage />
+      ) : (
+        <InactivePluginNotice plugin="SEO" label="SEO" />
+      );
       break;
     case "studio":
       page = <StudioPage />;
       break;
     case "commerce":
-      page = <CommercePage />;
+      // P2 route guard (see "seo").
+      page = suiteActive("store", v3Plugins) ? (
+        <CommercePage />
+      ) : (
+        <InactivePluginNotice plugin="Market" label="Store" />
+      );
       break;
     case "integrations":
       page = <IntegrationsPage />;
+      break;
+    case "mail": // Mail (Package B): Settings > Mail
+      page = <MailPage />;
+      break;
+    case "newsletter": // New-plugins #1: Newsletter
+      page = suiteActive("newsletter", v3Plugins) ? (
+        <NewsletterPage />
+      ) : (
+        <InactivePluginNotice plugin="Newsletter" label="Newsletter" />
+      );
+      break;
+    case "forms": // New-plugins #1: Forms
+      page = suiteActive("forms", v3Plugins) ? (
+        <FormsPage />
+      ) : (
+        <InactivePluginNotice plugin="Forms" label="Forms" />
+      );
+      break;
+    case "events": // New-plugins #1: Events & Bookings
+      page = suiteActive("events", v3Plugins) ? (
+        <EventsPage />
+      ) : (
+        <InactivePluginNotice plugin="Events" label="Events" />
+      );
+      break;
+    case "membership": // New-plugins #2: Membership & Paywall
+      page = suiteActive("membership", v3Plugins) ? (
+        <MembershipPage />
+      ) : (
+        <InactivePluginNotice plugin="Membership" label="Membership" />
+      );
+      break;
+    case "analytics": // New-plugins #2: Analytics
+      page = suiteActive("analytics", v3Plugins) ? (
+        <AnalyticsPage />
+      ) : (
+        <InactivePluginNotice plugin="Analytics" label="Analytics" />
+      );
+      break;
+    case "notifications": // New-plugins #2: Notifications centre (kernel — always live)
+      page = <NotificationsPage />;
       break;
     case "security":
       page = <SecurityPage />;
       break;
     case "social":
-      page = <SocialPage timezone={tz} />;
+      // P2 route guard (see "seo").
+      page = suiteActive("community", v3Plugins) ? (
+        <SocialPage timezone={tz} />
+      ) : (
+        <InactivePluginNotice plugin="Socio" label="Community" />
+      );
       break;
     case "school":
-      page = <SchoolPage timezone={tz} user={user} />;
+      // P2 route guard (see "seo").
+      page = suiteActive("school", v3Plugins) ? (
+        <SchoolPage timezone={tz} user={user} />
+      ) : (
+        <InactivePluginNotice plugin="Edu" label="School" />
+      );
+      break;
+    case "domains":
+      page = <DomainsPage siteId={siteId ?? 1} />;
       break;
     case "backup":
       page = <BackupPage />;
@@ -351,12 +567,45 @@ export function App(): React.ReactElement {
       break;
     case "dashboard":
     default:
-      page = <DashboardPage timezone={tz} />;
+      page = <DashboardPage timezone={tz} plugins={v3Plugins} />;
       break;
   }
 
+  // Global search (docs/v3/08-dashboard-contract.md §8): the palette's
+  // static entries cover pages and actions; live results for posts,
+  // pages, products, courses and users arrive here, debounced, from
+  // lib/globalSearch.ts. There is no kernel /api/search endpoint, so
+  // the search fans out to the existing list endpoints; one failing
+  // source just contributes nothing.
+  const onPaletteQuery = (query: string): void => {
+    if (searchTimer.current !== null) clearTimeout(searchTimer.current);
+    const q = query.trim();
+    if (q.length < 2) {
+      setSearchHits([]);
+      return;
+    }
+    searchTimer.current = setTimeout(() => {
+      const seq = ++searchSeq.current;
+      void globalSearch(q, {
+        edu: suiteActive("school", v3Plugins),
+        market: suiteActive("store", v3Plugins),
+      }).then((hits) => {
+        if (seq !== searchSeq.current) return; // a newer query won
+        setSearchHits(
+          hits.map((hit) => ({
+            id: `search-${hit.id}`,
+            label: hit.label,
+            group: hit.group,
+            icon: hit.icon,
+            onSelect: () => go(hit.href),
+          })),
+        );
+      });
+    }, 250);
+  };
+
   const paletteEntries: PaletteEntry[] = [
-    ...NAV.map((item) => ({
+    ...NAV.filter((item) => item.hash !== "#/ai" || !aiOff).map((item) => ({
       id: `page-${item.label}`,
       label: item.label,
       group: item.group,
@@ -387,21 +636,30 @@ export function App(): React.ReactElement {
           </div>
         </div>
         <nav>
-          {NAV_GROUPS.map((group) => (
-            <div key={group}>
-              <div className="nav-section">{group}</div>
-              {NAV.filter((item) => item.group === group).map((item) => (
-                <a
-                  key={item.hash}
-                  href={item.hash}
-                  className={section === item.hash.replace("#/", "") ? "active" : ""}
-                >
-                  <Icon name={item.icon} size={18} />
-                  {item.label}
-                </a>
-              ))}
-            </div>
-          ))}
+          {NAV_GROUP_ORDER.map((group) => {
+            const items = NAV.filter(
+              (item) =>
+                item.group === group &&
+                (item.suite === undefined || suiteActive(item.suite, v3Plugins)) &&
+                (item.hash !== "#/ai" || !aiOff),
+            );
+            if (items.length === 0) return null;
+            return (
+              <div key={group}>
+                <div className="nav-section">{group}</div>
+                {items.map((item) => (
+                  <a
+                    key={item.hash}
+                    href={item.hash}
+                    className={section === item.hash.replace("#/", "") ? "active" : ""}
+                  >
+                    <Icon name={item.icon} size={18} />
+                    {item.label}
+                  </a>
+                ))}
+              </div>
+            );
+          })}
         </nav>
         <div className="side-foot">
           <div className="side-user">
@@ -433,6 +691,20 @@ export function App(): React.ReactElement {
             <Icon name="menu" size={20} />
           </button>
           <h2>{pageTitle(route)}</h2>
+          <span className="search-box input-icon">
+            <Icon name="search" size={16} />
+            <input
+              type="search"
+              placeholder="Search… (Ctrl+K)"
+              aria-label="Search pages and commands"
+              readOnly
+              onFocus={() => setPaletteOpen(true)}
+              onClick={() => setPaletteOpen(true)}
+            />
+          </span>
+          <a className="view-site" href="/" target="_blank" rel="noreferrer">
+            <Icon name="external" size={14} /> <span>View site</span>
+          </a>
           {sites.length > 0 ? (
             <span className="theme-switcher">
               <label htmlFor="site-select">Site</label>
@@ -481,15 +753,6 @@ export function App(): React.ReactElement {
               </span>
             ) : null}
           </span>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Open command palette (Ctrl+K)"
-            title="Search / commands (Ctrl+K)"
-            onClick={() => setPaletteOpen(true)}
-          >
-            <Icon name="search" size={20} />
-          </button>
           <span className="who">
             <span className="avatar light" aria-hidden="true">
               {initials(user.displayName)}
@@ -497,10 +760,45 @@ export function App(): React.ReactElement {
             <span className="who-name">{user.login}</span>
           </span>
         </header>
-        <main className="content">{page}</main>
+        <main className="content">
+          <Suspense
+            fallback={
+              <div className="spinner-row">
+                <span className="spinner" aria-hidden="true" />
+                <span>Loading page…</span>
+              </div>
+            }
+          >
+            {page}
+          </Suspense>
+        </main>
       </div>
+      {/* P1 phone-first: bottom navigation. Desktop keeps the left nav. */}
+      <nav className="bottom-nav" aria-label="Primary">
+        {BOTTOM_NAV.map((item) => (
+          <a
+            key={item.hash}
+            href={item.hash}
+            className={section === item.hash.replace("#/", "").replace("/new", "") ? "active" : ""}
+          >
+            <Icon name={item.icon} size={20} />
+            {item.label}
+          </a>
+        ))}
+        <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu">
+          <Icon name="menu" size={20} />
+          Menu
+        </button>
+      </nav>
     </div>
-    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} entries={paletteEntries} />
+    <CommandPalette
+      open={paletteOpen}
+      onClose={() => setPaletteOpen(false)}
+      entries={paletteEntries}
+      extraEntries={searchHits}
+      onQueryChange={onPaletteQuery}
+      placeholder="Search posts, pages, products, courses, users…"
+    />
     </ToastProvider>
   );
 }

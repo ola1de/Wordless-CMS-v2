@@ -10,8 +10,9 @@ import type {
   LoadedExtension,
   PluginCompatibilityReport,
   PluginSummary,
+  V3Plugin,
 } from "../lib/types";
-import { Alert, Badge, Button, Card, EmptyState, Skeleton, StatCard, Table, Toggle } from "../components/elements";
+import { Alert, Badge, Button, Card, EmptyState, Input, Skeleton, StatCard, Table, Toggle } from "../components/elements";
 
 type Verdict = "compatible" | "partial" | "blocked" | "not-analysed";
 
@@ -69,6 +70,266 @@ function runStatusTone(status: string): "teal" | "amber" | "red" | "grey" {
     default:
       return "grey";
   }
+}
+
+function v3StatusTone(status: string): "teal" | "amber" | "red" | "grey" {
+  switch (status) {
+    case "active":
+      return "teal";
+    case "failed":
+      return "red";
+    case "activating":
+    case "deactivating":
+      return "amber";
+    default:
+      return "grey";
+  }
+}
+
+/** P2: the five first-party plugins under the v3 plugin contract
+ *  (Writer, Edu, Market, Socio, SEO) — GET /api/plugins/v3. The
+ *  approval detail (menu items, templates, tables, permissions in
+ *  plain language) is shown BEFORE the Activate button, so the owner
+ *  approves with eyes open (contract 02 §6 step 2). Activation runs
+ *  check → approve → migrate → register → activate; deactivation
+ *  hides the pages and keeps the data; remove deletes data only when
+ *  the owner ticks the box AND types "REMOVE <slug>". After any
+ *  change the section tells App.tsx (event
+ *  `wordless:v3-plugins-changed`) so the nav gate re-reads the list
+ *  without a page reload. */
+function V3PluginsSection(): React.ReactElement {
+  const [plugins, setPlugins] = useState<V3Plugin[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [confirmText, setConfirmText] = useState("");
+  const [deleteData, setDeleteData] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const { plugins: list } = await api.listV3Plugins();
+      setPlugins(list);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load the built-in plugins.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const changed = (): void => {
+    window.dispatchEvent(new Event("wordless:v3-plugins-changed"));
+    void load();
+  };
+
+  const activate = async (p: V3Plugin): Promise<void> => {
+    setError(null);
+    setNotice(null);
+    setBusy(p.slug);
+    try {
+      await api.activateV3Plugin(p.slug, true);
+      setNotice(`“${p.name}” is active on this site. Its pages are now in the navigation.`);
+      changed();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to activate “${p.name}”.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deactivate = async (p: V3Plugin): Promise<void> => {
+    setError(null);
+    setNotice(null);
+    setBusy(p.slug);
+    try {
+      await api.deactivateV3Plugin(p.slug);
+      setNotice(`“${p.name}” is deactivated. Its pages are hidden and its routes answer 404 — your data is still there.`);
+      changed();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to deactivate “${p.name}”.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async (p: V3Plugin): Promise<void> => {
+    setError(null);
+    setNotice(null);
+    setBusy(p.slug);
+    try {
+      await api.removeV3Plugin(p.slug, deleteData, confirmText.trim());
+      setNotice(
+        deleteData
+          ? `“${p.name}” is removed and its data was deleted.`
+          : `“${p.name}” is removed. Its data was kept — activate it again to bring it back.`,
+      );
+      setRemoving(null);
+      setConfirmText("");
+      setDeleteData(false);
+      changed();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Failed to remove “${p.name}”.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (plugins === null && error === null) {
+    return <Skeleton height={180} label="Loading built-in plugins" />;
+  }
+
+  return (
+    <Card title="Built-in plugins" sub="Writer, Edu, Market, Socio and SEO — the features Wordless ships with. Each one is a real plugin: it only runs on this site while it is active.">
+      {error !== null ? <Alert tone="err" onDismiss={() => setError(null)}>{error}</Alert> : null}
+      {notice !== null ? <Alert tone="ok" onDismiss={() => setNotice(null)}>{notice}</Alert> : null}
+      {plugins === null ? (
+        <p className="muted">The built-in plugin list could not be loaded. The navigation hides School, Store, Community and SEO until it loads — try reloading the page.</p>
+      ) : (
+        <Table
+          caption="Built-in plugins"
+          columns={[
+            { key: "plugin", label: "Plugin" },
+            { key: "status", label: "Status" },
+            { key: "actions", label: "Actions" },
+          ]}
+          rows={plugins.map((p) => ({
+            key: p.slug,
+            plugin: (
+              <div>
+                <strong>{p.name}</strong> <span className="muted">v{p.version}</span>
+                <div className="muted">{p.description}</div>
+                {p.activation?.failureReason ? (
+                  <div style={{ color: "var(--wl-color-danger)" }}>Last activation failed: {p.activation.failureReason}</div>
+                ) : null}
+                <Button variant="ghost" size="small" onClick={() => setExpanded(expanded === p.slug ? null : p.slug)}>
+                  {expanded === p.slug ? "Hide what it adds" : "What it adds"}
+                </Button>
+                {expanded === p.slug ? (
+                  <div style={{ marginTop: 8 }}>
+                    {p.approval.menu.length > 0 ? (
+                      <p style={{ margin: "4px 0" }}>
+                        <strong>Menu:</strong>{" "}
+                        {p.approval.menu.map((m) => `${m.label} (${m.path})`).join(", ")}
+                      </p>
+                    ) : (
+                      <p style={{ margin: "4px 0" }}><strong>Menu:</strong> none — Writer lives in Content.</p>
+                    )}
+                    {p.approval.templates.length > 0 ? (
+                      <p style={{ margin: "4px 0" }}><strong>Templates:</strong> {p.approval.templates.join(", ")}</p>
+                    ) : null}
+                    {p.activation && Object.keys(p.activation.templates).length > 0 ? (
+                      <p style={{ margin: "4px 0" }}>
+                        <strong>Template source:</strong>{" "}
+                        {Object.entries(p.activation.templates)
+                          .map(([name, source]) => `${name} — ${source === "theme" ? "from the active theme" : "plugin fallback"}`)
+                          .join("; ")}
+                      </p>
+                    ) : null}
+                    {p.approval.tables.length > 0 ? (
+                      <p style={{ margin: "4px 0" }}>
+                        <strong>Tables:</strong>{" "}
+                        {p.approval.tables.map((t) => `${t.name} — ${t.purpose}`).join("; ")}
+                      </p>
+                    ) : (
+                      <p style={{ margin: "4px 0" }}><strong>Tables:</strong> none of its own — it uses the core post tables.</p>
+                    )}
+                    <p style={{ margin: "4px 0" }}>
+                      <strong>Routes:</strong> {p.approval.routes.length} registered
+                      {p.approval.routes.length > 0 ? ` (e.g. ${p.approval.routes[0]?.method} ${p.approval.routes[0]?.path})` : ""}
+                    </p>
+                    <p style={{ margin: "4px 0" }}>
+                      <strong>Permissions:</strong>{" "}
+                      {p.approval.capabilities.length > 0
+                        ? p.approval.capabilities.map((c) => `${c.id} — ${c.description}`).join("; ")
+                        : "none beyond the kernel"}
+                    </p>
+                    {p.approval.requiresPlugins.length > 0 ? (
+                      <p style={{ margin: "4px 0" }}><strong>Needs:</strong> {p.approval.requiresPlugins.join(", ")}</p>
+                    ) : null}
+                    {p.approval.conflictsWith.length > 0 ? (
+                      <p style={{ margin: "4px 0" }}><strong>Conflicts with:</strong> {p.approval.conflictsWith.join(", ")}</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ),
+            status: (
+              <span>
+                <Badge tone={v3StatusTone(p.status)}>{p.status}</Badge>
+                {p.coreLocked ? <div className="muted" style={{ marginTop: 4 }}>Core plugin</div> : null}
+              </span>
+            ),
+            actions: (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
+                {p.status !== "active" ? (
+                  <Button variant="primary" size="small" disabled={busy === p.slug} onClick={() => void activate(p)}>
+                    {busy === p.slug ? "Activating…" : "Activate"}
+                  </Button>
+                ) : p.coreLocked ? (
+                  <span className="muted">Cannot be deactivated — there is no fallback writer.</span>
+                ) : (
+                  <Button variant="secondary" size="small" disabled={busy === p.slug} onClick={() => void deactivate(p)}>
+                    {busy === p.slug ? "Deactivating…" : "Deactivate"}
+                  </Button>
+                )}
+                {!p.coreLocked && p.status !== "removed" ? (
+                  removing === p.slug ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <Toggle checked={deleteData} onChange={setDeleteData} label="Also delete its data (tables and rows)" />
+                      {deleteData ? (
+                        <p className="muted" style={{ margin: 0 }}>
+                          Deleting data is permanent. Re-activating later recreates empty tables.
+                        </p>
+                      ) : (
+                        <p className="muted" style={{ margin: 0 }}>
+                          Without the box ticked, only the registration is removed — the data stays and comes back if you activate again.
+                        </p>
+                      )}
+                      <Input
+                        label={`Type REMOVE ${p.slug} to confirm`}
+                        value={confirmText}
+                        onChange={(e) => setConfirmText(e.target.value)}
+                        placeholder={`REMOVE ${p.slug}`}
+                      />
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Button
+                          variant="danger"
+                          size="small"
+                          disabled={busy === p.slug || confirmText.trim() !== `REMOVE ${p.slug}`}
+                          onClick={() => void remove(p)}
+                        >
+                          {busy === p.slug ? "Removing…" : "Remove"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="small"
+                          onClick={() => {
+                            setRemoving(null);
+                            setConfirmText("");
+                            setDeleteData(false);
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button variant="ghost" size="small" disabled={busy === p.slug} onClick={() => setRemoving(p.slug)}>
+                      Remove…
+                    </Button>
+                  )
+                ) : null}
+              </div>
+            ),
+          }))}
+        />
+      )}
+    </Card>
+  );
 }
 
 export function PluginsPage(): React.ReactElement {
@@ -295,6 +556,7 @@ export function PluginsPage(): React.ReactElement {
 
   return (
     <div>
+      <V3PluginsSection />
       {error ? <Alert tone="err" onDismiss={() => setError(null)}>{error}</Alert> : null}
       {notice ? <Alert tone="ok" onDismiss={() => setNotice(null)}>{notice}</Alert> : null}
       {runtimeError ? <Alert tone="warn" onDismiss={() => setRuntimeError(null)}>{runtimeError}</Alert> : null}

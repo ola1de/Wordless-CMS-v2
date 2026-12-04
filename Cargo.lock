@@ -1198,6 +1198,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "wordless-analytics"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
+]
+
+[[package]]
 name = "wordless-auth"
 version = "0.1.0"
 dependencies = [
@@ -1263,6 +1278,7 @@ dependencies = [
  "wordless-db",
  "wordless-kernel",
  "wordless-multisite",
+ "wordless-search",
 ]
 
 [[package]]
@@ -1281,6 +1297,8 @@ dependencies = [
  "wasm-bindgen-test",
  "wordless-db",
  "wordless-kernel",
+ "wordless-revisions",
+ "wordless-search",
 ]
 
 [[package]]
@@ -1371,6 +1389,7 @@ dependencies = [
  "wasm-bindgen-test",
  "wordless-db",
  "wordless-kernel",
+ "wordless-layouts",
  "worker",
 ]
 
@@ -1468,6 +1487,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "wordless-layouts"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "wordless-mail"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
+ "wordless-toggles",
+]
+
+[[package]]
 name = "wordless-media"
 version = "0.1.0"
 dependencies = [
@@ -1480,6 +1523,22 @@ dependencies = [
  "wordless-db",
  "wordless-kernel",
  "wordless-multisite",
+]
+
+[[package]]
+name = "wordless-membership"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-commerce",
+ "wordless-db",
+ "wordless-kernel",
 ]
 
 [[package]]
@@ -1498,6 +1557,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "wordless-notifications"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
+ "wordless-mail",
+]
+
+[[package]]
 name = "wordless-render"
 version = "0.1.0"
 dependencies = [
@@ -1512,8 +1587,27 @@ dependencies = [
  "wordless-db",
  "wordless-integrations",
  "wordless-kernel",
+ "wordless-layouts",
+ "wordless-media",
  "wordless-multisite",
+ "wordless-search",
  "wordless-themes",
+ "wordless-toggles",
+]
+
+[[package]]
+name = "wordless-revisions"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
 ]
 
 [[package]]
@@ -1522,14 +1616,18 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-executor",
+ "hmac",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
  "wasm-bindgen-test",
+ "wordless-commerce",
  "wordless-db",
  "wordless-kernel",
+ "wordless-revisions",
+ "wordless-search",
 ]
 
 [[package]]
@@ -1544,13 +1642,33 @@ dependencies = [
  "wasm-bindgen",
  "wordless-auth",
  "wordless-cms",
+ "wordless-commerce",
  "wordless-db",
+ "wordless-integrations",
  "wordless-kernel",
+ "wordless-mail",
  "wordless-multisite",
  "wordless-render",
+ "wordless-revisions",
  "wordless-school",
+ "wordless-search",
  "wordless-seo-core",
  "worker",
+]
+
+[[package]]
+name = "wordless-search"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
 ]
 
 [[package]]
@@ -1624,6 +1742,7 @@ dependencies = [
  "wordless-multisite",
  "wordless-seo",
  "wordless-seo-core",
+ "wordless-toggles",
  "worker",
 ]
 
@@ -1656,6 +1775,8 @@ dependencies = [
  "wordless-db",
  "wordless-integrations",
  "wordless-kernel",
+ "wordless-mail",
+ "wordless-multisite",
  "wordless-social",
  "worker",
 ]
@@ -1677,6 +1798,20 @@ dependencies = [
  "wordless-kernel",
  "wordless-multisite",
  "zip",
+]
+
+[[package]]
+name = "wordless-toggles"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
 ]
 
 [[package]]
@@ -1728,6 +1863,8 @@ dependencies = [
  "wordless-db",
  "wordless-gateways",
  "wordless-kernel",
+ "wordless-revisions",
+ "wordless-search",
  "wordless-woocommerce",
  "worker",
 ]
@@ -1746,6 +1883,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wordless-ai",
+ "wordless-analytics",
  "wordless-auth",
  "wordless-backup",
  "wordless-builder",
@@ -1759,12 +1897,19 @@ dependencies = [
  "wordless-importer",
  "wordless-integrations",
  "wordless-kernel",
+ "wordless-layouts",
+ "wordless-mail",
  "wordless-media",
+ "wordless-membership",
  "wordless-multisite",
+ "wordless-notifications",
  "wordless-render",
+ "wordless-revisions",
+ "wordless-search",
  "wordless-security",
  "wordless-seo-core",
  "wordless-themes",
+ "wordless-toggles",
  "wordless-webhooks",
  "worker",
  "zip",

@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Kernel 3: the dashboard is installable as an app shell
+         (manifest + theme colour + touch icon). The manifest and
+         icons are served by the main Worker (/manifest.webmanifest,
+         /icons/icon-*.png); the dashboard itself has no service
+         worker — its shell is the built SPA, cached by the browser
+         like any page. -->
+    <meta name="theme-color" content="#1D4ED8" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>Wordless Admin</title>
   </head>
   <body>

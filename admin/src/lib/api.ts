@@ -12,7 +12,16 @@ import type {
   AiProvidersResponse,
   AiTask,
   AiTaskList,
+  AltTextSuggestion,
   AnalyticsStatus,
+  AnalyticsSummary,
+  CalendarPost,
+  ChannelStatus,
+  EntityRevision,
+  KernelNotification,
+  MembershipPlan,
+  MembershipSubscription,
+  MyMembership,
   BindingStatus,
   ContentCalendar,
   ContentTemplate,
@@ -32,7 +41,14 @@ import type {
   FileEntry,
   FileListResult,
   IntegrationInfo,
+  MailDnsGuidance,
   MailLogList,
+  MailQueueList,
+  MailRetryOutcome,
+  MailSendOutcome,
+  MailSettings,
+  MailStatus,
+  MailTemplateInfo,
   MarketplaceExtension,
   MediaItem,
   MemoryEntry,
@@ -40,9 +56,11 @@ import type {
   NotFoundList,
   Order,
   OrderList,
+  OrderTransitionResult,
   PaymentProviderInfo,
   PluginCompatibilityReport,
   PluginSummary,
+  Post,
   PostSeo,
   PreviewToken,
   Product,
@@ -51,7 +69,10 @@ import type {
   RedirectList,
   RedirectRecord,
   RevisionDiff,
+  SearchSuggestions,
   SelectedPayment,
+  SiteSetupPlan,
+  WriterAssistResult,
   CwvBudgets,
   SeoAnalysis,
   SeoAuditRun,
@@ -62,6 +83,10 @@ import type {
   Site,
   ShippingMethod,
   ShippingZone,
+  SiteDomains,
+  SubdomainCheck,
+  ToggleList,
+  ToggleView,
   TaxRate,
   TaxSettings,
   Term,
@@ -71,6 +96,9 @@ import type {
   ThemeVariation,
   User,
   UserProfile,
+  V3Activation,
+  V3Plugin,
+  DomainRecord,
   WebhookLogList,
   WooAttribute,
   WooCustomer,
@@ -79,8 +107,20 @@ import type {
   WooVariation,
   ZoneWithMethods,
   Coupon,
+  NewsletterCampaign,
+  NewsletterList,
+  NewsletterSeries,
+  NewsletterStats,
+  NewsletterSubscriber,
+  WordlessForm,
+  FormEntry,
+  FormField,
+  WordlessEvent,
+  EventSlot,
+  EventBooking,
 } from "./types";
 import type { BuilderPalette, ExtensionWidget, PreviewResult } from "./builder";
+import type { HeaderFooterConfig, LayoutsResponse } from "./layouts";
 
 export class ApiError extends Error {
   status: number;
@@ -259,9 +299,43 @@ export const api = {
     return request<MediaItem>(`/api/media/${id}`);
   },
 
+  /** P1 (04 §5): set or clear a post's featured image through the
+   *  dedicated endpoint. `null` clears it (deletes `_thumbnail_id`).
+   *  Returns the post with `featuredImageId` attached. */
+  setFeaturedImage(postId: number, featuredImageId: number | null): Promise<Post> {
+    return request<Post>(`/api/posts/${postId}/featured-image`, {
+      method: "PUT",
+      body: JSON.stringify({ featuredImageId }),
+    });
+  },
+
   /** P4: line diff between two revisions. */
   getRevisionDiff(fromId: number, toId: number): Promise<RevisionDiff> {
     return request<RevisionDiff>(`/api/revisions/${fromId}/diff/${toId}`);
+  },
+
+  /** Kernel 3: the single revision history for products and
+   *  courses (`wl_entity_revisions` — who changed what and when).
+   *  Posts keep the wp_posts history (Writer Studio version
+   *  history). */
+  listEntityRevisions(kind: "product" | "course", id: number): Promise<EntityRevision[]> {
+    return request<EntityRevision[]>(`/api/revisions/${kind}/${id}`);
+  },
+  /** Kernel 3: restore a product revision. The pre-restore product
+   *  is snapshotted server-side, so the restore is itself undoable. */
+  restoreEntityRevision(revisionId: number): Promise<Product> {
+    return request<Product>(`/api/revisions/entity/${revisionId}/restore`, { method: "POST" });
+  },
+  /** Kernel 3: course revisions live in the school worker (the main
+   *  Worker does not link wordless-school), proxied under the same
+   *  origin at /api/school/*. */
+  listCourseRevisions(id: number): Promise<EntityRevision[]> {
+    return request<EntityRevision[]>(`/api/school/courses/${id}/revisions`);
+  },
+  restoreCourseRevision(id: number, revisionId: number): Promise<unknown> {
+    return request<unknown>(`/api/school/courses/${id}/revisions/${revisionId}/restore`, {
+      method: "POST",
+    });
   },
 
   getSettings(): Promise<Settings> {
@@ -271,18 +345,51 @@ export const api = {
     return request<Settings>("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
   },
 
-  /** Multipart media upload (no JSON content-type; the browser sets it). */
-  async uploadMedia(file: File, opts?: { title?: string; alt?: string }): Promise<MediaItem> {
+  /** Multipart media upload (no JSON content-type; the browser sets it).
+   *  Kernel 3: `decorative` marks the image as needing no alt text —
+   *  an explicit opt-in, never inferred. An upload with no alt and no
+   *  decorative flag is accepted but flagged `altMissing`. */
+  async uploadMedia(file: File, opts?: { title?: string; alt?: string; decorative?: boolean }): Promise<MediaItem> {
     const form = new FormData();
     form.append("file", file);
     if (opts?.title) form.append("title", opts.title);
     if (opts?.alt) form.append("alt", opts.alt);
+    if (opts?.decorative) form.append("decorative", "true");
     const res = await fetch("/api/media", { method: "POST", credentials: "same-origin", body: form });
     const body = (await res.json()) as Envelope<MediaItem>;
     if (!res.ok || !body.ok) {
       throw new ApiError(res.status, body.error?.message ?? `Upload failed (${res.status}).`);
     }
     return body.data as MediaItem;
+  },
+
+  /** Kernel 3: set (or clear) one media item's alt text. Clearing
+   *  it flags the item `altMissing` again — the flag, not a silent
+   *  auto-fill, is the enforcement. */
+  updateMediaAlt(id: number, alt: string): Promise<MediaItem> {
+    return request<MediaItem>(`/api/media/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ alt }),
+    });
+  },
+
+  /** Kernel 3: AI alt-text suggestion for one media item. A
+   *  suggestion only — apply it with `updateMediaAlt`. Fails with
+   *  503 `ai_not_configured` when no provider is set up. */
+  suggestMediaAlt(id: number): Promise<AltTextSuggestion> {
+    return request<AltTextSuggestion>(`/api/ai/media/${id}/alt-text`, { method: "POST" });
+  },
+
+  /** Kernel 3: search suggestions from the indexed search
+   *  (`GET /api/search/suggest`). */
+  searchSuggest(q: string): Promise<SearchSuggestions> {
+    return request<SearchSuggestions>(`/api/search/suggest?q=${encodeURIComponent(q)}`);
+  },
+
+  /** Kernel 3: notification channels (GET /api/mail/channels) —
+   *  Mail live, SMS (Termii) and WhatsApp designed (P5). */
+  getMailChannels(): Promise<ChannelStatus[]> {
+    return request<ChannelStatus[]>("/api/mail/channels");
   },
 
   /** Conversion jobs (Milestone 4): list, one job, start a fixture job, upload a PHP file. */
@@ -434,6 +541,102 @@ export const api = {
     return request<ExtensionRecord>(`/api/plugins/${encodeURIComponent(slug)}/${status}`, { method: "POST" });
   },
 
+  /** Advanced Toggles (Package B, docs/v3/06-toggles-contract.md
+   *  §9): the one switch system. GET lists every switch for the
+   *  current site (X-Wordless-Site header); PUT flips one (scope
+   *  "site" = this site only, "network" = the default every site
+   *  without its own value inherits; confirm must be true for
+   *  destructive switches); POST reset drops a site override. */
+  listToggles(): Promise<ToggleList> {
+    return request<ToggleList>("/api/toggles");
+  },
+  setToggle(id: string, enabled: boolean, scope: "site" | "network", confirm: boolean): Promise<ToggleView> {
+    return request<ToggleView>(`/api/toggles/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled, scope, confirm }),
+    });
+  },
+  resetToggle(id: string): Promise<ToggleView> {
+    return request<ToggleView>(`/api/toggles/${encodeURIComponent(id)}/reset`, { method: "POST" });
+  },
+
+  /** P2: v3 first-party plugins (GET /api/plugins/v3) — the five
+   *  kernel-split plugins with per-site activation state and the
+   *  approval summary the owner reviews before activating. This is
+   *  a distinct namespace from the P3 marketplace routes
+   *  (/api/plugins/:slug/activate in routes_p3.rs). */
+  listV3Plugins(): Promise<{ plugins: V3Plugin[] }> {
+    return request<{ plugins: V3Plugin[] }>("/api/plugins/v3");
+  },
+  getV3Plugin(slug: string): Promise<V3Plugin> {
+    return request<V3Plugin>(`/api/plugins/v3/${encodeURIComponent(slug)}`);
+  },
+  /** P2: activate — check → approve → migrate → register → activate.
+   *  `approved` must be true; the owner must have seen the approval
+   *  summary first. */
+  activateV3Plugin(slug: string, approved: boolean): Promise<V3Activation> {
+    return request<V3Activation>(`/api/plugins/v3/${encodeURIComponent(slug)}/activate`, {
+      method: "POST",
+      body: JSON.stringify({ approved }),
+    });
+  },
+  /** P2: deactivate — reverses registration, hides pages, keeps data. */
+  deactivateV3Plugin(slug: string): Promise<V3Activation> {
+    return request<V3Activation>(`/api/plugins/v3/${encodeURIComponent(slug)}/deactivate`, {
+      method: "POST",
+    });
+  },
+  /** P2: remove — deletes data only when `deleteData` is true AND
+   *  `confirm` is the typed confirmation "REMOVE <slug>". */
+  removeV3Plugin(slug: string, deleteData: boolean, confirm: string): Promise<V3Activation> {
+    return request<V3Activation>(`/api/plugins/v3/${encodeURIComponent(slug)}/remove`, {
+      method: "POST",
+      body: JSON.stringify({ deleteData, confirm }),
+    });
+  },
+
+  /** P2: Domains (Settings > Domains). The site id in the path is the
+   *  site being administered; the current site travels in the
+   *  X-Wordless-Site header (see request() above). */
+  listDomains(siteId: number): Promise<SiteDomains> {
+    return request<SiteDomains>(`/api/sites/${siteId}/domains`);
+  },
+  listAllDomains(): Promise<DomainRecord[]> {
+    return request<DomainRecord[]>("/api/domains");
+  },
+  checkSubdomain(siteId: number, label: string): Promise<SubdomainCheck> {
+    return request<SubdomainCheck>(`/api/sites/${siteId}/domains/check?label=${encodeURIComponent(label)}`);
+  },
+  checkCustomDomain(siteId: number, hostname: string): Promise<{ kind: string; hostname: string; valid: boolean; expectedRecord: string }> {
+    return request<{ kind: string; hostname: string; valid: boolean; expectedRecord: string }>(
+      `/api/sites/${siteId}/domains/check?hostname=${encodeURIComponent(hostname)}`,
+    );
+  },
+  claimSubdomain(siteId: number, label: string): Promise<DomainRecord> {
+    return request<DomainRecord>(`/api/sites/${siteId}/domains`, {
+      method: "POST",
+      body: JSON.stringify({ kind: "subdomain", label }),
+    });
+  },
+  attachCustomDomain(siteId: number, hostname: string): Promise<DomainRecord> {
+    return request<DomainRecord>(`/api/sites/${siteId}/domains`, {
+      method: "POST",
+      body: JSON.stringify({ kind: "custom", hostname }),
+    });
+  },
+  verifyDomain(siteId: number, domainId: number): Promise<DomainRecord> {
+    return request<DomainRecord>(`/api/sites/${siteId}/domains/${domainId}/verify`, { method: "POST" });
+  },
+  renameDomain(siteId: number, domainId: number, label: string): Promise<{ domain: DomainRecord; redirectFrom: DomainRecord }> {
+    return request<{ domain: DomainRecord; redirectFrom: DomainRecord }>(
+      `/api/sites/${siteId}/domains/${domainId}/rename`,
+      { method: "POST", body: JSON.stringify({ label }) },
+    );
+  },
+  deleteDomain(siteId: number, domainId: number): Promise<{ deleted: number }> {
+    return request<{ deleted: number }>(`/api/sites/${siteId}/domains/${domainId}`, { method: "DELETE" });
+  },
+
   /** Themes (Milestone 5). */
   listThemes(): Promise<ThemeRecord[]> {
     return request<ThemeRecord[]>("/api/themes");
@@ -444,16 +647,19 @@ export const api = {
   getActiveTheme(): Promise<ThemeRecord> {
     return request<ThemeRecord>("/api/themes/active");
   },
-  async importTheme(file: File, kind: "block" | "classic"): Promise<ThemeRecord> {
+  async importTheme(file: File): Promise<{ theme: ThemeRecord; kind: "block" | "classic"; warnings: string[] }> {
+    // P1 (03 §2.3): the kind is derived from the ZIP by the server —
+    // there is no kind input any more. The response states which path
+    // was taken ("block" when theme.json was found, "classic" when
+    // only style.css was).
     const form = new FormData();
     form.append("file", file);
-    const path = kind === "classic" ? "/api/themes/import-classic" : "/api/themes/import";
-    const res = await fetch(path, { method: "POST", credentials: "same-origin", body: form });
-    const body = (await res.json()) as Envelope<{ theme: ThemeRecord }>;
-    if (!res.ok || !body.ok) {
+    const res = await fetch("/api/themes/import", { method: "POST", credentials: "same-origin", body: form });
+    const body = (await res.json()) as Envelope<{ theme: ThemeRecord; kind: "block" | "classic"; warnings: string[] }>;
+    if (!res.ok || !body.ok || body.data === undefined) {
       throw new ApiError(res.status, body.error?.message ?? `Theme import failed (${res.status}).`);
     }
-    return (body.data as { theme: ThemeRecord }).theme;
+    return body.data;
   },
   activateTheme(slug: string): Promise<ThemeRecord> {
     return request<ThemeRecord>(`/api/themes/${encodeURIComponent(slug)}/activate`, { method: "POST" });
@@ -477,6 +683,24 @@ export const api = {
     return request<PreviewToken>("/api/themes/preview", {
       method: "POST",
       body: JSON.stringify({ slug, settings }),
+    });
+  },
+
+  /** Layouts (Package B, 05 §9–§10): the active theme's layouts,
+   *  active plugin layouts + fallbacks, and the header/footer
+   *  config — one call for the picker and the theme page. */
+  getLayouts(): Promise<LayoutsResponse> {
+    return request<LayoutsResponse>("/api/themes/layouts");
+  },
+  /** Header/footer builder (05 §8): read the site's `wl_header_footer` config. */
+  getHeaderFooter(): Promise<HeaderFooterConfig> {
+    return request<HeaderFooterConfig>("/api/appearance/header-footer");
+  },
+  /** Header/footer builder (05 §8): save the config (validated server-side; a bad value is rejected with the field named). */
+  saveHeaderFooter(config: HeaderFooterConfig): Promise<HeaderFooterConfig> {
+    return request<HeaderFooterConfig>("/api/appearance/header-footer", {
+      method: "PUT",
+      body: JSON.stringify(config),
     });
   },
 
@@ -534,6 +758,48 @@ export const api = {
   },
   rebuildAiMemory(): Promise<{ facts: number; notes: number }> {
     return request<{ facts: number; notes: number }>("/api/ai/memory/rebuild", { method: "POST" });
+  },
+
+  /** Kernel 3: AI writer assistant inside Writer Studio (outline,
+   *  rewrite, SEO suggestions). Labelled output, never
+   *  auto-published. Fails with 503 `ai_not_configured` when no
+   *  provider is set up (SEO still returns its measured checks). */
+  writerAssist(
+    kind: "outline" | "rewrite" | "seo",
+    title: string,
+    content: string,
+    focusKeyword?: string,
+  ): Promise<WriterAssistResult> {
+    return request<WriterAssistResult>("/api/ai/writer/assist", {
+      method: "POST",
+      body: JSON.stringify({ kind, title, content, focusKeyword: focusKeyword ?? "" }),
+    });
+  },
+  /** Kernel 3: turn writer output into a draft proposal. It waits
+   *  in Command Centre approvals — approving it creates the draft.
+   *  Nothing here writes a post. */
+  proposeWriterDraft(title: string, content: string, summary?: string): Promise<AiApproval> {
+    return request<AiApproval>("/api/ai/writer/propose", {
+      method: "POST",
+      body: JSON.stringify({ title, content, summary: summary ?? "" }),
+    });
+  },
+  /** Kernel 3: AI site setup — describe the site, get a starter
+   *  plan. Nothing is created until the owner approves the plan. */
+  siteSetupPlan(description: string): Promise<SiteSetupPlan> {
+    return request<SiteSetupPlan>("/api/ai/site-setup", {
+      method: "POST",
+      body: JSON.stringify({ description }),
+    });
+  },
+  /** Kernel 3: apply an approved site-setup plan. Pages are created
+   *  as drafts only; theme and plugin choices are returned for the
+   *  owner to apply, never activated here. */
+  applySiteSetup(plan: SiteSetupPlan): Promise<{ created: unknown[]; theme: string; plugins: string[] }> {
+    return request<{ created: unknown[]; theme: string; plugins: string[] }>("/api/ai/site-setup/apply", {
+      method: "POST",
+      body: JSON.stringify(plan),
+    });
   },
 
   /** SEO (Milestone 7). */
@@ -743,8 +1009,8 @@ export const api = {
   getOrder(id: string): Promise<Order> {
     return request<Order>(`/api/commerce/orders/${encodeURIComponent(id)}`);
   },
-  transitionOrder(id: string, status: "paid" | "fulfilled" | "cancelled"): Promise<Order> {
-    return request<Order>(`/api/commerce/orders/${encodeURIComponent(id)}/transition`, {
+  transitionOrder(id: string, status: "paid" | "fulfilled" | "cancelled"): Promise<OrderTransitionResult> {
+    return request<OrderTransitionResult>(`/api/commerce/orders/${encodeURIComponent(id)}/transition`, {
       method: "POST",
       body: JSON.stringify({ status }),
     });
@@ -778,6 +1044,186 @@ export const api = {
   },
   listMailLog(page = 1): Promise<MailLogList> {
     return request<MailLogList>(`/api/integrations/email/log?page=${page}`);
+  },
+  // Kernel mail service (Package B): Settings > Mail.
+  getMailStatus(): Promise<MailStatus> {
+    return request<MailStatus>("/api/mail/status");
+  },
+  getMailSettings(): Promise<MailSettings> {
+    return request<MailSettings>("/api/mail/settings");
+  },
+  updateMailSettings(patch: Record<string, unknown>): Promise<MailSettings> {
+    return request<MailSettings>("/api/mail/settings", {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    });
+  },
+  getMailDns(): Promise<MailDnsGuidance> {
+    return request<MailDnsGuidance>("/api/mail/dns");
+  },
+  listMailTemplates(): Promise<MailTemplateInfo[]> {
+    return request<MailTemplateInfo[]>("/api/mail/templates");
+  },
+  listKernelMailLog(page = 1, q = "", status = ""): Promise<MailLogList> {
+    const params = new URLSearchParams({ page: String(page) });
+    if (q !== "") params.set("q", q);
+    if (status !== "") params.set("status", status);
+    return request<MailLogList>(`/api/mail/log?${params.toString()}`);
+  },
+  listMailQueue(status = ""): Promise<MailQueueList> {
+    const params = new URLSearchParams({ page: "1", per_page: "50" });
+    if (status !== "") params.set("status", status);
+    return request<MailQueueList>(`/api/mail/queue?${params.toString()}`);
+  },
+  sendMailTest(to: string): Promise<MailSendOutcome> {
+    return request<MailSendOutcome>("/api/mail/test", {
+      method: "POST",
+      body: JSON.stringify({ to }),
+    });
+  },
+  retryMailDue(): Promise<MailRetryOutcome> {
+    return request<MailRetryOutcome>("/api/mail/retry-due", { method: "POST" });
+  },
+  retryMailQueued(id: number): Promise<MailSendOutcome> {
+    return request<MailSendOutcome>(`/api/mail/queue/${id}/retry`, { method: "POST" });
+  },
+  // ---- New-plugins builder #1: Newsletter / Forms / Events ----
+  listNewsletterLists(): Promise<{ lists: NewsletterList[] }> {
+    return request<{ lists: NewsletterList[] }>("/api/newsletter/lists");
+  },
+  createNewsletterList(data: { name: string; slug?: string; description?: string; doubleOptIn?: boolean }): Promise<NewsletterList> {
+    return request<NewsletterList>("/api/newsletter/lists", { method: "POST", body: JSON.stringify(data) });
+  },
+  updateNewsletterList(id: number, data: { name?: string; description?: string; doubleOptIn?: boolean }): Promise<NewsletterList> {
+    return request<NewsletterList>(`/api/newsletter/lists/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
+  deleteNewsletterList(id: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/newsletter/lists/${id}`, { method: "DELETE" });
+  },
+  listNewsletterSubscribers(listId: number, status = ""): Promise<{ subscribers: NewsletterSubscriber[] }> {
+    const q = status === "" ? "" : `?status=${encodeURIComponent(status)}`;
+    return request<{ subscribers: NewsletterSubscriber[] }>(`/api/newsletter/lists/${listId}/subscribers${q}`);
+  },
+  getNewsletterStats(): Promise<NewsletterStats> {
+    return request<NewsletterStats>("/api/newsletter/stats");
+  },
+  listNewsletterCampaigns(): Promise<{ campaigns: NewsletterCampaign[] }> {
+    return request<{ campaigns: NewsletterCampaign[] }>("/api/newsletter/campaigns");
+  },
+  createNewsletterCampaign(data: { listId: number; subject: string; bodyText: string; bodyHtml?: string; scheduledAt?: string }): Promise<NewsletterCampaign> {
+    return request<NewsletterCampaign>("/api/newsletter/campaigns", { method: "POST", body: JSON.stringify(data) });
+  },
+  sendNewsletterCampaign(id: number): Promise<{ sent: boolean; recipients: number; delivered: number; queued: number; note: string }> {
+    return request(`/api/newsletter/campaigns/${id}/send`, { method: "POST" });
+  },
+  listNewsletterSeries(listId = 0): Promise<{ series: NewsletterSeries[] }> {
+    const q = listId > 0 ? `?listId=${listId}` : "";
+    return request<{ series: NewsletterSeries[] }>(`/api/newsletter/series${q}`);
+  },
+  createNewsletterSeries(data: { listId: number; name: string }): Promise<{ id: number }> {
+    return request<{ id: number }>("/api/newsletter/series", { method: "POST", body: JSON.stringify(data) });
+  },
+  addNewsletterSeriesStep(seriesId: number, data: { delayDays: number; subject: string; bodyText: string; position?: number }): Promise<{ id: number }> {
+    return request<{ id: number }>(`/api/newsletter/series/${seriesId}/steps`, { method: "POST", body: JSON.stringify(data) });
+  },
+  processDueNewsletterSeries(): Promise<{ processed: number; sent: number; skipped: number }> {
+    return request("/api/newsletter/series/process-due", { method: "POST" });
+  },
+  // ---- New-plugins builder #2: Membership / Analytics / Notifications ----
+  listMembershipPlans(): Promise<{ plans: MembershipPlan[] }> {
+    return request<{ plans: MembershipPlan[] }>("/api/membership/plans");
+  },
+  createMembershipPlan(data: { name: string; slug?: string; description?: string; priceMinor: number; currency?: string; interval?: string; durationDays?: number; active?: boolean }): Promise<MembershipPlan> {
+    return request<MembershipPlan>("/api/membership/plans", { method: "POST", body: JSON.stringify(data) });
+  },
+  updateMembershipPlan(id: number, data: { name?: string; description?: string; priceMinor?: number; interval?: string; durationDays?: number; active?: boolean }): Promise<MembershipPlan> {
+    return request<MembershipPlan>(`/api/membership/plans/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
+  deleteMembershipPlan(id: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/membership/plans/${id}`, { method: "DELETE" });
+  },
+  listMembershipSubscriptions(status = ""): Promise<{ subscriptions: MembershipSubscription[]; activeMembers: number }> {
+    const q = status === "" ? "" : `?status=${encodeURIComponent(status)}`;
+    return request<{ subscriptions: MembershipSubscription[]; activeMembers: number }>(`/api/membership/subscriptions${q}`);
+  },
+  cancelMembershipSubscription(id: number): Promise<{ cancelled: boolean }> {
+    return request<{ cancelled: boolean }>(`/api/membership/subscriptions/${id}/cancel`, { method: "POST" });
+  },
+  getMyMembership(): Promise<MyMembership> {
+    return request<MyMembership>("/api/membership/me");
+  },
+  getAnalyticsSummary(days = 30): Promise<AnalyticsSummary> {
+    return request<AnalyticsSummary>(`/api/analytics/summary?days=${days}`);
+  },
+  listNotifications(): Promise<{ notifications: KernelNotification[]; unread: number }> {
+    return request<{ notifications: KernelNotification[]; unread: number }>("/api/notifications");
+  },
+  markNotificationRead(id: number): Promise<{ read: boolean }> {
+    return request<{ read: boolean }>(`/api/notifications/${id}/read`, { method: "POST" });
+  },
+  markAllNotificationsRead(): Promise<{ read: number }> {
+    return request<{ read: number }>("/api/notifications/read-all", { method: "POST" });
+  },
+  sendNotificationDigest(): Promise<{ queued: boolean }> {
+    return request<{ queued: boolean }>("/api/notifications/digest", { method: "POST" });
+  },
+  sweepFailedMail(): Promise<{ notified: number }> {
+    return request<{ notified: number }>("/api/notifications/sweep-failed-mail", { method: "POST" });
+  },
+  getPostsCalendar(from = "", to = ""): Promise<{ posts: CalendarPost[] }> {
+    const params = new URLSearchParams();
+    if (from !== "") params.set("from", from);
+    if (to !== "") params.set("to", to);
+    const q = params.toString() === "" ? "" : `?${params.toString()}`;
+    return request<{ posts: CalendarPost[] }>(`/api/posts/calendar${q}`);
+  },
+  listForms(): Promise<{ forms: WordlessForm[] }> {
+    return request<{ forms: WordlessForm[] }>("/api/forms");
+  },
+  createForm(data: { name: string; slug?: string; description?: string; fields: FormField[]; notificationEmail?: string; successMessage?: string; status?: string }): Promise<WordlessForm> {
+    return request<WordlessForm>("/api/forms", { method: "POST", body: JSON.stringify(data) });
+  },
+  updateForm(id: number, data: { name?: string; description?: string; fields?: FormField[]; notificationEmail?: string; successMessage?: string; status?: string }): Promise<WordlessForm> {
+    return request<WordlessForm>(`/api/forms/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
+  deleteForm(id: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/forms/${id}`, { method: "DELETE" });
+  },
+  listFormEntries(formId: number): Promise<{ entries: FormEntry[] }> {
+    return request<{ entries: FormEntry[] }>(`/api/forms/${formId}/entries`);
+  },
+  deleteFormEntry(entryId: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/forms/entries/${entryId}`, { method: "DELETE" });
+  },
+  listEvents(): Promise<{ events: WordlessEvent[] }> {
+    return request<{ events: WordlessEvent[] }>("/api/events");
+  },
+  createEvent(data: { title: string; slug?: string; description?: string; venue?: string; startsAt: string; endsAt?: string; capacity?: number; status?: string }): Promise<WordlessEvent> {
+    return request<WordlessEvent>("/api/events", { method: "POST", body: JSON.stringify(data) });
+  },
+  updateEvent(id: number, data: { title?: string; description?: string; venue?: string; startsAt?: string; endsAt?: string; capacity?: number; status?: string }): Promise<WordlessEvent> {
+    return request<WordlessEvent>(`/api/events/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
+  deleteEvent(id: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/events/${id}`, { method: "DELETE" });
+  },
+  listEventSlots(eventId: number): Promise<{ slots: EventSlot[] }> {
+    return request<{ slots: EventSlot[] }>(`/api/events/${eventId}/slots`);
+  },
+  createEventSlot(eventId: number, data: { startsAt: string; endsAt?: string; capacity?: number }): Promise<{ id: number }> {
+    return request<{ id: number }>(`/api/events/${eventId}/slots`, { method: "POST", body: JSON.stringify(data) });
+  },
+  deleteEventSlot(slotId: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/events/slots/${slotId}`, { method: "DELETE" });
+  },
+  listEventBookings(eventId: number): Promise<{ bookings: EventBooking[] }> {
+    return request<{ bookings: EventBooking[] }>(`/api/events/${eventId}/bookings`);
+  },
+  remindEventBookings(eventId: number): Promise<{ reminders: number; delivered: number; queued: number }> {
+    return request(`/api/events/${eventId}/remind`, { method: "POST" });
+  },
+  cancelEventBooking(bookingId: number): Promise<{ cancelled: boolean }> {
+    return request(`/api/events/bookings/${bookingId}/cancel`, { method: "POST" });
   },
   getAnalyticsStatus(): Promise<AnalyticsStatus> {
     return request<AnalyticsStatus>("/api/integrations/analytics/status");

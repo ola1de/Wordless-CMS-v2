@@ -15,6 +15,7 @@ import { api } from "../lib/api";
 import type { AgentInfo, AiApproval, AiMode, AiProvidersResponse, AiTask, MemoryEntry, MemoryList, ProviderInfo } from "../lib/types";
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Progress, Select, Skeleton, Tabs } from "../components/elements";
 import { Icon } from "../components/icons";
+import SiteSetupCard from "../components/SiteSetupCard";
 
 const MODE_ORDER: AiMode[] = ["manual", "supervised", "autonomous"];
 const MODE_LABELS: Record<AiMode, string> = { manual: "Manual", supervised: "Supervised", autonomous: "Autonomous" };
@@ -32,6 +33,10 @@ function riskTone(risk: string): "teal" | "amber" | "red" | "grey" {
 }
 
 export function CommandCentrePage(): React.ReactElement {
+  // Advanced Toggles (contract 06 §7): when the AI switch is off,
+  // every /api/ai/* route answers 403, so the panels are not loaded
+  // at all — the page explains itself instead.
+  const [aiOff, setAiOff] = useState(false);
   const [providers, setProviders] = useState<AiProvidersResponse | null>(null);
   const [mode, setMode] = useState<AiMode | null>(null);
   const [modeDescription, setModeDescription] = useState("");
@@ -55,6 +60,12 @@ export function CommandCentrePage(): React.ReactElement {
 
   const load = async (): Promise<void> => {
     try {
+      const toggles = await api.listToggles();
+      if (toggles.toggles.find((t) => t.id === "ai")?.enabled === false) {
+        setAiOff(true);
+        return;
+      }
+      setAiOff(false);
       const [prov, modeRes, agentList, taskList, apprList, mem] = await Promise.all([
         api.getAiProviders(),
         api.getAiMode(),
@@ -224,6 +235,23 @@ export function CommandCentrePage(): React.ReactElement {
     }
   };
 
+  if (aiOff) {
+    return (
+      <div>
+        <Card title="AI assistance is switched off">
+          <p>
+            The AI switch is off for this site, so the Command Centre is hidden and every AI route refuses
+            requests. Your tasks, approvals and memory are kept — switch AI back on in Settings &gt; Toggles
+            to bring them back.
+          </p>
+          <a href="#/settings">
+            <Button variant="primary">Open Settings &gt; Toggles</Button>
+          </a>
+        </Card>
+      </div>
+    );
+  }
+
   const availableAgents = (agents ?? []).filter((a) => a.available);
   const selectedProvider = providers?.providers.find((p) => p.id === providers.selected);
   const pendingCount = approvals?.length ?? 0;
@@ -282,6 +310,10 @@ export function CommandCentrePage(): React.ReactElement {
               </div>
             ) : null}
           </Card>
+
+          {/* Kernel 3: AI site setup — plan first, owner approves,
+              pages land as drafts. */}
+          <SiteSetupCard />
 
           <Card title="Tasks" sub={anyRunning ? "A task is running — this list refreshes every 2 seconds until it finishes." : "Latest tasks, newest first."}>
             {tasks === null ? (

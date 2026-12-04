@@ -22,6 +22,16 @@ members = [
     "crates/wordless-ai",
     "crates/wordless-commerce",
     "crates/wordless-integrations",
+    # Mail (Package B): the kernel mail service — one provider,
+    # shared templates, central queue + log for core + all plugins.
+    "crates/wordless-mail",
+    # Advanced Toggles (Package B): the one feature-flag / switch
+    # system — catalogue, per-site values with network defaults,
+    # dependencies, per-request effect checks.
+    "crates/wordless-toggles",
+    # Kernel 3 (Package B): indexed search + generic entity revisions.
+    "crates/wordless-search",
+    "crates/wordless-revisions",
     "crates/wordless-security",
     "crates/wordless-importer",
     "crates/wordless-backup",
@@ -60,6 +70,14 @@ members = [
     # P12: Multisite — site registry, resolution, per-site options
     # (main Worker; sub-worker tables stay network-wide in P12).
     "crates/wordless-multisite",
+    # New-plugins builder #2: Membership + paywall, privacy-first
+    # Analytics, Notifications centre (kernel).
+    "crates/wordless-membership",
+    "crates/wordless-analytics",
+    "crates/wordless-notifications",
+    # Layouts builder (Package B): theme layouts, per-page choice,
+    # plugin layout presets, header/footer builder.
+    "crates/wordless-layouts",
 ]
 
 [workspace.dependencies]

@@ -9,7 +9,7 @@ export interface User {
   registered: string;
 }
 
-export type Role = "administrator" | "editor" | "author" | "contributor" | "subscriber";
+export type Role = "administrator" | "editor" | "author" | "contributor" | "subscriber" | "teacher";
 
 export interface Post {
   id: number;
@@ -29,6 +29,12 @@ export interface Post {
   /** Pending scheduled publish time (ISO-8601 UTC), attached by the API
    *  when a schedule exists; absent when nothing is scheduled (P4). */
   publishAt?: string;
+  /** Featured-image media id, attached by the API when `_thumbnail_id`
+   *  is set; absent when no featured image (P1). */
+  featuredImageId?: number;
+  /** Membership gate (new-plugins #2): "members", a plan slug, or
+   *  absent when the post is open to everyone. */
+  membershipGate?: string;
   /** True when the post carries Elementor data (Milestone 11) — present on the detail payload. */
   hasElementorData?: boolean;
 }
@@ -173,6 +179,10 @@ export interface Revision {
   date: string;
   title: string;
   content: string;
+  excerpt: string;
+  /** True when this revision is the per-author autosave row
+   *  (`{postId}-autosave-v1`) rather than a saved revision. */
+  isAutosave: boolean;
 }
 
 export interface MediaItem {
@@ -186,6 +196,9 @@ export interface MediaItem {
   size: number;
   alt: string;
   objectKey: string;
+  /** Kernel 3: true when the item has no alt text and is not marked
+   *  decorative. Never auto-filled — the admin lists these for fixing. */
+  altMissing: boolean;
 }
 
 export interface MediaList {
@@ -232,17 +245,58 @@ export interface Menu {
   slug: string;
 }
 
+export type MenuItemType = "custom" | "post" | "page" | "term" | "product" | "course" | "plugin";
+
+/** Menu item visibility (07 §5). `role` is a kernel role name
+    ("administrator" | "editor" | "author" | "contributor" |
+    "subscriber"); an unknown role matches nobody (fail closed). */
+export type MenuVisibility =
+  | { kind: "all" }
+  | { kind: "logged_in" }
+  | { kind: "logged_out" }
+  | { kind: "role"; role: string };
+
+/** Mega-menu config (07 §6). Only top-level items. */
+export interface MenuMegaFeatured {
+  kind: "post" | "product" | "course";
+  objectId: number;
+}
+
+export interface MenuMega {
+  enabled: boolean;
+  columns: number;
+  featured?: MenuMegaFeatured;
+}
+
 export interface MenuItem {
   id: number;
   menuId: number;
   title: string;
   url: string;
-  type: "custom" | "post" | "page" | "term";
+  type: MenuItemType;
   objectId: number;
   objectType: string;
   parentId: number;
-  order: number;
+  position: number;
+  visibility: MenuVisibility;
+  mega?: MenuMega;
   children?: MenuItem[];
+}
+
+/** One known menu location (07 §8.4): core, plugin, or stored. */
+export interface KnownLocation {
+  key: string;
+  label: string;
+  plugin?: string;
+  rendersLater: boolean;
+  menuId?: number;
+  menuName?: string;
+}
+
+/** One entry of a bulk reorder payload (07 §8.3). */
+export interface ReorderEntry {
+  id: number;
+  parentId: number;
 }
 
 export interface ActivityItem {
@@ -745,6 +799,12 @@ export interface OrderItem {
 
 export type OrderStatus = "pending" | "paid" | "fulfilled" | "cancelled";
 
+export interface OrderTransitionResult {
+  order: Order;
+  /** P3-shaped mail summary for the transition (`mail: {sent, delivered, queued}`); empty `sent` when the transition sends no mail. */
+  mail: { sent: MailSendOutcome[]; delivered: number; queued: number };
+}
+
 export interface Order {
   id: string;
   customerName: string;
@@ -920,6 +980,11 @@ export interface MailLogEntry {
   body: string;
   status: "logged" | "sent" | "failed";
   createdAt: string;
+  // Kernel mail service (Package B) — present on /api/mail/log rows.
+  siteId?: number;
+  pluginSlug?: string;
+  templateId?: string;
+  error?: string;
 }
 
 export interface MailLogList {
@@ -928,6 +993,235 @@ export interface MailLogList {
   page: number;
   perPage: number;
   totalPages: number;
+}
+
+export interface MailSettings {
+  provider: string;
+  fromName: string;
+  fromEmail: string;
+  replyTo: string;
+  mailgunDomain: string;
+  apiUrl: string;
+  cfAccountId: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpTls: string;
+  smtpUser: string;
+  smtpRelayUrl: string;
+  dailyCap: number;
+  pluginCap: number;
+  unsubscribeBaseUrl: string;
+  dnsVerified: boolean;
+}
+
+export interface MailStatus {
+  provider: string;
+  status: "connected" | "ready" | "test_mode" | "failed" | "not_configured";
+  reason: string;
+  fromEmail: string;
+  fromDomain: string;
+  dnsVerified: boolean;
+  secretSet: boolean;
+  secretName: string;
+  dailyCap: number;
+  sentToday: number;
+  queued: number;
+  failed: number;
+  lastSentAt: string | null;
+}
+
+export interface MailDnsRecord {
+  recordType: string;
+  host: string;
+  value: string;
+  purpose: string;
+}
+
+export interface MailDnsGuidance {
+  domain: string;
+  records: MailDnsRecord[];
+  verified: boolean;
+  note: string;
+}
+
+export interface MailTemplateInfo {
+  id: string;
+  plugin: string;
+  name: string;
+  description: string;
+  subject: string;
+  text: string;
+  html: string | null;
+  variables: string[];
+}
+
+export interface MailQueueEntry {
+  id: number;
+  siteId: number;
+  pluginSlug: string;
+  templateId: string;
+  toEmail: string;
+  subject: string;
+  provider: string;
+  status: string;
+  attempts: number;
+  nextRetryAt: string;
+  lastError: string;
+  createdAt: string;
+}
+
+export interface MailQueueList {
+  entries: MailQueueEntry[];
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
+export interface MailSendOutcome {
+  delivered: boolean;
+  queued: boolean;
+  queueId: number | null;
+  provider: string;
+  error?: string;
+}
+
+export interface MailRetryOutcome {
+  attempted: number;
+  sent: number;
+  failed: number;
+  stillQueued: number;
+}
+
+// ---- New-plugins builder #1: Newsletter / Forms / Events ----
+
+export interface NewsletterList {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  doubleOptIn: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewsletterSubscriber {
+  id: number;
+  email: string;
+  name: string;
+  status: "pending" | "confirmed" | "unsubscribed";
+  confirmedAt: string;
+  unsubscribedAt: string;
+  source: string;
+  createdAt: string;
+}
+
+export interface NewsletterCampaign {
+  id: number;
+  listId: number;
+  subject: string;
+  bodyText: string;
+  bodyHtml: string;
+  status: "draft" | "sending" | "sent";
+  scheduledAt: string;
+  sentAt: string;
+  sentCount: number;
+  openCount: number;
+  clickCount: number;
+  createdAt: string;
+}
+
+export interface NewsletterStats {
+  lists: number;
+  subscribers: number;
+  confirmed: number;
+  campaigns: number;
+  sentCampaigns: number;
+  opens: number;
+  clicks: number;
+}
+
+export interface NewsletterSeriesStep {
+  id: number;
+  position: number;
+  delayDays: number;
+  subject: string;
+  bodyText: string;
+}
+
+export interface NewsletterSeries {
+  id: number;
+  listId: number;
+  name: string;
+  active: boolean;
+  steps: NewsletterSeriesStep[];
+}
+
+export type FormFieldType =
+  | "text" | "email" | "phone" | "textarea" | "select" | "checkbox" | "number" | "date";
+
+export interface FormField {
+  key: string;
+  label: string;
+  type: FormFieldType;
+  required?: boolean;
+  options?: string[];
+}
+
+export interface WordlessForm {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  fields: FormField[];
+  notificationEmail: string;
+  successMessage: string;
+  status: "draft" | "published";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FormEntry {
+  id: number;
+  formId: number;
+  data: Record<string, string>;
+  createdAt: string;
+}
+
+export interface EventSlot {
+  id: number;
+  eventId: number;
+  startsAt: string;
+  endsAt: string;
+  capacity: number;
+  booked?: number;
+}
+
+export interface WordlessEvent {
+  id: number;
+  title: string;
+  slug: string;
+  description: string;
+  venue: string;
+  startsAt: string;
+  endsAt: string;
+  capacity: number;
+  status: "draft" | "published" | "cancelled";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EventBooking {
+  id: number;
+  eventId: number;
+  slotId: number;
+  name: string;
+  email: string;
+  phone: string;
+  reference: string;
+  status: "confirmed" | "cancelled";
+  reminderSent: boolean;
+  createdAt: string;
 }
 
 export interface AnalyticsStatus {
@@ -1411,4 +1705,631 @@ export interface SchoolCertificate {
   maxScore: number;
   percent: number;
   issuedAt: string;
+}
+
+/* ------------------------------------------------------------------ School P3
+ * (Package B: the school portal — admissions, students, academics,
+ * attendance, results, fees, people, notices. Money is integer
+ * kobo; the admin formats it as naira.) */
+
+export interface SchoolClassArm {
+  id: number;
+  name: string;
+  session: string;
+  classTeacherId: number | null;
+  classTeacherName: string;
+  studentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SchoolApplication {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  classApplied: string;
+  session: string;
+  status: string;
+  screeningScore: number | null;
+  screeningNotes: string;
+  admissionNumber: string | null;
+  studentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SchoolStudent {
+  id: number;
+  userId: number | null;
+  admissionNumber: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  classArmId: number | null;
+  classArmName: string;
+  session: string;
+  status: string;
+  parentUserId: number | null;
+  parentEmail: string;
+  parentPhone: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SchoolSubject {
+  id: number;
+  name: string;
+  code: string;
+  classArmId: number | null;
+  createdAt: string;
+}
+
+export interface SchoolSchemeItem {
+  id: number;
+  subjectId: number;
+  term: string;
+  week: number;
+  topic: string;
+  createdAt: string;
+}
+
+export interface SchoolTimetableEntry {
+  id: number;
+  classArmId: number;
+  dayOfWeek: number;
+  period: number;
+  subjectId: number;
+  subjectName: string;
+  teacherId: number | null;
+  teacherName: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface SchoolAssignment {
+  id: number;
+  courseId: number | null;
+  subjectId: number | null;
+  classArmId: number | null;
+  title: string;
+  instructions: string;
+  dueAt: string | null;
+  createdBy: number;
+  createdAt: string;
+}
+
+export interface SchoolLessonNote {
+  id: number;
+  subjectId: number;
+  classArmId: number | null;
+  title: string;
+  content: string;
+  teacherId: number;
+  teacherName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SchoolAttendanceEntry {
+  studentId: number;
+  studentName: string;
+  admissionNumber: string;
+  date: string;
+  status: string;
+  markedBy: number;
+}
+
+export interface SchoolAttendanceSummary {
+  studentId: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  total: number;
+  attendancePercent: number;
+}
+
+export interface SchoolStaffMember {
+  id: number;
+  userId: number;
+  login: string;
+  displayName: string;
+  jobTitle: string;
+  department: string;
+  subjects: string[];
+  phone: string;
+  createdAt: string;
+}
+
+export interface SchoolParentLink {
+  id: number;
+  parentUserId: number;
+  parentLogin: string;
+  parentName: string;
+  studentId: number;
+  studentName: string;
+  admissionNumber: string;
+  relationship: string;
+  createdAt: string;
+}
+
+export interface SchoolNotice {
+  id: number;
+  title: string;
+  body: string;
+  audience: string;
+  classArmId: number | null;
+  createdBy: number;
+  createdAt: string;
+}
+
+export interface SchoolFeeSchedule {
+  id: number;
+  name: string;
+  classArmId: number | null;
+  classArmName: string;
+  amountKobo: number;
+  session: string;
+  term: string;
+  dueDate: string | null;
+  createdAt: string;
+}
+
+export interface SchoolFeePayment {
+  id: number;
+  studentId: number;
+  studentName: string;
+  feeScheduleId: number;
+  feeName: string;
+  reference: string;
+  provider: string;
+  amountKobo: number;
+  status: string;
+  receiptNo: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface SchoolFeeBalance {
+  feeScheduleId: number;
+  feeName: string;
+  amountKobo: number;
+  paidKobo: number;
+  outstandingKobo: number;
+}
+
+export interface SchoolDebtorRow {
+  studentId: number;
+  studentName: string;
+  admissionNumber: string;
+  classArmName: string;
+  outstandingKobo: number;
+}
+
+export interface SchoolBroadsheetRow {
+  studentId: number;
+  studentName: string;
+  admissionNumber: string;
+  examId: number;
+  examTitle: string;
+  resultId: number | null;
+  score: number | null;
+  maxScore: number;
+  percent: number | null;
+  passed: boolean | null;
+}
+
+export interface SchoolReportCardEntry {
+  examId: number;
+  examTitle: string;
+  score: number;
+  maxScore: number;
+  percent: number;
+  passed: boolean;
+}
+
+export interface SchoolReportCard {
+  studentId: number;
+  studentName: string;
+  admissionNumber: string;
+  classArmName: string;
+  term: string;
+  session: string;
+  published: boolean;
+  publishedAt: string | null;
+  entries: SchoolReportCardEntry[];
+  averagePercent: number;
+  position: number | null;
+  classSize: number;
+}
+
+export interface SchoolResultPinIssue {
+  id: number;
+  studentId: number;
+  pin: string;
+  term: string;
+  session: string;
+  maxUses: number;
+  expiresAt: string | null;
+}
+
+export interface SchoolPracticeQuestion {
+  questionId: number;
+  type: string;
+  questionText: string;
+  options: string[];
+  marks: number;
+}
+
+export interface SchoolPracticeSet {
+  bankId: number;
+  questions: SchoolPracticeQuestion[];
+}
+
+export interface SchoolPracticeCheckResult {
+  items: SchoolPracticeCheckItem[];
+  totalAwarded: number;
+  totalMarks: number;
+}
+
+export interface SchoolPracticeCheckItem {
+  questionId: number;
+  isCorrect: boolean;
+  marksAwarded: number;
+  marks: number;
+  correctAnswer: unknown;
+  modelAnswer: string;
+}
+
+export interface SchoolDashboardStats {
+  pendingApplications: number;
+  students: number;
+  gradingQueue: number;
+  outstandingFeesKobo: number;
+  pendingPayments: number;
+}
+
+/** P4: real numbers from GET /api/social/dashboard — the `community`
+ *  widget's stats. Members = profiles, posts = visible activity
+ *  items (hidden excluded), groups = all visibilities, messages =
+ *  direct messages sent. */
+export interface CommunityDashboardStats {
+  members: number;
+  posts: number;
+  groups: number;
+  messages: number;
+}
+
+/** Format integer kobo as naira (01-design-tokens §7): ₦25,000. */
+export function formatNaira(kobo: number): string {
+  return `₦${Math.floor(kobo / 100).toLocaleString("en-NG")}`;
+}
+
+/** P2: v3 plugin activation row (GET /api/plugins/v3) — one plugin's
+ *  lifecycle state on one site. `status` is "active" | "inactive" |
+ *  "activating" | "deactivating" | "failed" | "removed". */
+export interface V3Activation {
+  siteId: number;
+  slug: string;
+  version: string;
+  status: string;
+  permissions: string[];
+  migrationsApplied: string[];
+  templates: Record<string, string>;
+  failureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface V3ManifestTable {
+  name: string;
+  purpose: string;
+  scope: string;
+}
+
+export interface V3ManifestRoute {
+  method: string;
+  path: string;
+  handler: string;
+  auth: string;
+}
+
+export interface V3ManifestMenuItem {
+  label: string;
+  path: string;
+  section: string;
+  capability: string;
+  icon: string;
+}
+
+export interface V3CapabilityGrant {
+  id: string;
+  description: string;
+}
+
+/** P2: the approval summary the owner reviews before activating
+ *  (contract 02 §6 step 2) — exactly what the plugin will add, in
+ *  plain language. */
+export interface V3ApprovalSummary {
+  slug: string;
+  name: string;
+  version: string;
+  description: string;
+  menu: V3ManifestMenuItem[];
+  templates: string[];
+  tables: V3ManifestTable[];
+  routes: V3ManifestRoute[];
+  capabilities: V3CapabilityGrant[];
+  networkHosts: string[];
+  requiresPlugins: string[];
+  conflictsWith: string[];
+}
+
+/** P2: one first-party plugin (GET /api/plugins/v3) — manifest facts
+ *  + per-site activation state + approval summary. */
+export interface V3Plugin {
+  slug: string;
+  name: string;
+  version: string;
+  description: string;
+  status: string;
+  coreLocked: boolean;
+  capabilities: string[];
+  tables: V3ManifestTable[];
+  routes: V3ManifestRoute[];
+  menu: V3ManifestMenuItem[];
+  templates: string[];
+  /** P4: mail templates this plugin sends through the kernel mail
+   *  service (manifest `mailTemplates`; only templates the plugin
+   *  actually sends are listed). */
+  mailTemplates: string[];
+  /** P4: dashboard section + widget ids (manifest `dashboard`). */
+  dashboard: { section: string; widgets: string[] } | null;
+  networkHosts: string[];
+  requiresPlugins: string[];
+  conflictsWith: string[];
+  approval: V3ApprovalSummary;
+  activation: V3Activation | null;
+}
+
+/** P2: Domains (Settings > Domains). One `wl_domains` row. `status`
+ *  is "active" (live) | "pending_verification" | "dns_verified"
+ *  (DNS right, but serving still needs the platform mapping — see
+ *  P2-COMPLETION.md) | "failed" | "redirect" (old subdomain inside
+ *  its 90-day window). */
+export type DomainKind = "subdomain" | "custom";
+export type DomainStatus = "active" | "pending_verification" | "dns_verified" | "failed" | "redirect";
+
+export interface DomainRecord {
+  id: number;
+  siteId: number;
+  kind: DomainKind;
+  hostname: string;
+  status: DomainStatus;
+  redirectTo: string | null;
+  redirectUntil: string | null;
+  dnsExpected: string | null;
+  dnsFound: string | null;
+  lastCheckedAt: string | null;
+  checkError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** P2: GET /api/sites/:id/domains — the site's domains plus its
+ *  current live subdomain (null when it has none). */
+export interface SiteDomains {
+  domains: DomainRecord[];
+  currentSubdomain: string | null;
+}
+
+/** P2: GET /api/sites/:id/domains/check?label=… — live subdomain
+ *  availability. `reason` names why a name is taken. */
+export interface SubdomainCheck {
+  kind: "subdomain";
+  label: string;
+  valid: boolean;
+  available: boolean;
+  reason: string | null;
+  hostname: string | null;
+}
+
+/** Advanced Toggles (Package B, docs/v3/06-toggles-contract.md §9):
+ *  one switch in the OS. `source` is where the effective value came
+ *  from: "site" (set for this site), "network" (network default) or
+ *  "default" (the catalogue default — nothing stored anywhere).
+ *  `available` is false when a dependency is unmet (or the toggle is
+ *  locked, e.g. Writer) — the screen renders the switch disabled
+ *  with `unavailableReason`. `approval` is plugin toggles only. */
+export interface ToggleApproval {
+  capabilities: string[];
+  tables: string[];
+  menu: string[];
+}
+
+export interface ToggleView {
+  id: string;
+  name: string;
+  description: string;
+  group: string;
+  kind: "core" | "plugin" | "delegated";
+  pluginSlug: string | null;
+  destructive: boolean;
+  defaultValue: boolean;
+  enabled: boolean;
+  source: "site" | "network" | "default";
+  available: boolean;
+  unavailableReason: string | null;
+  effect: string;
+  effectNote: string | null;
+  changedBy: number | null;
+  changedByName?: string | null;
+  changedAt: string | null;
+  approval?: ToggleApproval | null;
+}
+
+/** GET /api/toggles — the toggles for the current site. */
+export interface ToggleList {
+  siteId: number;
+  toggles: ToggleView[];
+}
+
+// ---- New-plugins builder #2: Membership / Analytics / Notifications ----
+
+/** A membership plan (GET /api/membership/plans). Prices are in kobo. */
+export interface MembershipPlan {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  priceMinor: number;
+  currency: string;
+  interval: "monthly" | "yearly" | "one_time";
+  durationDays: number;
+  active: boolean;
+  createdAt: string;
+}
+
+/** A member subscription, with the plan and member joined in. */
+export interface MembershipSubscription {
+  id: number;
+  planId: number;
+  planName: string;
+  planSlug: string;
+  priceMinor: number;
+  userId: number;
+  memberName: string;
+  memberEmail: string;
+  provider: string;
+  reference: string;
+  status: "pending" | "active" | "cancelled" | "expired";
+  startsAt: string;
+  endsAt: string;
+  createdAt: string;
+}
+
+/** The caller's own subscription (GET /api/membership/me). */
+export interface MyMembership {
+  active: boolean;
+  planSlug: string;
+  planName: string;
+  endsAt: string;
+}
+
+/** A gate on a post: "members" (any plan) or one plan slug. */
+export type MembershipGate = "members" | string;
+
+/** GET /api/analytics/summary. Counts are rendered pages, not cache
+ *  hits — a page served from the 60 s public cache is not counted. */
+export interface AnalyticsSummary {
+  totalViews: number;
+  viewsToday: number;
+  days: number;
+  daily: Array<{ day: string; views: number }>;
+  topPaths: Array<{ path: string; title: string; views: number }>;
+  topPosts: Array<{ postId: number; title: string; views: number }>;
+  topProducts: Array<{ productId: number; name: string; views: number }>;
+  topReferrers: Array<{ host: string; views: number }>;
+}
+
+/** One kernel notification (GET /api/notifications). */
+export interface KernelNotification {
+  id: number;
+  kind: "comment_moderation" | "new_order" | "new_subscription" | "failed_mail" | "plugin_update";
+  title: string;
+  body: string;
+  link: string;
+  objectType: string;
+  objectId: number;
+  readAt: string;
+  createdAt: string;
+}
+
+/** One row of GET /api/posts/calendar. `date` is the publish date
+ *  for scheduled posts and the post date otherwise. */
+export interface CalendarPost {
+  id: number;
+  title: string;
+  slug: string;
+  status: "scheduled" | "draft" | "publish" | "private" | "trash";
+  date: string;
+  publishAt: string;
+  membershipGate: string;
+}
+
+/** Kernel 3: one row of the generic entity-revision history
+ *  (`wl_entity_revisions`, GET /api/revisions/:kind/:id). Posts keep
+ *  the wp_posts `Revision` shape; products and courses use this. */
+export interface EntityRevision {
+  id: number;
+  entityKind: string;
+  entityId: number;
+  authorId: number;
+  label: string;
+  snapshotJson: string;
+  createdAt: string;
+}
+
+/** Kernel 3: one deterministic SEO check from the writer assistant
+ *  (measured, never generated). */
+export interface SeoCheck {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+/** Kernel 3: labelled AI output from POST /api/ai/writer/assist.
+ *  `aiGenerated` is always true — the UI renders the label from it. */
+export interface WriterAssistResult {
+  aiGenerated: boolean;
+  provider: string;
+  model: string;
+  kind: string;
+  output: string;
+  checks?: SeoCheck[];
+  note?: string;
+}
+
+/** Kernel 3: POST /api/ai/media/:id/alt-text. A suggestion only —
+ *  applying it is PUT /api/media/:id. `note` says honestly that the
+ *  model cannot see the image. */
+export interface AltTextSuggestion {
+  aiGenerated: boolean;
+  provider: string;
+  model: string;
+  mediaId: number;
+  suggestion: string;
+  note: string;
+}
+
+/** Kernel 3: POST /api/ai/site-setup. Pages are drafts when applied;
+ *  theme and plugins are suggestions the owner applies by hand. */
+export interface SiteSetupPlan {
+  aiGenerated: boolean;
+  provider: string;
+  model: string;
+  description: string;
+  pages: { title: string; body: string }[];
+  theme: string;
+  plugins: string[];
+  raw?: string;
+}
+
+/** Kernel 3: one row of GET /api/mail/channels. `state` is
+ *  `available`, `not_configured` or `not_built` — a designed channel
+ *  is never shown as ready. */
+export interface ChannelStatus {
+  id: string;
+  name: string;
+  state: string;
+  detail: string;
+}
+
+/** Kernel 3: GET /api/search/suggest. */
+export interface SearchSuggestions {
+  query: string;
+  suggestions: string[];
 }

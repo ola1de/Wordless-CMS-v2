@@ -75,7 +75,7 @@ export const DEFAULT_THEME: ThemeId = "teal";
  * Role-based defaults. Preview display names in the comment; keys are the
  * app's Role values (lowercase, see lib/types.ts).
  *   Administrator→teal, Editor→ocean, Author→slate, Contributor→slate,
- *   Subscriber→berry.
+ *   Subscriber→berry, Teacher→teal (staff default).
  */
 export const ROLE_DEFAULTS: Record<Role, ThemeId> = {
   administrator: "teal",
@@ -83,6 +83,7 @@ export const ROLE_DEFAULTS: Record<Role, ThemeId> = {
   author: "slate",
   contributor: "slate",
   subscriber: "berry",
+  teacher: "teal",
 };
 
 /**
@@ -124,10 +125,14 @@ export function getEffectiveTheme(user: { role: Role; theme?: ThemeId | null }):
 /** localStorage key for the session fallback (see module header). */
 export const THEME_STORAGE_KEY = "wl_admin_theme";
 
-/** Apply a theme: set `data-theme` on the root element (+ a local cache write). */
+/** Apply a theme: set `data-theme` on the root element (+ a local cache write).
+ *  P1: also set `data-wl-theme` for the shell/writer token layer
+ *  (docs/v3/01-design-tokens.md) — "dark" when the dashboard theme is
+ *  the midnight dark theme, "light" otherwise. */
 export function applyTheme(id: ThemeId): void {
   if (typeof document !== "undefined") {
     document.documentElement.setAttribute("data-theme", id);
+    document.documentElement.setAttribute("data-wl-theme", id === "midnight" ? "dark" : "light");
   }
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, id);
