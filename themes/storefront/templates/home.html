@@ -1,0 +1,46 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"className":"storefront-shop","layout":{"type":"constrained"}} -->
+<div class="wp-block-group storefront-shop"><!-- wp:heading {"level":2} -->
+<h2>Shop</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Browse the store — every product is listed with its price, and checkout takes a coupon code, your country for tax and shipping, and a payment provider.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p><a href="/shop">Browse the shop</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"storefront-cart","layout":{"type":"constrained"}} -->
+<div class="wp-block-group storefront-cart"><!-- wp:heading {"level":2} -->
+<h2>Your cart</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Your cart is a page, not a pop-up: quantities, totals, coupon and checkout live there, in the open.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p><a href="/shop/cart">View your cart</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"site-intro","layout":{"type":"constrained"}} -->
+<div class="wp-block-group site-intro"><!-- wp:heading {"level":2} -->
+<h2>Latest posts</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:query -->
+<!-- wp:post-template -->
+<!-- wp:post-title {"level":2,"isLink":true} /-->
+<!-- wp:post-date /-->
+<!-- wp:post-excerpt /-->
+<!-- /wp:post-template -->
+<!-- wp:query-pagination /-->
+<!-- /wp:query -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->

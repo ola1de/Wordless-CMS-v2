@@ -1,0 +1,68 @@
+{
+  "slug": "why-i-keep-a-notebook",
+  "title": "Why I keep a notebook",
+  "version": 3,
+  "blocks": [
+    {
+      "id": "b01",
+      "type": "heading",
+      "attrs": {
+        "level": 1
+      },
+      "content": "Why I keep a notebook"
+    },
+    {
+      "id": "b02",
+      "type": "paragraph",
+      "attrs": {},
+      "content": "I started this notebook on 12 Dec 2026, on a bus from Ikeja to Yaba. *Paper* is slow, and slow is the point."
+    },
+    {
+      "id": "b03",
+      "type": "paragraph",
+      "attrs": {},
+      "content": "Three rules I follow, and nothing else:"
+    },
+    {
+      "id": "b04",
+      "type": "list",
+      "attrs": {
+        "ordered": false,
+        "items": [
+          "Write the date first",
+          "One idea per page",
+          "Review it on Sunday"
+        ]
+      },
+      "content": ""
+    },
+    {
+      "id": "b05",
+      "type": "quote",
+      "attrs": {
+        "cite": "My grandmother"
+      },
+      "content": "What you write down, you remember twice."
+    },
+    {
+      "id": "b06",
+      "type": "image",
+      "attrs": {
+        "mediaId": 42,
+        "alt": "A busy Lagos street at dusk",
+        "size": "large",
+        "align": "center",
+        "link": null
+      },
+      "content": "Allen Avenue, Ikeja, at dusk."
+    },
+    {
+      "id": "b07",
+      "type": "raw",
+      "attrs": {
+        "html": "<div class=\"v2-widget\">Old sidebar widget</div>"
+      },
+      "content": ""
+    }
+  ]
+}

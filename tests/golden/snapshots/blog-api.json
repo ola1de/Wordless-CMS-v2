@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "data": {
+    "slug": "why-i-keep-a-notebook",
+    "title": "Why I keep a notebook",
+    "status": "publish",
+    "type": "post",
+    "categories": [
+      "Notes"
+    ],
+    "tags": [
+      "lagos",
+      "writing"
+    ]
+  },
+  "error": null
+}

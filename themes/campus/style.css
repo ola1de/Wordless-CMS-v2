@@ -1,0 +1,65 @@
+/*
+Theme Name: Campus
+Theme URI: https://github.com/ola1de/Wordless-CMS
+Author: Wordless
+Author URI: https://github.com/ola1de/Wordless-CMS
+Description: The Edu default Wordless block theme — a school front door: notice board, admissions banner and results-checker entry point on the home page, plus course and exam templates for the Edu plugin. Built on the Wordless token set; plugin pages use tokens, so Edu pages look like they belong to the same site.
+Requires at least: 3.0
+Tested up to: 3.0
+Requires PHP: 0
+Version: 0.1.0
+License: MIT
+License URI: https://opensource.org/licenses/MIT
+Text Domain: campus
+Tags: education, school, clean, custom-colors, custom-menu, wide-blocks
+*/
+
+/*
+ * The theme.json-generated stylesheet (CSS custom properties, global
+ * styles, per-block styles) is served with this file at /theme.css.
+ * These rules are the theme's own hand-written layer on top of it.
+ * Brand: deep green ink, school-green accent. System fonts only.
+ * One stylesheet, cache-busted by hash (see /theme.css?v=),
+ * no render-blocking extras; fluid type scale; generous whitespace.
+ */
+
+a {
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.14em;
+}
+
+/* Campus home sections: notice board, admissions banner, results
+ * checker. Plain token-driven blocks — the live notice list itself
+ * is rendered by the Edu plugin at /school (see /school#notices);
+ * these sections are the theme's entry points to it. */
+.campus-notices,
+.campus-admissions,
+.campus-results {
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 1.25rem 1.5rem;
+	margin-bottom: 1.5rem;
+	background: var(--wp--preset--color--surface);
+}
+
+.campus-admissions {
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border-color: var(--wp--preset--color--primary);
+}
+
+.campus-admissions a {
+	color: var(--wp--preset--color--base);
+}
+
+.campus-notices h2,
+.campus-admissions h2,
+.campus-results h2 {
+	margin-top: 0;
+}
+
+.campus-exam-timer {
+	font-size: var(--wp--preset--font-size--x-large);
+	font-weight: 700;
+	color: var(--wp--preset--color--accent);
+}

@@ -1,0 +1,152 @@
+/*
+Theme Name: Storefront
+Theme URI: https://github.com/ola1de/Wordless-CMS
+Author: Wordless
+Author URI: https://github.com/ola1de/Wordless-CMS
+Description: The Market default Wordless block theme — a shop front door: product grid, cart and checkout clarity on the home page, plus a product template for the Market plugin. Built on the Wordless token set; plugin pages use tokens, so shop pages look like they belong to the same site. The shop itself is server-rendered forms with no JavaScript: the cart is a page, not a drawer, and checkout is a plain form.
+Requires at least: 3.0
+Tested up to: 3.0
+Requires PHP: 0
+Version: 0.1.0
+License: MIT
+License URI: https://opensource.org/licenses/MIT
+Text Domain: storefront
+Tags: shop, store, commerce, clean, custom-colors, custom-menu, wide-blocks
+*/
+
+/*
+ * The theme.json-generated stylesheet (CSS custom properties, global
+ * styles, per-block styles) is served with this file at /theme.css.
+ * These rules are the theme's own hand-written layer on top of it.
+ * Brand: deep blue ink, store-blue accent. System fonts only.
+ * One stylesheet, cache-busted by hash (see /theme.css?v=),
+ * no render-blocking extras; fluid type scale; generous whitespace.
+ */
+
+a {
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.14em;
+}
+
+/* Storefront home sections: shop and cart entry points. Plain
+ * token-driven blocks — the live product list itself is rendered by
+ * the Market plugin at /shop; these sections are the theme's entry
+ * points to it. */
+.storefront-shop,
+.storefront-cart {
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 1.25rem 1.5rem;
+	margin-bottom: 1.5rem;
+	background: var(--wp--preset--color--surface);
+}
+
+.storefront-shop {
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border-color: var(--wp--preset--color--primary);
+}
+
+.storefront-shop a {
+	color: var(--wp--preset--color--base);
+}
+
+.storefront-shop h2,
+.storefront-cart h2 {
+	margin-top: 0;
+}
+
+/* Product grid (the Market plugin renders `ul.product-list` on
+ * /shop): two columns on desktop, one on a phone. Cards are flat —
+ * border and surface only, no shadow, no gradient. */
+ul.product-list {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem;
+}
+
+@media (max-width: 640px) {
+	ul.product-list {
+		grid-template-columns: 1fr;
+	}
+}
+
+ul.product-list li {
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 1rem 1.25rem;
+	background: var(--wp--preset--color--surface);
+}
+
+ul.product-list h2 {
+	margin-top: 0;
+}
+
+/* Prices are the accent, large and unmistakable — on the grid and
+ * on the product page. Stock notes use the danger/warning tokens. */
+.price {
+	font-size: var(--wp--preset--font-size--large);
+	font-weight: 700;
+	color: var(--wp--preset--color--accent);
+}
+
+.stock-out {
+	color: var(--wp--preset--color--danger);
+	font-weight: 700;
+}
+
+.stock-low {
+	color: var(--wp--preset--color--danger);
+	font-weight: 700;
+}
+
+/* Variation selectors and variation lists on the product page. */
+ul.variation-list {
+	list-style: none;
+	padding: 0;
+}
+
+ul.variation-list li {
+	padding: 0.25rem 0;
+}
+
+/* Notices (cart/checkout feedback) and the cart table: clear,
+ * full-width, readable at 360 px. */
+p.notice {
+	border: 1px solid var(--wp--preset--color--accent);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 0.75rem 1rem;
+	background: var(--wp--preset--color--surface);
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+table th,
+table td {
+	text-align: left;
+	padding: 0.5rem;
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	vertical-align: top;
+}
+
+form label {
+	display: block;
+	margin: 0.75rem 0 0.25rem;
+	font-weight: 600;
+}
+
+form input,
+form select {
+	width: 100%;
+	max-width: 24rem;
+	padding: 0.5rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--base);
+	color: var(--wp--preset--color--contrast);
+}

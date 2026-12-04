@@ -1,0 +1,29 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/members">Back to members</a> · <a href="/activity">Activity feed</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Community profile template (Socio plugin, contract 03 §3.2).
+  Data contract: a member profile renders as the post — title = the
+  member's display name; content = bio, then the member's visible
+  activity feed. The public profile page itself is rendered by the
+  Socio worker (/members/:id) through the shared page shell, which
+  links the active theme's stylesheet and uses the
+  `header.profile-header` and `div.feed-column` hooks this theme
+  styles; this template is the theme's record of that contract and
+  is what the activation check reports as "theme" when Community is
+  active. Visibility is enforced by the plugin, never by the
+  template: private profiles are invisible to strangers, friends-only
+  profiles to non-friends, and a block in either direction hides both
+  users from each other everywhere. Hidden activity items never
+  appear, for anyone except the admin moderation list.
+-->

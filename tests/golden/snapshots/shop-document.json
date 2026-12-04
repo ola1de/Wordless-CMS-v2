@@ -1,0 +1,59 @@
+{
+  "slug": "garri-ijebu-5kg",
+  "title": "Garri Ijebu — 5 kg bag",
+  "version": 3,
+  "blocks": [
+    {
+      "id": "p01",
+      "type": "heading",
+      "attrs": {
+        "level": 1
+      },
+      "content": "Garri Ijebu — 5 kg bag"
+    },
+    {
+      "id": "p02",
+      "type": "paragraph",
+      "attrs": {},
+      "content": "Crunchy white garri, sieved twice. Price: ₦12,500 per 5 kg bag. Delivery in Ado-Ekiti is ₦1,500."
+    },
+    {
+      "id": "p03",
+      "type": "gallery",
+      "attrs": {
+        "mediaIds": [
+          51,
+          52
+        ],
+        "columns": 2
+      },
+      "content": ""
+    },
+    {
+      "id": "p04",
+      "type": "table",
+      "attrs": {
+        "hasHeader": true,
+        "rows": [
+          [
+            "Size",
+            "Price"
+          ],
+          [
+            "2 kg",
+            "₦5,200"
+          ],
+          [
+            "5 kg",
+            "₦12,500"
+          ],
+          [
+            "10 kg",
+            "₦24,000"
+          ]
+        ]
+      },
+      "content": ""
+    }
+  ]
+}

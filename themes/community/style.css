@@ -1,0 +1,114 @@
+/*
+Theme Name: Community
+Theme URI: https://github.com/ola1de/Wordless-CMS
+Author: Wordless
+Author URI: https://github.com/ola1de/Wordless-CMS
+Description: The Socio default Wordless block theme — a community front door: member directory, groups and activity feed on the home page, plus a profile template for the Socio plugin. Built on the Wordless token set; the public member, profile, group and activity pages link the active theme's stylesheet and take their colours from its tokens, so community pages look like they belong to the same site.
+Requires at least: 3.0
+Tested up to: 3.0
+Requires PHP: 0
+Version: 0.1.0
+License: MIT
+License URI: https://opensource.org/licenses/MIT
+Text Domain: community
+Tags: community, social, members, clean, custom-colors, custom-menu, wide-blocks
+*/
+
+/*
+ * The theme.json-generated stylesheet (CSS custom properties, global
+ * styles, per-block styles) is served with this file at /theme.css.
+ * These rules are the theme's own hand-written layer on top of it.
+ * Brand: deep teal ink, community-teal accent. System fonts only.
+ * One stylesheet, cache-busted by hash (see /theme.css?v=),
+ * no render-blocking extras; fluid type scale; generous whitespace.
+ */
+
+a {
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.14em;
+}
+
+/* Community home sections: members, groups, activity. Plain
+ * token-driven blocks — the live lists themselves are rendered by
+ * the Socio plugin (/members, /groups, /activity); these sections
+ * are the theme's entry points to them. */
+.community-members,
+.community-groups,
+.community-activity {
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 1.25rem 1.5rem;
+	margin-bottom: 1.5rem;
+	background: var(--wp--preset--color--surface);
+}
+
+.community-members {
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border-color: var(--wp--preset--color--primary);
+}
+
+.community-members a {
+	color: var(--wp--preset--color--base);
+}
+
+.community-members h2,
+.community-groups h2,
+.community-activity h2 {
+	margin-top: 0;
+}
+
+/* Profile header (the Socio plugin renders `header.profile-header`
+ * on /members/:id): the member's name and bio, under a 2 px accent
+ * rule. The feed below it is `div.feed-column`. */
+.profile-header {
+	padding-bottom: 1rem;
+	border-bottom: 2px solid var(--wp--preset--color--accent);
+	margin-bottom: 1rem;
+}
+
+.profile-header h1 {
+	margin-bottom: 0.25rem;
+}
+
+.profile-header p {
+	color: var(--wp--preset--color--secondary);
+	margin-top: 0;
+}
+
+/* Feed column (profile activity and the /activity page): one post
+ * per row, separated, the last row unruled. */
+.feed-column article {
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	padding: 0.625rem 0;
+}
+
+.feed-column article:last-child {
+	border-bottom: 0;
+}
+
+.feed-column article .meta {
+	color: var(--wp--preset--color--secondary);
+	font-size: var(--wp--preset--font-size--small);
+}
+
+/* Member directory (the Socio plugin renders
+ * `div.member-directory` on /members): one member per row, name
+ * first, bio after it in secondary text. */
+.member-directory ul.list {
+	list-style: none;
+	padding: 0;
+}
+
+.member-directory ul.list li {
+	display: flex;
+	gap: 0.5rem;
+	align-items: baseline;
+	flex-wrap: wrap;
+	padding: 0.625rem 0;
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+}
+
+.member-directory ul.list span {
+	color: var(--wp--preset--color--secondary);
+}

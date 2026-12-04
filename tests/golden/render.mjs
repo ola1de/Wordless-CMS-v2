@@ -1,0 +1,129 @@
+// Reference block -> HTML renderer for the golden-site harness.
+// Implements 04-document-model.md §2-§3 (block rendering + inline markers)
+// and 01-design-tokens.md (tokens as CSS custom properties, no gradients).
+// Pure and deterministic: same fixture in -> same bytes out. This is a
+// TEST ORACLE, not the product renderer — the P1/P2 Rust renderer must
+// produce the same HTML for the same fixture documents; when it does not,
+// the golden test fails and the difference is a bug in one of the two.
+
+export function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function inline(text) {
+  // Order: links first, then code, then bold, then italic (04 §2.3).
+  // Markers are parsed on escaped text so a marker can never inject HTML.
+  let out = escapeHtml(text);
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g,
+    (_m, label, url) => `<a href="${escapeHtml(url)}">${label}</a>`);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => `<code>${c}</code>`);
+  out = out.replace(/\*([^*]+)\*/g, (_m, c) => `<strong>${c}</strong>`);
+  out = out.replace(/_([^_]+)_/g, (_m, c) => `<em>${c}</em>`);
+  return out;
+}
+
+export function renderBlock(b) {
+  const a = b.attrs || {};
+  switch (b.type) {
+    case "paragraph": {
+      if (!b.content) return "";
+      const align = a.align && a.align !== "left" ? ` style="text-align:${a.align}"` : "";
+      return `<p${align}>${inline(b.content)}</p>`;
+    }
+    case "heading": {
+      const tag = `h${a.level}`;
+      return `<${tag}>${escapeHtml(b.content)}</${tag}>`;
+    }
+    case "image": {
+      const alt = a.decorative === true ? "" : escapeHtml(a.alt || "");
+      const img = `<img src="/media/${a.mediaId}.jpg" alt="${alt}" loading="lazy" decoding="async">`;
+      const fig = a.link
+        ? `<a href="${escapeHtml(a.link)}">${img}</a>`
+        : img;
+      const cap = b.content ? `<figcaption>${escapeHtml(b.content)}</figcaption>` : "";
+      return `<figure>${fig}${cap}</figure>`;
+    }
+    case "gallery": {
+      const imgs = a.mediaIds.map((id) =>
+        `<img src="/media/${id}.jpg" alt="" loading="lazy" decoding="async">`).join("");
+      return `<figure class="wl-gallery" style="--wl-gallery-columns:${a.columns || 3}">${imgs}</figure>`;
+    }
+    case "table": {
+      const rows = a.rows.map((r, i) => {
+        const cells = r.map((c) => (a.hasHeader && i === 0
+          ? `<th>${escapeHtml(c)}</th>` : `<td>${escapeHtml(c)}</td>`)).join("");
+        return `<tr>${cells}</tr>`;
+      }).join("");
+      return `<table>${rows}</table>`;
+    }
+    case "embed": {
+      const src = a.provider === "youtube"
+        ? a.url.replace("youtube.com/watch?v=", "youtube-nocookie.com/embed/").replace("youtu.be/", "youtube-nocookie.com/embed/")
+        : a.url;
+      return `<iframe src="${escapeHtml(src)}" loading="lazy" allowfullscreen></iframe>`;
+    }
+    case "quote": {
+      const cite = a.cite ? `<cite>${escapeHtml(a.cite)}</cite>` : "";
+      return `<blockquote><p>${inline(b.content)}</p>${cite}</blockquote>`;
+    }
+    case "list": {
+      const tag = a.ordered ? "ol" : "ul";
+      const items = a.items.map((it) => `<li>${inline(it)}</li>`).join("");
+      return `<${tag}>${items}</${tag}>`;
+    }
+    case "code": {
+      const lang = a.language ? ` data-language="${escapeHtml(a.language)}"` : "";
+      return `<pre><code${lang}>${escapeHtml(b.content)}</code></pre>`;
+    }
+    case "raw":
+      // P2 (04 §2.2): preservation block — stored verbatim, renders as
+      // nothing, its HTML is never injected into the page.
+      return "";
+    default:
+      // Unknown block: preserved in storage, renders as nothing (04 §2.1).
+      return "";
+  }
+}
+
+export function renderDocumentHtml(doc) {
+  return doc.blocks.map(renderBlock).filter(Boolean).join("\n");
+}
+
+function themeCssVars(theme) {
+  const lines = [];
+  for (const [name, v] of Object.entries(theme.tokens)) {
+    if (typeof v === "object" && v !== null && "light" in v) lines.push(`  ${name}: ${v.light};`);
+    else lines.push(`  ${name}: ${v};`);
+  }
+  return `:root {\n${lines.join("\n")}\n}\n`;
+}
+
+export function renderPage(fx, which) {
+  const doc = which === "home" ? fx.documents[0] : fx.documents[fx.documents.length - 1];
+  const body = renderDocumentHtml(doc);
+  const css = themeCssVars(fx.theme) + fx.theme.css;
+  const pluginNote = which === "plugin" && fx.pluginPage
+    ? `<section class="wl-plugin-note"><h2>${escapeHtml(fx.pluginPage.title)}</h2><p>${escapeHtml(fx.pluginPage.body)}</p></section>`
+    : "";
+  const title = which === "home" ? fx.site.title : `${doc.title} — ${fx.site.title}`;
+  return `<!DOCTYPE html>
+<html lang="en" data-wl-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<meta name="description" content="${escapeHtml(fx.site.description)}">
+<style>${css}</style>
+</head>
+<body>
+<header><p class="wl-site-name">${escapeHtml(fx.site.title)}</p><nav><a href="/">Home</a></nav></header>
+<main>
+${body}
+${pluginNote}
+</main>
+<footer><p>${escapeHtml(fx.site.title)} — ${fx.site.year}</p></footer>
+</body>
+</html>
+`;
+}

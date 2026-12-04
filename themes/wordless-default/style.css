@@ -7,7 +7,7 @@ Description: The default Wordless block theme — clean, fast and readable. Refr
 Requires at least: 1.0
 Tested up to: 0.7
 Requires PHP: 0
-Version: 0.7.0
+Version: 0.7.1
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 Text Domain: wordless
@@ -424,5 +424,213 @@ form.comment-form button {
 	.product-list li:hover,
 	.post-list li:hover {
 		transform: none;
+	}
+}
+
+/* ---- menus (v3 07-menu-contract §7): dropdowns, mega panel, mobile drawer ---- */
+/* Zero JavaScript: dropdowns open on :hover / :focus-within, the mobile
+   drawer is a native <details> bottom sheet. */
+.site-header .wp-block-navigation .wl-has-children {
+	position: relative;
+}
+
+.site-header .wp-block-navigation .wl-submenu {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	min-width: 200px;
+	margin: 0;
+	padding: 0.5rem 0;
+	list-style: none;
+	background: #fff;
+	border: 1px solid #e6edeb;
+	border-radius: 12px;
+	box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+	z-index: 30;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	gap: 0;
+}
+
+.site-header .wp-block-navigation .wl-submenu li a {
+	display: block;
+	padding: 0.5rem 1rem;
+	border-radius: 0;
+}
+
+.site-header .wp-block-navigation .wl-submenu .wl-submenu {
+	top: 0;
+	left: 100%;
+}
+
+.site-header .wp-block-navigation .wl-has-children:hover > .wl-submenu,
+.site-header .wp-block-navigation .wl-has-children:focus-within > .wl-submenu {
+	display: flex;
+}
+
+.site-header .wp-block-navigation .wl-mega-panel {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	min-width: 560px;
+	padding: 1rem;
+	background: #fff;
+	border: 1px solid #e6edeb;
+	border-radius: 12px;
+	box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+	z-index: 30;
+}
+
+.site-header .wp-block-navigation .wl-mega:hover > .wl-mega-panel,
+.site-header .wp-block-navigation .wl-mega:focus-within > .wl-mega-panel {
+	display: block;
+}
+
+.wl-mega-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	gap: 1rem;
+}
+
+.wl-mega-column ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.wl-mega-column li a {
+	display: block;
+	padding: 0.375rem 0.5rem;
+	border-radius: 8px;
+	color: var(--wp--preset--color--contrast);
+	text-decoration: none;
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+
+.wl-mega-column li a:hover {
+	background: #f0f5f3;
+}
+
+.wl-mega-featured {
+	display: block;
+	margin-top: 1rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid #e6edeb;
+	border-radius: 12px;
+	text-decoration: none;
+	color: inherit;
+}
+
+.wl-mega-featured-kind {
+	display: block;
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-mega-featured-title {
+	font-weight: 700;
+}
+
+.wl-mobile-nav {
+	display: none;
+}
+
+.site-footer .wl-footer-nav ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	gap: 0.375rem;
+	flex-wrap: wrap;
+	justify-content: center;
+}
+
+.site-footer .wl-footer-nav a {
+	color: var(--wp--preset--color--secondary);
+	text-decoration: none;
+	font-size: 0.875rem;
+	font-weight: 600;
+	padding: 0.375rem 0.75rem;
+}
+
+@media (max-width: 640px) {
+	.site-header .wp-block-navigation {
+		display: none;
+	}
+
+	.wl-mobile-nav {
+		display: block;
+		margin-top: 0.75rem;
+	}
+
+	.wl-mobile-nav-toggle {
+		display: inline-block;
+		padding: 0.625rem 1.25rem;
+		background: var(--wp--preset--color--primary);
+		color: #fff;
+		border: 0;
+		border-radius: 999px;
+		font-weight: 600;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.wl-mobile-nav-toggle::-webkit-details-marker {
+		display: none;
+	}
+
+	.wl-mobile-nav[open] .wl-mobile-nav-sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		max-height: 75vh;
+		overflow-y: auto;
+		background: #fff;
+		border-top: 1px solid #e6edeb;
+		border-radius: 16px 16px 0 0;
+		box-shadow: 0 -4px 12px rgba(17, 24, 39, 0.12);
+		padding: 1rem 1.5rem 2rem;
+		z-index: 40;
+	}
+
+	.wl-mobile-nav-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.wl-mobile-nav-list a,
+	.wl-mobile-submenu summary {
+		display: block;
+		padding: 0.75rem 0.5rem;
+		font-weight: 600;
+		cursor: pointer;
+		color: var(--wp--preset--color--contrast);
+		text-decoration: none;
+	}
+
+	.wl-mobile-submenu ul {
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0 1rem;
+	}
+
+	.wl-mega-panel {
+		position: static;
+		min-width: 0;
+		box-shadow: none;
+		border: 0;
+		padding: 0;
 	}
 }

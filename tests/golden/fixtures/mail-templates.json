@@ -1,0 +1,254 @@
+{
+  "note": "Canonical mail-template list (WORDLESS v3 Mail, Package B + new-plugins builder #1). The Rust kernel mail service (crates/wordless-mail/src/templates.rs) and this fixture must list the same template ids and variables \u2014 the Rust test template_ids_match_golden_fixture and the golden harness both enforce it. A template added in one place and not the other fails the build. Subjects/bodies live in the Rust templates; this fixture is the contract oracle (ids, owners, variables).",
+  "templates": [
+    {
+      "id": "core.password-reset",
+      "plugin": "core",
+      "variables": [
+        "name",
+        "temporary_password"
+      ]
+    },
+    {
+      "id": "core.new-user",
+      "plugin": "core",
+      "variables": [
+        "name",
+        "username"
+      ]
+    },
+    {
+      "id": "core.comment-notification",
+      "plugin": "core",
+      "variables": [
+        "post_title",
+        "comment_author",
+        "comment_excerpt"
+      ]
+    },
+    {
+      "id": "edu.admission-letter",
+      "plugin": "edu",
+      "variables": [
+        "student_name",
+        "class_name",
+        "session",
+        "admission_number",
+        "deadline"
+      ]
+    },
+    {
+      "id": "edu.exam-invite",
+      "plugin": "edu",
+      "variables": [
+        "student_name",
+        "exam_title",
+        "exam_date",
+        "exam_time",
+        "duration_minutes",
+        "exam_url"
+      ]
+    },
+    {
+      "id": "edu.result-released",
+      "plugin": "edu",
+      "variables": [
+        "student_name",
+        "term",
+        "session"
+      ]
+    },
+    {
+      "id": "edu.fee-receipt",
+      "plugin": "edu",
+      "variables": [
+        "payer_name",
+        "amount",
+        "fee_name",
+        "student_name",
+        "class_name",
+        "reference"
+      ]
+    },
+    {
+      "id": "edu.attendance-notice",
+      "plugin": "edu",
+      "variables": [
+        "parent_name",
+        "notice_title",
+        "notice_body"
+      ]
+    },
+    {
+      "id": "market.order-confirmation",
+      "plugin": "market",
+      "variables": [
+        "customer_name",
+        "order_id",
+        "amount"
+      ]
+    },
+    {
+      "id": "market.payment-received",
+      "plugin": "market",
+      "variables": [
+        "customer_name",
+        "order_id",
+        "amount",
+        "reference"
+      ]
+    },
+    {
+      "id": "market.shipping",
+      "plugin": "market",
+      "variables": [
+        "customer_name",
+        "order_id",
+        "tracking_line"
+      ]
+    },
+    {
+      "id": "market.refund",
+      "plugin": "market",
+      "variables": [
+        "customer_name",
+        "order_id",
+        "amount",
+        "refund_days"
+      ]
+    },
+    {
+      "id": "socio.welcome",
+      "plugin": "socio",
+      "variables": [
+        "name"
+      ]
+    },
+    {
+      "id": "socio.friend-request",
+      "plugin": "socio",
+      "variables": [
+        "name",
+        "from_name"
+      ]
+    },
+    {
+      "id": "socio.new-message",
+      "plugin": "socio",
+      "variables": [
+        "name",
+        "from_name",
+        "message_excerpt"
+      ]
+    },
+    {
+      "id": "socio.comment-reply",
+      "plugin": "socio",
+      "variables": [
+        "name",
+        "from_name",
+        "post_title",
+        "reply_excerpt"
+      ]
+    },
+    {
+      "id": "socio.group-invite",
+      "plugin": "socio",
+      "variables": [
+        "name",
+        "from_name",
+        "group_name"
+      ]
+    },
+    {
+      "id": "newsletter.confirm-subscription",
+      "plugin": "newsletter",
+      "variables": [
+        "confirm_url"
+      ]
+    },
+    {
+      "id": "newsletter.welcome",
+      "plugin": "newsletter",
+      "variables": [
+        "list_name"
+      ]
+    },
+    {
+      "id": "newsletter.campaign",
+      "plugin": "newsletter",
+      "variables": [
+        "campaign_subject",
+        "campaign_body",
+        "unsubscribe_url"
+      ]
+    },
+    {
+      "id": "forms.notification",
+      "plugin": "forms",
+      "variables": [
+        "form_name",
+        "entry_summary",
+        "entry_url"
+      ]
+    },
+    {
+      "id": "events.booking-confirmation",
+      "plugin": "events",
+      "variables": [
+        "name",
+        "event_title",
+        "event_date",
+        "event_venue",
+        "booking_reference"
+      ]
+    },
+    {
+      "id": "events.reminder",
+      "plugin": "events",
+      "variables": [
+        "name",
+        "event_title",
+        "event_date",
+        "event_venue",
+        "booking_reference"
+      ]
+    },
+    {
+      "id": "membership.welcome",
+      "plugin": "membership",
+      "variables": [
+        "name",
+        "plan_name",
+        "ends_at"
+      ]
+    },
+    {
+      "id": "membership.payment-received",
+      "plugin": "membership",
+      "variables": [
+        "name",
+        "plan_name",
+        "amount",
+        "reference"
+      ]
+    },
+    {
+      "id": "membership.subscription-ended",
+      "plugin": "membership",
+      "variables": [
+        "name",
+        "plan_name"
+      ]
+    },
+    {
+      "id": "core.notification-digest",
+      "plugin": "core",
+      "variables": [
+        "unread_count",
+        "digest_lines",
+        "dashboard_url"
+      ]
+    }
+  ]
+}

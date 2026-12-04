@@ -1,0 +1,26 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/shop">Back to the shop</a> · <a href="/shop/cart">View your cart</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Storefront product template (Market plugin, contract 03 §3.2).
+  Data contract: the product page renders through this template when
+  the theme ships it (TemplateKind::Product resolves product.html,
+  then page.html, then index.html). The plugin renders the product
+  as the post: title = product name; content = description, price
+  ("From …" for a variable product), stock note, variation selectors
+  and the add-to-cart form. The price is the parent's minimum
+  variation price for variable products; per-variation stock is
+  enforced server-side at add-to-cart, never trusted from the form.
+  The cart and checkout are separate pages (/shop/cart, /shop/checkout),
+  not part of this template.
+-->

@@ -209,5 +209,141 @@
       "title": "Footer"
     }
   ],
-  "version": 3
+  "version": 3,
+  "wordless": {
+    "regions": {
+      "header": {
+        "widgets": true,
+        "areas": ["logo", "menu", "search"]
+      },
+      "footer": {
+        "widgets": true,
+        "areas": ["menu", "copyright"]
+      },
+      "sidebar": {
+        "widgets": true,
+        "areas": ["widgets"]
+      },
+      "after-content": {
+        "widgets": true,
+        "areas": ["share", "related"]
+      }
+    },
+    "layouts": [
+      {
+        "slug": "blog-home",
+        "name": "Blog Home",
+        "kinds": ["home", "archive"],
+        "template": "home.html",
+        "regions": ["header", "hero", "content", "footer"],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "wide"
+      },
+      {
+        "slug": "single-post",
+        "name": "Single Post",
+        "kinds": ["single"],
+        "template": "single.html",
+        "regions": ["header", "content", "sidebar-right", "after-content", "footer"],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "narrow"
+      },
+      {
+        "slug": "page",
+        "name": "Page",
+        "kinds": ["page"],
+        "template": "page.html",
+        "regions": ["header", "content", "footer"],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "narrow"
+      },
+      {
+        "slug": "landing",
+        "name": "Landing",
+        "kinds": ["page"],
+        "template": "page.html",
+        "regions": ["header", "hero", "content", "footer"],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "full"
+      },
+      {
+        "slug": "search",
+        "name": "Search",
+        "kinds": ["search"],
+        "template": "search.html",
+        "regions": ["header", "content", "footer"],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "wide"
+      },
+      {
+        "slug": "not-found",
+        "name": "Not Found",
+        "kinds": ["404"],
+        "template": "404.html",
+        "regions": ["header", "content", "footer"],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "narrow"
+      }
+    ]
+  }
 }

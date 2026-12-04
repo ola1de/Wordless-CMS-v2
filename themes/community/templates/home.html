@@ -1,0 +1,58 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"className":"community-members","layout":{"type":"constrained"}} -->
+<div class="wp-block-group community-members"><!-- wp:heading {"level":2} -->
+<h2>Members</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Meet the community — public profiles are listed in the member directory, with bios.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p><a href="/members">Browse members</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"community-groups","layout":{"type":"constrained"}} -->
+<div class="wp-block-group community-groups"><!-- wp:heading {"level":2} -->
+<h2>Groups</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Public groups are open to read; private groups show their members list to members only, and hidden groups are unlisted.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p><a href="/groups">Browse groups</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"community-activity","layout":{"type":"constrained"}} -->
+<div class="wp-block-group community-activity"><!-- wp:heading {"level":2} -->
+<h2>Activity</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>The latest public posts from the community feed. Hidden posts never appear — moderation hides an item everywhere.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p><a href="/activity">See the feed</a></p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"className":"site-intro","layout":{"type":"constrained"}} -->
+<div class="wp-block-group site-intro"><!-- wp:heading {"level":2} -->
+<h2>Latest posts</h2>
+<!-- /wp:heading --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:query -->
+<!-- wp:post-template -->
+<!-- wp:post-title {"level":2,"isLink":true} /-->
+<!-- wp:post-date /-->
+<!-- wp:post-excerpt /-->
+<!-- /wp:post-template -->
+<!-- wp:query-pagination /-->
+<!-- /wp:query -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
