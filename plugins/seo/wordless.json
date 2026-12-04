@@ -1,0 +1,247 @@
+{
+  "slug": "seo",
+  "name": "SEO",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "Search: meta and schema, sitemaps, redirects, 404 log and audit runs.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "posts.read",
+    "options.read",
+    "options.write",
+    "hooks.register"
+  ],
+  "tables": [
+    {
+      "name": "wl_seo_audit_runs",
+      "purpose": "Data for the SEO plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_redirects",
+      "purpose": "Data for the SEO plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_404_log",
+      "purpose": "Data for the SEO plugin",
+      "scope": "network"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/posts/:id/seo",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/posts/:id/seo",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/posts/:id/seo/analysis",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/robots",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seo/robots",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/posts/:id/seo/json-ld",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/posts/:id/seo/faq",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/posts/:id/seo/faq",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/cwv-budgets",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seo/cwv-budgets",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/audit-runs",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seo/audit-runs",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/audit-runs/:id",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/sitemap",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/templates",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seo/templates/:slug/create",
+      "handler": "proxy_seo",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/calendar",
+      "handler": "proxy_seo",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seo/import",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/redirects",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seo/redirects",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seo/redirects/:id",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/seo/redirects/:id",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/404s",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/seo/404s",
+      "handler": "proxy_seo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap.xml",
+      "handler": "proxy_seo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap-index.xml",
+      "handler": "proxy_seo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap-images.xml",
+      "handler": "proxy_seo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap-videos.xml",
+      "handler": "proxy_seo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/robots.txt",
+      "handler": "proxy_seo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/llms.txt",
+      "handler": "proxy_seo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/llms-full.txt",
+      "handler": "proxy_seo",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "SEO",
+      "path": "/admin/#/seo",
+      "section": "Content",
+      "capability": "edit_posts",
+      "icon": "seo"
+    }
+  ],
+  "templates": [],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_seo_audit_runs (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    url TEXT NOT NULL,\n    tool TEXT NOT NULL DEFAULT 'lighthouse',\n    seo_score INTEGER,\n    accessibility_score INTEGER,\n    performance_score INTEGER,\n    best_practices_score INTEGER,\n    lcp_ms INTEGER,\n    inp_ms INTEGER,\n    cls_milli REAL,\n    notes TEXT NOT NULL DEFAULT '',\n    created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_seo_audit_runs_url ON wl_seo_audit_runs (url);\nCREATE INDEX IF NOT EXISTS idx_seo_audit_runs_created ON wl_seo_audit_runs (created_at);\nALTER TABLE wl_seo_audit_runs ADD COLUMN site_id INTEGER NOT NULL DEFAULT 1;\nCREATE INDEX IF NOT EXISTS idx_wl_seo_audit_runs_site ON wl_seo_audit_runs (site_id, created_at DESC);\nCREATE TABLE IF NOT EXISTS wl_redirects (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  old_path TEXT NOT NULL,\n  new_path TEXT NOT NULL,\n  post_id INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL\n);\nCREATE UNIQUE INDEX IF NOT EXISTS idx_wl_redirects_old_path ON wl_redirects (old_path);\nCREATE INDEX IF NOT EXISTS idx_wl_redirects_post_id ON wl_redirects (post_id);\nALTER TABLE wl_redirects ADD COLUMN site_id INTEGER NOT NULL DEFAULT 1;\nCREATE UNIQUE INDEX IF NOT EXISTS idx_wl_redirects_site_old ON wl_redirects (site_id, old_path);\nCREATE TABLE wl_404_log (\n  site_id INTEGER NOT NULL DEFAULT 1,\n  path TEXT NOT NULL,\n  count INTEGER NOT NULL DEFAULT 1,\n  referrer TEXT NOT NULL DEFAULT '',\n  first_seen TEXT NOT NULL,\n  last_seen TEXT NOT NULL,\n  PRIMARY KEY (site_id, path)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_404_log_count ON wl_404_log (count DESC, last_seen DESC);\nCREATE INDEX IF NOT EXISTS idx_wl_404_log_site ON wl_404_log (site_id, count DESC, last_seen DESC);"
+    }
+  ],
+  "dashboard": {
+    "section": "SEO",
+    "widgets": []
+  },
+  "settings": []
+}

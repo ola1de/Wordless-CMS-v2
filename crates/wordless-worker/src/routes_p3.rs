@@ -23,6 +23,11 @@ use wordless_ai::{
     list_tasks, rebuild_memory, reject_approval, resolve_provider, run_task, select_provider,
     set_ai_mode, test_provider, CreateAiTaskInput,
 };
+// Kernel 3: Writer Studio assist, AI alt text, AI site setup.
+use wordless_ai::writer::{
+    alt_text_suggestion, apply_site_setup, propose_draft, site_setup_plan, writer_assist,
+    SetupPage, SiteSetupPlan, WriterAssistKind, WriterAssistRequest,
+};
 use wordless_backup::{
     get_backup_download, list_backups, restore_backup, run_backup_job, verify_backup_report,
 };
@@ -39,7 +44,8 @@ use wordless_commerce::payments::{
     PAYMENT_PROVIDER_MOCK,
 };
 use wordless_commerce::products::{
-    create_product, delete_product, get_product, get_product_by_slug, list_products, update_product,
+    create_product, delete_product, get_product, get_product_by_slug, index_product,
+    list_products, snapshot_product, update_product,
 };
 use wordless_commerce::shop::get_shop_product;
 use wordless_commerce::types::ProductInput;
@@ -55,7 +61,12 @@ use wordless_importer::{import_sql, import_wxr_with_media};
 use wordless_integrations::analytics::get_analytics_status;
 use wordless_integrations::cloudflare::cloudflare_binding_status;
 use wordless_integrations::config::{get_integration_config, set_integration_config};
-use wordless_integrations::email::{list_mail_log, send_mail, SendMailInput};
+use wordless_integrations::email::list_mail_log;
+use wordless_mail::{
+    dns_guidance, list_mail_log as list_kernel_mail_log, list_queue as list_kernel_mail_queue,
+    load_mail_settings, mail_status, process_due, retry_queued, save_mail_settings,
+    send_templated, send_test, site_branding, MailSecrets, SendRequest, ALL_TEMPLATES,
+};
 use wordless_integrations::extensions::{
     get_plugin_settings, install_extension, list_extensions, list_plugin_summaries,
     put_plugin_settings, ExtensionStatus, InstallExtensionInput,
@@ -102,6 +113,39 @@ const HELLO_DOLLY_URL: &str =
     "https://raw.githubusercontent.com/WordPress/WordPress/6.9.1/wp-content/plugins/hello.php";
 
 /// Register every P3 route on the router built by `routes.rs`.
+/// P2: Market gate for every commerce (`/api/commerce/*`) and shop
+/// (`/shop*`) handler. An inactive Market plugin answers 404
+/// `plugin_inactive` before any commerce table or the Woo client is
+/// touched — zero queries, zero cost when off. The gate fails open
+/// only when the activation table is missing entirely (pre-P2
+/// schema), so existing tests and installs without migration 0019
+/// are unaffected.
+async fn require_market(ctx: &Ctx) -> Result<(), WordlessError> {
+    wordless_extensions::require_plugin_active(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        "market",
+        "Market",
+    )
+    .await
+}
+
+/// Toggles (docs/v3/06-toggles-contract.md §7): AI assistance
+/// switched off refuses every /api/ai/* route with a plain message.
+/// The Command Centre and the Studio hide their AI panels on the
+/// same switch, so the API and the UI can never disagree.
+async fn require_ai_enabled(ctx: &Ctx) -> Result<(), WordlessError> {
+    if wordless_toggles::ai_enabled(ctx.db.as_ref(), ctx.site_id).await {
+        Ok(())
+    } else {
+        Err(WordlessError::new(
+            "ai_disabled",
+            403,
+            "AI assistance is switched off for this site in Settings > Toggles.",
+        ))
+    }
+}
+
 pub fn register_p3_routes(router: &mut Router<Ctx>) {
     // ------------------------------------------------------- conversion
     router.post(
@@ -354,6 +398,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/providers",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let selected = get_selected_provider_id(ctx.db.as_ref()).await?;
                 let providers = list_providers(&ctx.ai_env);
                 ok(
@@ -372,6 +417,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/providers/select",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let provider = body_str(&body, "provider");
                 let selected = select_provider(ctx.db.as_ref(), &provider).await?;
@@ -388,6 +434,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/providers/:id/test",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let id = ctx.param("id").unwrap_or("").to_string();
                 ok(test_provider(&ctx.ai_env, &id).await?, 200)
             })
@@ -402,6 +449,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/mode",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let mode = get_ai_mode(ctx.db.as_ref()).await?;
                 ok(
                     json!({ "mode": mode.as_str(), "description": mode.description() }),
@@ -419,6 +467,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/mode",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let mode = set_ai_mode(ctx.db.as_ref(), &body_str(&body, "mode")).await?;
                 ok(
@@ -437,6 +486,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/agents",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let resolved = resolve_provider(ctx.db.as_ref(), &ctx.ai_env).await?;
                 ok(list_agents(resolved.configured), 200)
             })
@@ -451,6 +501,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/tasks",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let created = create_task(
                     ctx.db.as_ref(),
@@ -480,6 +531,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/tasks",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let page = page_param(ctx)?;
                 let per_page = per_page_param(ctx)?;
                 ok(list_tasks(ctx.db.as_ref(), page, per_page).await?, 200)
@@ -495,6 +547,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/tasks/:id",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let id = ctx.param("id").unwrap_or("").to_string();
                 ok(get_task(ctx.db.as_ref(), &id).await?, 200)
             })
@@ -509,6 +562,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/approvals",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let status = ctx.query("status").map(|s| s.to_string());
                 let status = match status.as_deref() {
                     Some("pending") | Some("approved") | Some("rejected") => status.as_deref(),
@@ -532,6 +586,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/approvals/:id/approve",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let id = ctx.param("id").unwrap_or("").to_string();
                 let view = approve_approval(ctx.db.as_ref(), ctx.site_id, &id, actor(ctx)).await?;
                 log_action(ctx, "ai.approval_approve", "approval", 0).await;
@@ -548,6 +603,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/approvals/:id/reject",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let id = ctx.param("id").unwrap_or("").to_string();
                 let body = read_json_body_lenient(ctx);
                 let view = reject_approval(
@@ -569,7 +625,12 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
 
     router.get(
         "/api/ai/memory",
-        |ctx| Box::pin(async move { ok(list_memory(ctx.db.as_ref()).await?, 200) }),
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                ok(list_memory(ctx.db.as_ref()).await?, 200)
+            })
+        },
         RouteOptions {
             require_auth: false,
             capability: Some("manage_options"),
@@ -580,6 +641,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/memory/notes",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let note = add_memory_note(ctx.db.as_ref(), &body_str(&body, "text")).await?;
                 ok(note, 201)
@@ -595,6 +657,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/ai/memory/notes/:id",
         |ctx| {
             Box::pin(async move {
+                require_ai_enabled(ctx).await?;
                 let id = parse_id(ctx, "id", "memory note id")?;
                 let deleted = delete_memory_note(ctx.db.as_ref(), id).await?;
                 ok_json(json!({ "deleted": deleted }), 200)
@@ -608,7 +671,162 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
 
     router.post(
         "/api/ai/memory/rebuild",
-        |ctx| Box::pin(async move { ok(rebuild_memory(ctx.db.as_ref(), ctx.site_id).await?, 200) }),
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                ok(rebuild_memory(ctx.db.as_ref(), ctx.site_id).await?, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // Kernel 3 — Writer Studio AI assist: outline / rewrite / SEO
+    // suggestions. Returns labelled AI output only; nothing is
+    // written. `POST /api/ai/writer/propose` turns the output into a
+    // pending approval (draft proposal) in the existing flow.
+    router.post(
+        "/api/ai/writer/assist",
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                let body = read_json_body(ctx)?;
+                let kind = WriterAssistKind::from_str(&body_str(&body, "kind")).ok_or_else(
+                    || bad_request("Field \"kind\" must be outline, rewrite or seo."),
+                )?;
+                let result = writer_assist(
+                    ctx.db.as_ref(),
+                    &ctx.ai_env,
+                    &WriterAssistRequest {
+                        kind,
+                        title: body_str(&body, "title"),
+                        content: opt_str(&body, "content").unwrap_or_default(),
+                        focus_keyword: opt_str(&body, "focusKeyword").unwrap_or_default(),
+                    },
+                )
+                .await?;
+                ok(result, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("edit_posts"),
+        },
+    );
+
+    router.post(
+        "/api/ai/writer/propose",
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                let body = read_json_body(ctx)?;
+                let approval = propose_draft(
+                    ctx.db.as_ref(),
+                    actor(ctx),
+                    &body_str(&body, "title"),
+                    &opt_str(&body, "content").unwrap_or_default(),
+                    &body_str(&body, "summary"),
+                )
+                .await?;
+                log_action(ctx, "ai.writer_propose", "approval", 0).await;
+                ok(approval, 201)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("edit_posts"),
+        },
+    );
+
+    // Kernel 3 — AI alt-text suggestion for one media item. A
+    // suggestion only; applying it is the existing media alt endpoint.
+    router.post(
+        "/api/ai/media/:id/alt-text",
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                let id = parse_id(ctx, "id", "media id")?;
+                let suggestion =
+                    alt_text_suggestion(ctx.db.as_ref(), &ctx.ai_env, ctx.site_id, id).await?;
+                ok(suggestion, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("upload_files"),
+        },
+    );
+
+    // Kernel 3 — AI site setup: describe the site, get a starter
+    // plan. Nothing is created until the owner approves the plan.
+    router.post(
+        "/api/ai/site-setup",
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                let body = read_json_body(ctx)?;
+                let plan =
+                    site_setup_plan(ctx.db.as_ref(), &ctx.ai_env, &body_str(&body, "description"))
+                        .await?;
+                ok(plan, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.post(
+        "/api/ai/site-setup/apply",
+        |ctx| {
+            Box::pin(async move {
+                require_ai_enabled(ctx).await?;
+                let body = read_json_body(ctx)?;
+                let pages: Vec<SetupPage> = body
+                    .get("pages")
+                    .and_then(|p| p.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|p| {
+                                p.get("title").and_then(|t| t.as_str()).map(|t| SetupPage {
+                                    title: t.to_string(),
+                                    body: p
+                                        .get("body")
+                                        .and_then(|b| b.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let plan = SiteSetupPlan {
+                    ai_generated: true,
+                    provider: String::new(),
+                    model: String::new(),
+                    description: opt_str(&body, "description").unwrap_or_default(),
+                    pages,
+                    theme: opt_str(&body, "theme").unwrap_or_default(),
+                    plugins: body
+                        .get("plugins")
+                        .and_then(|p| p.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|p| p.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    raw: None,
+                };
+                let created =
+                    apply_site_setup(ctx.db.as_ref(), ctx.site_id, actor(ctx), &plan).await?;
+                log_action(ctx, "ai.site_setup_apply", "site", ctx.site_id).await;
+                ok_json(json!({ "created": created, "theme": plan.theme, "plugins": plan.plugins }), 200)
+            })
+        },
         RouteOptions {
             require_auth: false,
             capability: Some("manage_options"),
@@ -672,6 +890,289 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                 let page = page_param(ctx)?;
                 let per_page = per_page_param(ctx)?;
                 ok(list_mail_log(ctx.db.as_ref(), page, per_page).await?, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // -------------------------------------------------------- mail (kernel service, Package B)
+    // One provider for core + every plugin; plugins never touch SMTP
+    // or a provider API. All routes need manage_options.
+    // Kernel 3: the notification-channel list — Mail live, SMS
+    // (Termii) and WhatsApp designed (P5). The dashboard shows the
+    // states; it never offers a designed channel as if it worked.
+    router.get(
+        "/api/mail/channels",
+        |ctx| {
+            Box::pin(async move {
+                let secrets = mail_secrets(ctx);
+                let channel_ctx = wordless_mail::channel::ChannelCtx {
+                    db: ctx.db.as_ref(),
+                    mail_secrets: Some(&secrets),
+                    http: Some(&WorkerHttpClient),
+                };
+                ok(
+                    wordless_mail::channel::channel_statuses(&channel_ctx).await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/mail/status",
+        |ctx| {
+            Box::pin(async move {
+                ok(
+                    mail_status(ctx.db.as_ref(), &mail_secrets(ctx), ctx.site_id).await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/mail/settings",
+        |ctx| {
+            Box::pin(async move {
+                ok(load_mail_settings(ctx.db.as_ref()).await?, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.put(
+        "/api/mail/settings",
+        |ctx| {
+            Box::pin(async move {
+                let body = read_json_body(ctx)?;
+                let patch = body.as_object().cloned().unwrap_or_default();
+                ok(save_mail_settings(ctx.db.as_ref(), &patch).await?, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/mail/dns",
+        |ctx| {
+            Box::pin(async move {
+                let settings = load_mail_settings(ctx.db.as_ref()).await?;
+                ok(dns_guidance(&settings, settings.dns_verified), 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.post(
+        "/api/mail/test",
+        |ctx| {
+            Box::pin(async move {
+                let body = read_json_body(ctx)?;
+                let to = body_str(&body, "to");
+                if to.trim().is_empty() || !to.contains('@') {
+                    return Err(bad_request(
+                        "Field \"to\" must be an email address to send the test to.",
+                    ));
+                }
+                ok(
+                    send_test(
+                        ctx.db.as_ref(),
+                        &mail_secrets(ctx),
+                        &WorkerHttpClient,
+                        ctx.site_id,
+                        &to,
+                    )
+                    .await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/mail/log",
+        |ctx| {
+            Box::pin(async move {
+                let page = page_param(ctx)?;
+                let per_page = per_page_param(ctx)?;
+                let q = ctx.query.get("q").cloned().unwrap_or_default();
+                let status = ctx.query.get("status").cloned().unwrap_or_default();
+                let plugin = ctx.query.get("plugin").cloned().unwrap_or_default();
+                ok(
+                    list_kernel_mail_log(
+                        ctx.db.as_ref(),
+                        &q,
+                        &status,
+                        &plugin,
+                        ctx.site_id,
+                        page,
+                        per_page,
+                    )
+                    .await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/mail/queue",
+        |ctx| {
+            Box::pin(async move {
+                let page = page_param(ctx)?;
+                let per_page = per_page_param(ctx)?;
+                let status = ctx.query.get("status").cloned().unwrap_or_default();
+                let plugin = ctx.query.get("plugin").cloned().unwrap_or_default();
+                ok(
+                    list_kernel_mail_queue(
+                        ctx.db.as_ref(),
+                        &status,
+                        &plugin,
+                        ctx.site_id,
+                        page,
+                        per_page,
+                    )
+                    .await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.post(
+        "/api/mail/retry-due",
+        |ctx| {
+            Box::pin(async move {
+                ok(
+                    process_due(
+                        ctx.db.as_ref(),
+                        &mail_secrets(ctx),
+                        &WorkerHttpClient,
+                        &now_iso(),
+                    )
+                    .await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.post(
+        "/api/mail/queue/:id/retry",
+        |ctx| {
+            Box::pin(async move {
+                let id = parse_id(ctx, "id", "queue id")?;
+                ok(
+                    retry_queued(ctx.db.as_ref(), &mail_secrets(ctx), &WorkerHttpClient, id)
+                        .await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/mail/templates",
+        |ctx| {
+            Box::pin(async move {
+                let _ = ctx;
+                ok(json!(ALL_TEMPLATES), 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // Kernel send entry: the dashboard's "send a templated mail"
+    // test hook, and the shape P3/P4 plugins call server-side
+    // (template + to + data — never SMTP, never a provider API).
+    router.post(
+        "/api/mail/send",
+        |ctx| {
+            Box::pin(async move {
+                let body = read_json_body(ctx)?;
+                let template_id = body_str(&body, "template");
+                let to = body_str(&body, "to");
+                if template_id.trim().is_empty() {
+                    return Err(bad_request("Field \"template\" must be a template id, e.g. \"edu.admission-letter\"."));
+                }
+                if to.trim().is_empty() || !to.contains('@') {
+                    return Err(bad_request("Field \"to\" must be an email address."));
+                }
+                let plugin = opt_str(&body, "plugin")
+                    .unwrap_or_else(|| {
+                        template_id.split('.').next().unwrap_or("core").to_string()
+                    });
+                let mut data = std::collections::HashMap::new();
+                if let Some(obj) = body.get("data").and_then(|v| v.as_object()) {
+                    for (k, v) in obj {
+                        if let Some(s) = v.as_str() {
+                            data.insert(k.clone(), s.to_string());
+                        }
+                    }
+                }
+                let (site_name, site_url) = site_branding(ctx.db.as_ref()).await;
+                ok(
+                    send_templated(
+                        ctx.db.as_ref(),
+                        &mail_secrets(ctx),
+                        &WorkerHttpClient,
+                        &SendRequest {
+                            site_id: ctx.site_id,
+                            plugin_slug: plugin,
+                            template_id,
+                            to,
+                            data,
+                            site_name,
+                            site_url,
+                        },
+                    )
+                    .await?,
+                    200,
+                )
             })
         },
         RouteOptions {
@@ -818,6 +1319,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/products",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let status = ctx.query("status").map(|s| s.to_string());
                 let page = page_param(ctx)?;
                 let per_page = per_page_param(ctx)?;
@@ -834,6 +1337,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/products",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let product = create_product(
                     ctx.db.as_ref(),
@@ -853,6 +1358,10 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                     },
                 )
                 .await?;
+                // Kernel 3: index the new product for search.
+                // Best-effort — the index is rebuildable, so it never
+                // fails a product save.
+                let _ = index_product(ctx.db.as_ref(), ctx.site_id, &product).await;
                 log_action(ctx, "commerce.product_create", "product", product.id).await;
                 ok(product, 201)
             })
@@ -867,6 +1376,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/products/:id",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let raw = ctx.param("id").unwrap_or("").to_string();
                 let product = match raw.parse::<i64>() {
                     Ok(id) => get_product(ctx.db.as_ref(), id)
@@ -886,8 +1397,44 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/products/:id",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let id = parse_id(ctx, "id", "product id")?;
                 let body = read_json_body(ctx)?;
+                // Kernel 3: snapshot the pre-update product first, so
+                // the history holds what was replaced, with who/when.
+                // Best-effort: a failed snapshot must not block the save.
+                if let Some(existing) = get_product(ctx.db.as_ref(), id).await? {
+                    let changed: Vec<&str> = [
+                        ("name", "name"),
+                        ("slug", "slug"),
+                        ("description", "description"),
+                        ("priceMinor", "price"),
+                        ("currency", "currency"),
+                        ("stock", "stock"),
+                        ("status", "status"),
+                        ("imageId", "image"),
+                        ("type", "type"),
+                        ("sku", "SKU"),
+                    ]
+                    .iter()
+                    .filter(|(key, _)| body.get(*key).is_some())
+                    .map(|(_, label)| *label)
+                    .collect();
+                    let label = if changed.is_empty() {
+                        "Updated product".to_string()
+                    } else {
+                        format!("Changed {}", changed.join(", "))
+                    };
+                    let _ = snapshot_product(
+                        ctx.db.as_ref(),
+                        ctx.site_id,
+                        actor(ctx),
+                        &label,
+                        &existing,
+                    )
+                    .await;
+                }
                 let product = update_product(
                     ctx.db.as_ref(),
                     id,
@@ -906,6 +1453,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                     },
                 )
                 .await?;
+                let _ = index_product(ctx.db.as_ref(), ctx.site_id, &product).await;
                 log_action(ctx, "commerce.product_update", "product", product.id).await;
                 ok(product, 200)
             })
@@ -920,8 +1468,21 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/products/:id",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let id = parse_id(ctx, "id", "product id")?;
                 let deleted = delete_product(ctx.db.as_ref(), id).await?;
+                if deleted {
+                    // Kernel 3: a deleted product leaves the index.
+                    // Its revisions stay as the audit trail.
+                    let _ = wordless_search::remove_entity(
+                        ctx.db.as_ref(),
+                        ctx.site_id,
+                        wordless_search::KIND_PRODUCT,
+                        id,
+                    )
+                    .await;
+                }
                 log_action(ctx, "commerce.product_delete", "product", id).await;
                 ok_json(json!({ "deleted": deleted }), 200)
             })
@@ -936,6 +1497,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/cart",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let (token, set_cookie) = cart_token(ctx);
                 let cart = get_cart(ctx.db.as_ref(), &token).await?;
                 let mut resp = ok(cart, 200)?;
@@ -952,6 +1515,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/cart",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let (token, set_cookie) = cart_token(ctx);
                 let product_id = body["productId"]
@@ -973,6 +1538,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/cart",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let (token, _) = cart_token(ctx);
                 let product_id = body["productId"]
@@ -991,6 +1558,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/cart",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let (token, _) = cart_token(ctx);
                 clear_cart(ctx.db.as_ref(), &token).await?;
                 ok_json(json!({ "cleared": true }), 200)
@@ -1003,6 +1572,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/checkout",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let body = read_json_body(ctx)?;
                 let (token, _) = cart_token(ctx);
                 let gateway = gateway_for(
@@ -1038,6 +1609,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/orders",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let status = ctx.query("status").map(|s| s.to_string());
                 let page = page_param(ctx)?;
                 let per_page = per_page_param(ctx)?;
@@ -1057,6 +1630,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/orders/:id",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let id = ctx.param("id").unwrap_or("").to_string();
                 let order = get_order(ctx.db.as_ref(), &id)
                     .await?
@@ -1074,15 +1649,29 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/orders/:id/transition",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let id = ctx.param("id").unwrap_or("").to_string();
                 let body = read_json_body(ctx)?;
                 let order =
                     transition_order(ctx.db.as_ref(), &id, &body_str(&body, "status")).await?;
+                // Integration pass: the response reports the mail
+                // outcome the P3 way (`mail: {sent, delivered,
+                // queued}`), so a paid → fulfilled transition shows
+                // `"queued": 1` for the shipping mail instead of
+                // leaving the caller to poll the mail queue. A
+                // transition with no mail (e.g. → cancelled) reports
+                // an empty `sent` list. The mail never fails the
+                // transition.
+                let mut mail = Vec::new();
                 if order.status == "paid" {
-                    send_order_confirmation(ctx, &order).await;
+                    mail.push(send_order_confirmation(ctx, &order).await);
+                }
+                if order.status == "fulfilled" {
+                    mail.push(send_shipping_notification(ctx, &order).await);
                 }
                 log_action(ctx, "commerce.order_transition", "order", 0).await;
-                ok(order, 200)
+                ok_json(json!({ "order": order, "mail": mail_outcomes(mail) }), 200)
             })
         },
         RouteOptions {
@@ -1095,6 +1684,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/payments/providers",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 // v1 returns just the provider list here.
                 ok(list_payment_providers(&ctx.payment_secrets), 200)
             })
@@ -1109,6 +1700,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/payments/selected",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let provider = get_selected_payment_provider_id(ctx.db.as_ref()).await?;
                 let mode = get_payment_mode(ctx.db.as_ref()).await?;
                 ok(json!({ "provider": provider, "mode": mode }), 200)
@@ -1124,6 +1717,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/payments/select",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let body = read_json_body(ctx)?;
                 // v1 always (re)sets the provider — an absent value
                 // clears the selection — and sets the mode only when
@@ -1157,6 +1752,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/webhooks/log",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let page = page_param(ctx)?;
                 let per_page = per_page_param(ctx)?;
                 ok(
@@ -1175,6 +1772,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/api/commerce/webhooks/:provider",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let provider = ctx.param("provider").unwrap_or("").to_string();
                 let raw_body = String::from_utf8_lossy(ctx.body()).into_owned();
                 let headers: Vec<(String, String)> = ctx
@@ -1206,7 +1805,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                     // Newly-paid: confirmation mail + outbound
                     // `order.paid` event, both best-effort.
                     if let Some(order) = order_for_webhook(ctx, &raw_body).await {
-                        send_order_confirmation(ctx, &order).await;
+                        let _ = send_order_confirmation(ctx, &order).await;
                         dispatch_webhook(
                             ctx,
                             "order.paid",
@@ -1578,6 +2177,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let page = page_param(ctx)?;
                 let (token, set_cookie) = cart_token(ctx);
                 let cart = get_cart(ctx.db.as_ref(), &token).await.ok();
@@ -1618,6 +2219,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/cart",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let (token, set_cookie) = cart_token(ctx);
                 let cart = get_cart(ctx.db.as_ref(), &token).await?;
                 let notice = ctx.query("notice").map(|s| s.to_string());
@@ -1653,6 +2256,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/checkout/test",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let order_id = ctx.query("order").unwrap_or("").to_string();
                 // v1 renders the not-found page when the order is
                 // missing OR no reference was supplied.
@@ -1690,6 +2295,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/checkout/success",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let order = match ctx.query("order") {
                     Some(id) => get_order(ctx.db.as_ref(), id).await.ok().flatten(),
                     None => None,
@@ -1724,6 +2331,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/checkout/cancelled",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let order = match ctx.query("order") {
                     Some(id) => get_order(ctx.db.as_ref(), id).await.ok().flatten(),
                     None => None,
@@ -1756,6 +2365,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/:slug",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let slug = ctx.param("slug").unwrap_or("").to_string();
                 let Some(product) = get_shop_product(ctx.db.as_ref(), &slug).await? else {
                     return crate::routes::render_not_found_page(ctx).await;
@@ -1797,7 +2408,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                     },
                     image_url,
                 };
-                let opts = with_seo(
+                let mut opts = with_seo(
                     ctx,
                     render_opts(ctx).await,
                     PageKind::Page,
@@ -1818,6 +2429,13 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                     Some(product_seo),
                 )
                 .await;
+                // Integration pass (contract 03 §3.3 step 2): a theme
+                // without product.html renders the Market fallback
+                // template, not page.html — the renderer injects it
+                // only when the theme lacks the file.
+                opts.plugin_fallback_template =
+                    wordless_extensions::first_party_template("market", "product")
+                        .map(|content| ("product.html".to_string(), content.to_string()));
                 let rendered = render_product_page(ctx.db.as_ref(), ctx.site_id, &product, &opts).await?;
                 Ok(html_page(rendered))
             })
@@ -1829,6 +2447,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/cart/add",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let form = parse_form(ctx)?;
                 let (token, set_cookie) = cart_token(ctx);
                 // P5 F3: v1's shop forms use camelCase (`productId`).
@@ -1928,6 +2548,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/cart/remove",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let form = parse_form(ctx)?;
                 let (token, _) = cart_token(ctx);
                 let product_id = form
@@ -1958,6 +2580,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/cart/quantity",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let form = parse_form(ctx)?;
                 let (token, _) = cart_token(ctx);
                 let product_id = form
@@ -1991,6 +2615,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/checkout",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 let form = parse_form(ctx)?;
                 let (token, _) = cart_token(ctx);
                 // P5 F3/F4: v1's shop forms use camelCase; a checkout
@@ -2071,6 +2697,8 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
         "/shop/checkout/test",
         |ctx| {
             Box::pin(async move {
+                // P2: Market gate — an inactive plugin costs zero queries.
+                require_market(ctx).await?;
                 // P5 F5: v1's branches, exactly. The SUBMITTED
                 // reference is the one the webhook is simulated
                 // with — never the stored one.
@@ -2123,7 +2751,7 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                 // did not pay adds &webhook=failed.
                 let paid = outcome.order == Some(WebhookOrderOutcome::Paid);
                 if paid {
-                    send_order_confirmation(ctx, &order).await;
+                    let _ = send_order_confirmation(ctx, &order).await;
                     dispatch_webhook(
                         ctx,
                         "order.paid",
@@ -2360,26 +2988,148 @@ pub(crate) fn post_webhook_payload(post: &CmsPost) -> Value {
     })
 }
 
+/// Kernel mail secrets for this request, from the worker env
+/// (`MAIL_API_KEY` falling back to legacy `EMAIL_API_KEY`). Values
+/// are never logged or returned; only presence is reported.
+pub(crate) fn mail_secrets(ctx: &Ctx) -> MailSecrets {
+    MailSecrets {
+        api_key: ctx
+            .int_secrets
+            .mail_api_key
+            .clone()
+            .or_else(|| ctx.int_secrets.email_api_key.clone()),
+        smtp_password: ctx.int_secrets.mail_smtp_password.clone(),
+        cf_api_token: ctx.int_secrets.mail_cf_api_token.clone(),
+    }
+}
+
+/// Summarise mail outcomes the P3 way (`mail: {sent, delivered,
+/// queued}` — the same shape the Edu admit/verify responses carry),
+/// so a caller can see whether the mail for this transition was
+/// delivered, queued for retry, or failed — without the mail ever
+/// failing the transition itself.
+fn mail_outcomes(outcomes: Vec<Value>) -> Value {
+    let delivered = outcomes
+        .iter()
+        .filter(|o| o.get("delivered").and_then(|v| v.as_bool()).unwrap_or(false))
+        .count();
+    let queued = outcomes
+        .iter()
+        .filter(|o| o.get("queued").and_then(|v| v.as_bool()).unwrap_or(false))
+        .count();
+    json!({ "sent": outcomes, "delivered": delivered, "queued": queued })
+}
+
 /// Best-effort order-confirmation mail (v1 sends it when a webhook
-/// marks an order paid). With the mock email provider this only logs
-/// to `wl_mail_log` — never presented as delivered.
-async fn send_order_confirmation(ctx: &Ctx, order: &wordless_commerce::types::Order) {
+/// marks an order paid). Sent through the kernel mail service with
+/// the `market.order-confirmation` template — a mail failure never
+/// fails the webhook, and the mail is queued for retry. Returns the
+/// mail outcome (`delivered` / `queued` / `provider` / `error?`) so
+/// the transition response can report it (integration pass).
+async fn send_order_confirmation(
+    ctx: &Ctx,
+    order: &wordless_commerce::types::Order,
+) -> Value {
     let amount = wordless_commerce::money::format_money(order.total_minor, &order.currency);
-    let _ = send_mail(
-        ctx.db.as_ref(),
-        &ctx.int_secrets,
-        &WorkerHttpClient,
-        &SendMailInput {
-            to: order.customer_email.clone(),
-            subject: format!("Your order {} is confirmed", order.id),
-            text: format!(
-                "Thank you — your order {} for {} is confirmed and paid.",
-                order.id, amount
-            ),
-            html: None,
-        },
+    // New-plugins #2: a paid order lands in the one Notifications
+    // inbox (best-effort — a failure never fails the confirmation).
+    crate::routes_np::notify_best_effort(
+        ctx,
+        wordless_notifications::KIND_NEW_ORDER,
+        &format!("New order: {} paid {}", order.id, amount),
+        &format!(
+            "{} ({}) paid {} for order {}.",
+            order.customer_name, order.customer_email, amount, order.id
+        ),
+        "/admin/#/commerce",
+        "order",
+        0,
     )
     .await;
+    let (site_name, site_url) = site_branding(ctx.db.as_ref()).await;
+    let mut data = std::collections::HashMap::new();
+    data.insert("customer_name".to_string(), order.customer_name.clone());
+    data.insert("order_id".to_string(), order.id.clone());
+    data.insert("amount".to_string(), amount);
+    match send_templated(
+        ctx.db.as_ref(),
+        &mail_secrets(ctx),
+        &WorkerHttpClient,
+        &SendRequest {
+            site_id: ctx.site_id,
+            plugin_slug: "market".to_string(),
+            template_id: "market.order-confirmation".to_string(),
+            to: order.customer_email.clone(),
+            data,
+            site_name,
+            site_url,
+        },
+    )
+    .await
+    {
+        Ok(outcome) => json!({
+            "delivered": outcome.delivered,
+            "queued": outcome.queued,
+            "provider": outcome.provider,
+            "error": outcome.error,
+        }),
+        Err(e) => json!({
+            "delivered": false,
+            "queued": false,
+            "provider": "unknown",
+            "error": e.message,
+        }),
+    }
+}
+
+/// Best-effort shipping mail (P4): sent when an order transitions to
+/// `fulfilled` (paid → fulfilled is the ship step — see
+/// `wordless-commerce` `is_allowed_transition`). Same kernel path as
+/// the confirmation mail: the `market.shipping` template, a mail
+/// failure never fails the transition, and the mail is queued for
+/// retry. Orders carry no tracking number in v3.0, so
+/// `tracking_line` is empty until a tracking field exists — the
+/// template reads "has shipped." with nothing after it. Returns the
+/// mail outcome so the transition response can report it
+/// (integration pass).
+async fn send_shipping_notification(
+    ctx: &Ctx,
+    order: &wordless_commerce::types::Order,
+) -> Value {
+    let (site_name, site_url) = site_branding(ctx.db.as_ref()).await;
+    let mut data = std::collections::HashMap::new();
+    data.insert("customer_name".to_string(), order.customer_name.clone());
+    data.insert("order_id".to_string(), order.id.clone());
+    data.insert("tracking_line".to_string(), String::new());
+    match send_templated(
+        ctx.db.as_ref(),
+        &mail_secrets(ctx),
+        &WorkerHttpClient,
+        &SendRequest {
+            site_id: ctx.site_id,
+            plugin_slug: "market".to_string(),
+            template_id: "market.shipping".to_string(),
+            to: order.customer_email.clone(),
+            data,
+            site_name,
+            site_url,
+        },
+    )
+    .await
+    {
+        Ok(outcome) => json!({
+            "delivered": outcome.delivered,
+            "queued": outcome.queued,
+            "provider": outcome.provider,
+            "error": outcome.error,
+        }),
+        Err(e) => json!({
+            "delivered": false,
+            "queued": false,
+            "provider": "unknown",
+            "error": e.message,
+        }),
+    }
 }
 
 /// Find the order a payment webhook refers to, by trying the

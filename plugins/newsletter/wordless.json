@@ -1,0 +1,212 @@
+{
+  "slug": "newsletter",
+  "name": "Newsletter",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "Mailing lists, double opt-in subscribers, campaigns and a welcome series — sent through the kernel mail service, with privacy-first aggregate open/click counts.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "options.read",
+    "hooks.register",
+    "mail.send"
+  ],
+  "tables": [
+    {
+      "name": "wl_newsletter_lists",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_subscribers",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_campaigns",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_opens",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_clicks",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_series",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_series_steps",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_newsletter_series_sends",
+      "purpose": "Data for the Newsletter plugin",
+      "scope": "site"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/newsletter/lists",
+      "handler": "newsletter_list_lists",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/lists",
+      "handler": "newsletter_create_list",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/newsletter/lists/:id",
+      "handler": "newsletter_get_list",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/newsletter/lists/:id",
+      "handler": "newsletter_update_list",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/newsletter/lists/:id",
+      "handler": "newsletter_delete_list",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/newsletter/lists/:id/subscribers",
+      "handler": "newsletter_list_subscribers",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/newsletter/stats",
+      "handler": "newsletter_stats",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/newsletter/campaigns",
+      "handler": "newsletter_list_campaigns",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/campaigns",
+      "handler": "newsletter_create_campaign",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/campaigns/:id/send",
+      "handler": "newsletter_send_campaign",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/newsletter/series",
+      "handler": "newsletter_list_series",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/series",
+      "handler": "newsletter_create_series",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/series/:id/steps",
+      "handler": "newsletter_add_series_step",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/series/process-due",
+      "handler": "newsletter_process_due_series",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/newsletter/subscribe",
+      "handler": "newsletter_subscribe",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/newsletter/subscribe",
+      "handler": "newsletter_subscribe_page",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/newsletter/confirm",
+      "handler": "newsletter_confirm",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/newsletter/unsubscribe",
+      "handler": "newsletter_unsubscribe",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/newsletter/track/open",
+      "handler": "newsletter_track_open",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/newsletter/track/click",
+      "handler": "newsletter_track_click",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Newsletter",
+      "path": "/admin/#/newsletter",
+      "section": "Plugins",
+      "capability": "manage_options",
+      "icon": "mail"
+    }
+  ],
+  "templates": [
+    "newsletter"
+  ],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_newsletter_lists (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  name TEXT NOT NULL DEFAULT '',\n  slug TEXT NOT NULL DEFAULT '',\n  description TEXT NOT NULL DEFAULT '',\n  double_opt_in INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (site_id, slug)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_lists_site ON wl_newsletter_lists (site_id, created_at);\nCREATE TABLE IF NOT EXISTS wl_newsletter_subscribers (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  list_id INTEGER NOT NULL,\n  email TEXT NOT NULL DEFAULT '',\n  name TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'unsubscribed')),\n  confirm_token TEXT NOT NULL DEFAULT '',\n  unsubscribe_token TEXT NOT NULL DEFAULT '',\n  confirmed_at TEXT NOT NULL DEFAULT '',\n  unsubscribed_at TEXT NOT NULL DEFAULT '',\n  source TEXT NOT NULL DEFAULT 'site',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (site_id, list_id, email)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_subscribers_list ON wl_newsletter_subscribers (site_id, list_id, status, created_at);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_subscribers_confirm ON wl_newsletter_subscribers (confirm_token);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_subscribers_unsub ON wl_newsletter_subscribers (unsubscribe_token);\nCREATE TABLE IF NOT EXISTS wl_newsletter_campaigns (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  list_id INTEGER NOT NULL,\n  subject TEXT NOT NULL DEFAULT '',\n  body_text TEXT NOT NULL DEFAULT '',\n  body_html TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sending', 'sent')),\n  scheduled_at TEXT NOT NULL DEFAULT '',\n  sent_at TEXT NOT NULL DEFAULT '',\n  sent_count INTEGER NOT NULL DEFAULT 0,\n  open_count INTEGER NOT NULL DEFAULT 0,\n  click_count INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_campaigns_list ON wl_newsletter_campaigns (site_id, list_id, created_at);\nCREATE TABLE IF NOT EXISTS wl_newsletter_opens (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  campaign_id INTEGER NOT NULL,\n  day TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_opens_campaign ON wl_newsletter_opens (campaign_id, day);\nCREATE TABLE IF NOT EXISTS wl_newsletter_clicks (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  campaign_id INTEGER NOT NULL,\n  url TEXT NOT NULL DEFAULT '',\n  day TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_clicks_campaign ON wl_newsletter_clicks (campaign_id, day);\nCREATE TABLE IF NOT EXISTS wl_newsletter_series (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  list_id INTEGER NOT NULL,\n  name TEXT NOT NULL DEFAULT '',\n  active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_series_list ON wl_newsletter_series (site_id, list_id);\nCREATE TABLE IF NOT EXISTS wl_newsletter_series_steps (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  series_id INTEGER NOT NULL,\n  position INTEGER NOT NULL DEFAULT 0,\n  delay_days INTEGER NOT NULL DEFAULT 0,\n  subject TEXT NOT NULL DEFAULT '',\n  body_text TEXT NOT NULL DEFAULT '',\n  body_html TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_series_steps_series ON wl_newsletter_series_steps (series_id, position);\nCREATE TABLE IF NOT EXISTS wl_newsletter_series_sends (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  series_id INTEGER NOT NULL,\n  subscriber_id INTEGER NOT NULL,\n  step_id INTEGER NOT NULL,\n  due_at TEXT NOT NULL DEFAULT '',\n  sent_at TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'skipped')),\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_newsletter_series_sends_due ON wl_newsletter_series_sends (site_id, status, due_at);"
+    }
+  ],
+  "dashboard": {
+    "section": "Newsletter",
+    "widgets": []
+  },
+  "settings": [],
+  "mailTemplates": [
+    "newsletter.confirm-subscription",
+    "newsletter.welcome",
+    "newsletter.campaign"
+  ]
+}

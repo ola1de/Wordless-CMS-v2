@@ -87,6 +87,8 @@ const SOCIAL_ROUTES: &[ProxyRoute] = &[
     ("GET", "/api/social/notifications", true, None),
     ("GET", "/api/social/notifications/unread-count", true, None),
     ("POST", "/api/social/notifications/read", true, None),
+    // P4: the numbers behind the `community` dashboard widget.
+    ("GET", "/api/social/dashboard", false, Some("manage_options")),
     ("GET", "/members", false, None),
     ("GET", "/members/:id", false, None),
     ("GET", "/groups", false, None),
@@ -394,6 +396,161 @@ const SCHOOL_ROUTES: &[ProxyRoute] = &[
     ("GET", "/school", false, None),
     ("GET", "/school/courses/:slug", false, None),
     ("GET", "/school/certificates/:code", false, None),
+    // P3 Edu — the full school portal (see
+    // crates/wordless-school-worker/src/routes_p3_edu.rs).
+    // Admissions.
+    ("POST", "/api/school/admissions", false, None),
+    ("GET", "/api/school/admissions", false, Some("edit_posts")),
+    ("GET", "/api/school/admissions/:id", false, Some("edit_posts")),
+    (
+        "POST",
+        "/api/school/admissions/:id/screen",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "POST",
+        "/api/school/admissions/:id/admit",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "POST",
+        "/api/school/admissions/:id/reject",
+        false,
+        Some("edit_posts"),
+    ),
+    // Students + class arms + attendance.
+    ("GET", "/api/school/class-arms", false, Some("edit_posts")),
+    ("POST", "/api/school/class-arms", false, Some("edit_posts")),
+    ("GET", "/api/school/class-arms/:id", false, Some("edit_posts")),
+    ("PUT", "/api/school/class-arms/:id", false, Some("edit_posts")),
+    ("GET", "/api/school/students", false, Some("edit_posts")),
+    ("POST", "/api/school/students", false, Some("edit_posts")),
+    ("GET", "/api/school/students/:id", true, None),
+    ("PUT", "/api/school/students/:id", false, Some("edit_posts")),
+    (
+        "POST",
+        "/api/school/students/:id/promote",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "POST",
+        "/api/school/class-arms/:id/attendance",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "GET",
+        "/api/school/class-arms/:id/attendance",
+        false,
+        Some("edit_posts"),
+    ),
+    ("GET", "/api/school/students/:id/attendance", true, None),
+    // Academics.
+    ("GET", "/api/school/subjects", false, Some("edit_posts")),
+    ("POST", "/api/school/subjects", false, Some("edit_posts")),
+    (
+        "GET",
+        "/api/school/subjects/:id/schemes",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "POST",
+        "/api/school/subjects/:id/schemes",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "GET",
+        "/api/school/class-arms/:id/timetable",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "POST",
+        "/api/school/class-arms/:id/timetable",
+        false,
+        Some("edit_posts"),
+    ),
+    ("GET", "/api/school/assignments", false, Some("edit_posts")),
+    ("POST", "/api/school/assignments", false, Some("edit_posts")),
+    ("GET", "/api/school/lesson-notes", false, Some("edit_posts")),
+    ("POST", "/api/school/lesson-notes", false, Some("edit_posts")),
+    // Practice mode (past questions, instant scoring, nothing stored).
+    ("POST", "/api/school/banks/:id/practice", true, None),
+    ("POST", "/api/school/banks/:id/practice/check", true, None),
+    // Results portal.
+    (
+        "GET",
+        "/api/school/class-arms/:id/broadsheet",
+        false,
+        Some("edit_posts"),
+    ),
+    ("GET", "/api/school/students/:id/report-card", true, None),
+    (
+        "POST",
+        "/api/school/report-cards/:studentId/publish",
+        false,
+        Some("edit_posts"),
+    ),
+    (
+        "POST",
+        "/api/school/report-cards/:studentId/pin",
+        false,
+        Some("edit_posts"),
+    ),
+    ("POST", "/api/school/results/check", false, None),
+    ("GET", "/api/school/dashboard", false, Some("edit_posts")),
+    // Fees.
+    ("GET", "/api/school/fees/schedules", false, Some("edit_posts")),
+    ("POST", "/api/school/fees/schedules", false, Some("edit_posts")),
+    (
+        "GET",
+        "/api/school/fees/schedules/:id",
+        false,
+        Some("edit_posts"),
+    ),
+    ("GET", "/api/school/students/:id/fees", true, None),
+    ("POST", "/api/school/fees/payments", true, None),
+    ("POST", "/api/school/fees/payments/:id/verify", true, None),
+    ("GET", "/api/school/fees/payments/:id/receipt", true, None),
+    ("GET", "/api/school/fees/debtors", false, Some("edit_posts")),
+    ("POST", "/api/school/fees/webhooks/paystack", false, None),
+    (
+        "POST",
+        "/api/school/fees/webhooks/flutterwave",
+        false,
+        None,
+    ),
+    // People.
+    ("GET", "/api/school/staff", false, Some("edit_posts")),
+    ("POST", "/api/school/staff", false, Some("edit_posts")),
+    ("GET", "/api/school/parents", false, Some("edit_posts")),
+    ("POST", "/api/school/parents/link", false, Some("edit_posts")),
+    (
+        "DELETE",
+        "/api/school/parents/link/:id",
+        false,
+        Some("edit_posts"),
+    ),
+    ("GET", "/api/school/notices", true, None),
+    ("POST", "/api/school/notices", false, Some("edit_posts")),
+    // Exam invites.
+    ("POST", "/api/school/exams/:id/invite", false, Some("edit_posts")),
+    // P3 public pages.
+    ("GET", "/school/admissions", false, None),
+    (
+        "GET",
+        "/school/admissions/:admissionNumber/letter",
+        false,
+        None,
+    ),
+    ("GET", "/school/results/check", false, None),
+    ("GET", "/school/report-cards/:studentId", false, None),
+    ("GET", "/school/fees/receipts/:reference", false, None),
 ];
 
 /// P10 SEO routes (moved to `wordless-seo-worker`).
@@ -434,6 +591,15 @@ const SEO_ROUTES: &[ProxyRoute] = &[
 /// The social Worker is not configured (no `WORDLESS_SOCIAL_URL`
 /// var, no `SOCIAL` service binding): fail honestly, never silently.
 async fn proxy_to_social(ctx: &mut Ctx) -> HandlerResult {
+    // P2: an inactive plugin costs zero queries — the gate runs
+    // before the proxy and before any plugin table is touched.
+    wordless_extensions::require_plugin_active(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        "socio",
+        "Socio",
+    )
+    .await?;
     match &ctx.social {
         Some(target) => Ok(forward(target, ctx).await),
         None => Ok(RouteResponse::json_error(
@@ -447,6 +613,14 @@ async fn proxy_to_social(ctx: &mut Ctx) -> HandlerResult {
 /// The WooCommerce Worker is not configured (no `WORDLESS_WOO_URL`
 /// var, no `WOO` service binding): fail honestly, never silently.
 async fn proxy_to_woo(ctx: &mut Ctx) -> HandlerResult {
+    // P2 gate (see proxy_to_social).
+    wordless_extensions::require_plugin_active(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        "market",
+        "Market",
+    )
+    .await?;
     match &ctx.woo {
         Some(target) => Ok(forward(target, ctx).await),
         None => Ok(RouteResponse::json_error(
@@ -460,6 +634,14 @@ async fn proxy_to_woo(ctx: &mut Ctx) -> HandlerResult {
 /// The school Worker is not configured (no `WORDLESS_SCHOOL_URL`
 /// var, no `SCHOOL` service binding): fail honestly, never silently.
 async fn proxy_to_school(ctx: &mut Ctx) -> HandlerResult {
+    // P2 gate (see proxy_to_social).
+    wordless_extensions::require_plugin_active(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        "edu",
+        "Edu",
+    )
+    .await?;
     match &ctx.school {
         Some(target) => Ok(forward(target, ctx).await),
         None => Ok(RouteResponse::json_error(
@@ -473,6 +655,22 @@ async fn proxy_to_school(ctx: &mut Ctx) -> HandlerResult {
 /// The SEO Worker is not configured (no `WORDLESS_SEO_URL` var, no
 /// `SEO` service binding): fail honestly, never silently.
 async fn proxy_to_seo(ctx: &mut Ctx) -> HandlerResult {
+    // P2 gate (see proxy_to_social) — EXCEPT the kernel public files:
+    // /sitemap*.xml, /robots.txt and /llms*.txt are kernel public
+    // surface, served whether or not SEO is active (P2 limitation:
+    // full separation of those files into the kernel is P3 work).
+    let public_file = ctx.path.starts_with("/sitemap")
+        || ctx.path == "/robots.txt"
+        || ctx.path.starts_with("/llms");
+    if !public_file {
+        wordless_extensions::require_plugin_active(
+            ctx.db.as_ref(),
+            ctx.site_id,
+            "seo",
+            "SEO",
+        )
+        .await?;
+    }
     match &ctx.seo {
         Some(target) => {
             let mut resp = forward(target, ctx).await;

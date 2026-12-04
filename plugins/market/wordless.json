@@ -1,0 +1,573 @@
+{
+  "slug": "market",
+  "name": "Market",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "Store: products, cart, checkout, orders, coupons and payment verification.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "posts.read",
+    "media.read",
+    "options.read",
+    "options.write",
+    "hooks.register",
+    "users.read",
+    "mail.send"
+  ],
+  "tables": [
+    {
+      "name": "wl_products",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_orders",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_order_items",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_carts",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_attributes",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_variations",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_product_terms",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_coupons",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_tax_rates",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_shipping_zones",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_shipping_methods",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_woo_customers",
+      "purpose": "Data for the Market plugin",
+      "scope": "network"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/woo/products",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/products/sku/:sku",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/products/:id",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/products",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/products/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/products/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/products/:id/attributes",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/products/:id/attributes",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/products/:id/attributes/:attrId",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/products/:id/attributes/:attrId",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/products/:id/variations",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/products/:id/variations/:varId",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/products/:id/variations",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/products/:id/variations/:varId",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/products/:id/variations/:varId",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/cart",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/cart",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/cart",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/cart",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/quote",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/checkout",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/coupons/validate",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/coupons",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/coupons",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/coupons/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/coupons/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/coupons/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/tax-rates",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/tax-rates",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/tax-rates/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/tax-rates/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/tax-settings",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/tax-settings",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/shipping-zones",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/shipping-zones",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/shipping-zones/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/shipping-zones/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/shipping-zones/:id/methods",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/shipping-zones/:id/methods",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/woo/shipping-methods/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/woo/shipping-methods/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/shipping/quote",
+      "handler": "proxy_woo",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/customers",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/customers/:id",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/woo/import",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/variations/sku/:sku",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/woo/coupons/code/:code",
+      "handler": "proxy_woo",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/products",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/commerce/products",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/products/:id",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/commerce/products/:id",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/commerce/products/:id",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/cart",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/commerce/cart",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/commerce/cart",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/commerce/cart",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/commerce/checkout",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/orders",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/orders/:id",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/commerce/orders/:id/transition",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/payments/providers",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/payments/selected",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/commerce/payments/select",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/commerce/webhooks/log",
+      "handler": "commerce",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/commerce/webhooks/:provider",
+      "handler": "commerce",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/cart",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/checkout/test",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/checkout/success",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/checkout/cancelled",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/:slug",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/shop/cart/add",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/shop/cart/remove",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/shop/cart/quantity",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/shop/checkout",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/shop/checkout/test",
+      "handler": "shop",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Store",
+      "path": "/admin/#/commerce",
+      "section": "Store",
+      "capability": "manage_options",
+      "icon": "commerce"
+    }
+  ],
+  "templates": [
+    "product"
+  ],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_products (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  slug TEXT NOT NULL UNIQUE,\n  description TEXT NOT NULL DEFAULT '',\n  price_minor INTEGER NOT NULL DEFAULT 0,\n  currency TEXT NOT NULL DEFAULT 'NGN',\n  stock INTEGER NOT NULL DEFAULT -1,\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),\n  image_id INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_products_status ON wl_products (status, slug);\nCREATE INDEX IF NOT EXISTS idx_wl_products_slug ON wl_products (slug);\nALTER TABLE wl_products ADD COLUMN type TEXT NOT NULL DEFAULT 'simple' CHECK (type IN ('simple', 'variable'));\nALTER TABLE wl_products ADD COLUMN sku TEXT NOT NULL DEFAULT '';\nCREATE UNIQUE INDEX idx_wl_products_sku ON wl_products (sku) WHERE sku <> '';\nCREATE TABLE IF NOT EXISTS wl_orders (\n  id TEXT PRIMARY KEY,\n  customer_name TEXT NOT NULL DEFAULT '',\n  customer_email TEXT NOT NULL DEFAULT '',\n  total_minor INTEGER NOT NULL DEFAULT 0,\n  currency TEXT NOT NULL DEFAULT 'NGN',\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'fulfilled', 'cancelled')),\n  payment_provider TEXT NOT NULL DEFAULT '',\n  payment_reference TEXT NOT NULL DEFAULT '',\n  stock_applied INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_orders_status ON wl_orders (status, created_at);\nCREATE INDEX IF NOT EXISTS idx_wl_orders_reference ON wl_orders (payment_reference);\nALTER TABLE wl_orders ADD COLUMN coupon_code TEXT;\nALTER TABLE wl_orders ADD COLUMN discount_minor INTEGER NOT NULL DEFAULT 0;\nALTER TABLE wl_orders ADD COLUMN tax_minor INTEGER NOT NULL DEFAULT 0;\nALTER TABLE wl_orders ADD COLUMN shipping_minor INTEGER NOT NULL DEFAULT 0;\nALTER TABLE wl_orders ADD COLUMN shipping_method TEXT NOT NULL DEFAULT '';\nALTER TABLE wl_orders ADD COLUMN source TEXT NOT NULL DEFAULT 'wordless';\nALTER TABLE wl_orders ADD COLUMN source_id TEXT NOT NULL DEFAULT '';\nCREATE TABLE IF NOT EXISTS wl_order_items (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  order_id TEXT NOT NULL,\n  product_id INTEGER NOT NULL,\n  name TEXT NOT NULL DEFAULT '',\n  price_minor INTEGER NOT NULL DEFAULT 0,\n  quantity INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_order_items_order ON wl_order_items (order_id);\nALTER TABLE wl_order_items ADD COLUMN variation_id INTEGER;\nALTER TABLE wl_order_items ADD COLUMN variation_label TEXT NOT NULL DEFAULT '';\nCREATE TABLE IF NOT EXISTS wl_carts (\n  id TEXT PRIMARY KEY,\n  items TEXT NOT NULL DEFAULT '[]',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS wl_woo_attributes (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  product_id INTEGER NOT NULL,\n  name TEXT NOT NULL DEFAULT '',\n  slug TEXT NOT NULL DEFAULT '',\n  position INTEGER NOT NULL DEFAULT 0,\n  visible INTEGER NOT NULL DEFAULT 1,\n  is_variation INTEGER NOT NULL DEFAULT 1,\n  options_json TEXT NOT NULL DEFAULT '[]',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (product_id, slug)\n);\nCREATE INDEX idx_wl_woo_attributes_product ON wl_woo_attributes (product_id, position);\nCREATE TABLE IF NOT EXISTS wl_woo_variations (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  product_id INTEGER NOT NULL,\n  sku TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published')),\n  price_minor INTEGER NOT NULL DEFAULT 0,\n  sale_price_minor INTEGER NOT NULL DEFAULT 0,\n  stock INTEGER NOT NULL DEFAULT -1,\n  attributes_json TEXT NOT NULL DEFAULT '{}',\n  image_id INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_woo_variations_product ON wl_woo_variations (product_id);\nCREATE INDEX idx_wl_woo_variations_sku ON wl_woo_variations (sku) WHERE sku <> '';\nCREATE TABLE IF NOT EXISTS wl_woo_product_terms (\n  product_id INTEGER NOT NULL,\n  taxonomy TEXT NOT NULL,\n  term TEXT NOT NULL,\n  PRIMARY KEY (product_id, taxonomy, term)\n);\nCREATE TABLE IF NOT EXISTS wl_woo_coupons (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  code TEXT NOT NULL UNIQUE,\n  description TEXT NOT NULL DEFAULT '',\n  type TEXT NOT NULL DEFAULT 'fixed' CHECK (type IN ('fixed', 'percent')),\n  amount_minor INTEGER NOT NULL DEFAULT 0,\n  percent_bp INTEGER NOT NULL DEFAULT 0,\n  min_order_minor INTEGER NOT NULL DEFAULT 0,\n  max_uses INTEGER NOT NULL DEFAULT 0,\n  usage_count INTEGER NOT NULL DEFAULT 0,\n  expires_at TEXT,\n  active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS wl_woo_tax_rates (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL DEFAULT '',\n  country TEXT NOT NULL DEFAULT '',\n  state TEXT NOT NULL DEFAULT '',\n  rate_bp INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS wl_woo_shipping_zones (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL DEFAULT '',\n  countries_json TEXT NOT NULL DEFAULT '[]',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS wl_woo_shipping_methods (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  zone_id INTEGER NOT NULL,\n  name TEXT NOT NULL DEFAULT '',\n  type TEXT NOT NULL DEFAULT 'flat_rate' CHECK (type IN ('flat_rate', 'free_shipping')),\n  cost_minor INTEGER NOT NULL DEFAULT 0,\n  min_order_minor INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_woo_shipping_methods_zone ON wl_woo_shipping_methods (zone_id);\nCREATE TABLE IF NOT EXISTS wl_woo_customers (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  email TEXT NOT NULL UNIQUE,\n  first_name TEXT NOT NULL DEFAULT '',\n  last_name TEXT NOT NULL DEFAULT '',\n  username TEXT NOT NULL DEFAULT '',\n  billing_country TEXT NOT NULL DEFAULT '',\n  billing_state TEXT NOT NULL DEFAULT '',\n  billing_postcode TEXT NOT NULL DEFAULT '',\n  total_orders INTEGER NOT NULL DEFAULT 0,\n  total_spent_minor INTEGER NOT NULL DEFAULT 0,\n  source TEXT NOT NULL DEFAULT 'wordless',\n  source_id TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);"
+    }
+  ],
+  "dashboard": {
+    "section": "Store",
+    "widgets": [
+      "orders"
+    ]
+  },
+  "settings": [],
+  "mailTemplates": [
+    "market.order-confirmation",
+    "market.shipping"
+  ]
+}

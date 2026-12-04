@@ -48,15 +48,16 @@ use wordless_auth::{
 use wordless_cms::activity::{list_activity, log as log_activity, ListActivityOptions};
 use wordless_cms::comments::{
     create_comment, delete_comment, list_approved_threaded, list_comments, set_comment_status,
-    CreateCommentInput, ListCommentsOptions,
+    CommentStatus, CreateCommentInput, ListCommentsOptions,
 };
 use wordless_cms::login_branding::get_login_branding;
 use wordless_cms::menus::{
-    add_menu_item, create_menu, delete_menu, get_menu_locations, list_menu_items, list_menus,
-    remove_menu_item, resolve_menu_by_location, set_menu_location, update_menu_item,
-    CreateMenuItemInput, UpdateMenuItemInput,
+    add_menu_item, create_menu, delete_menu, get_menu_locations, known_locations,
+    list_menu_items, list_menus, remove_menu_item, reorder_menu_items, resolve_menu_by_location,
+    set_menu_location, update_menu_item, CreateMenuItemInput, MenuViewer, ReorderEntry,
+    UpdateMenuItemInput,
 };
-use wordless_cms::options::get_option_value;
+use wordless_cms::options::{get_option, get_option_value};
 use wordless_cms::permalinks::{
     get_permalink_structure, post_url as cms_post_url, resolve_path as cms_resolve_path,
     resolve_post_by_id as cms_resolve_post_by_id, term_url as cms_term_url,
@@ -67,7 +68,7 @@ use wordless_cms::post_types::{
     delete_post_type, get_post_type, list_post_types, register_post_type, update_post_type,
     RegisterPostTypeInput, UpdatePostTypeInput,
 };
-use wordless_cms::postmeta::update_post_meta;
+use wordless_cms::postmeta::{get_post_meta, update_post_meta};
 use wordless_cms::posts::{
     create_post, delete_post, get_featured_image_id, get_post_by_id, get_post_by_slug,
     get_post_by_slug_or_id, list_posts, restore_post, trash_post, update_post, CreatePostInput,
@@ -78,7 +79,11 @@ use wordless_cms::revisions::{
 };
 use wordless_cms::scheduling::{get_publish_at, maybe_publish_due, set_publish_at};
 use wordless_cms::search::search_posts as cms_search_posts;
-use wordless_cms::search::SearchOptions;
+use wordless_cms::search::{rebuild_post_index, SearchOptions};
+use wordless_commerce::products::{
+    get_product, index_product, rebuild_product_index, snapshot_product, update_product,
+};
+use wordless_commerce::types::ProductInput;
 use wordless_cms::settings::{get_settings, update_settings};
 use wordless_cms::taxonomies::{
     delete_taxonomy, get_taxonomy, list_taxonomies, register_taxonomy, update_taxonomy,
@@ -94,6 +99,8 @@ use wordless_kernel::envelope::RouteResponse;
 use wordless_kernel::error::{bad_request, forbidden, not_found, unauthorized, WordlessError};
 use wordless_kernel::router::{read_json_body, RequestContext, RouteOptions, Router};
 use wordless_kernel::storage::ObjectStore;
+use wordless_integrations::WorkerHttpClient;
+use wordless_mail::{send_templated, site_branding, SendRequest};
 use wordless_kernel::time::{ms_from_iso, now_iso, now_ms};
 use wordless_kernel::validate::{int_in_range, require_string};
 use wordless_media::files::{
@@ -105,12 +112,17 @@ use wordless_media::service::{
     resolve_media_request, serve_stored_object, update_media_alt, upload_media, ListMediaOpts,
     MediaResolution, UploadMediaInput,
 };
+use wordless_db::Param;
+use wordless_layouts::{
+    all_fallback_layouts, diagram, parse_header_footer, parse_theme_layouts, HeaderFooterConfig,
+    Layout, LayoutSource,
+};
 use wordless_render::cache::urls_to_purge_for_post;
 use wordless_render::feeds::rss_feed;
 use wordless_render::pages::{
     has_elementor_data, render_date_archive, render_home, render_not_found, render_page,
     render_post_type_archive, render_search_page, render_single, render_term_archive, PageSeoHead,
-    Post as RenderPost, RenderOptions, RenderedPage, Term as RenderTerm, ThemeView,
+    Post as RenderPost, RenderOptions, RenderedPage, Term as RenderTerm, ThemeView, Viewer,
 };
 // SEO split (2026-11-20): only the page-head rendering stays
 // in-process (public page templates need it); the SEO API +
@@ -124,8 +136,8 @@ use wordless_themes::customizer::{
 };
 use wordless_themes::registry::{
     activate_theme, delete_theme, ensure_default_theme, get_active_stylesheet,
-    get_active_theme_slug, get_theme, get_theme_detail, import_classic_theme, import_theme,
-    load_active_theme,
+    get_active_theme_slug, get_theme, get_theme_detail, import_classic_theme,
+    import_theme_auto, load_active_theme,
 };
 
 use crate::context::Ctx;
@@ -300,10 +312,89 @@ pub(crate) fn require_store(ctx: &Ctx) -> Result<Rc<dyn ObjectStore>, WordlessEr
     })
 }
 
+/// For a plugin manifest, map each declared template to `"theme"`
+/// (the active theme ships `templates/<name>.html`) or `"fallback"`
+/// (the plugin's own bundled template is in use). Used best-effort
+/// right after activation; any failure is the caller's to ignore —
+/// the `"fallback"` values `activate()` wrote stay in place
+/// (contract 03-theme-contract.md §6).
+pub(crate) async fn template_sources_for_plugin(
+    ctx: &Ctx,
+    manifest: &wordless_extensions::manifest::PluginManifest,
+) -> Result<std::collections::HashMap<String, String>, WordlessError> {
+    let store = require_store(ctx)?;
+    let theme_slug =
+        wordless_themes::get_active_theme_slug(ctx.db.as_ref(), ctx.site_id).await?;
+    let detail = wordless_themes::get_theme_detail(
+        ctx.db.as_ref(),
+        store.as_ref(),
+        &theme_slug,
+    )
+    .await?;
+    let mut sources = std::collections::HashMap::new();
+    for name in &manifest.templates {
+        let path = format!("templates/{name}.html");
+        sources.insert(
+            name.clone(),
+            if detail.files.contains_key(&path) {
+                "theme".to_string()
+            } else {
+                "fallback".to_string()
+            },
+        );
+    }
+    Ok(sources)
+}
+
 /// Best-effort activity log (v1 `log()` swallows errors; never breaks
 /// the response).
 pub(crate) async fn log_action(ctx: &Ctx, action: &str, object_type: &str, object_id: i64) {
     let _ = log_activity(ctx.db.as_ref(), actor(ctx), action, object_type, object_id).await;
+}
+
+/// Best-effort comment notification (Mail, Package B): the admin is
+/// emailed through the kernel mail service with the
+/// `core.comment-notification` template. A mail failure never fails
+/// the comment — the mail is queued for retry and shown in Mail.
+/// No admin email configured → no mail, silently (the comment still
+/// succeeds; the dashboard's Mail status explains the setup).
+pub(crate) async fn send_comment_notification(
+    ctx: &Ctx,
+    post: &CmsPost,
+    comment: &wordless_cms::comments::Comment,
+) {
+    // Toggles (contract 06 §7): comment notifications off means no
+    // comment mail at all — the comment itself still succeeds.
+    if !wordless_toggles::comment_notifications_enabled(ctx.db.as_ref(), ctx.site_id).await {
+        return;
+    }
+    let admin_email: String = get_option(ctx.db.as_ref(), "admin_email", String::new())
+        .await
+        .unwrap_or_default();
+    if admin_email.trim().is_empty() || !admin_email.contains('@') {
+        return;
+    }
+    let (site_name, site_url) = site_branding(ctx.db.as_ref()).await;
+    let excerpt: String = comment.content.chars().take(300).collect();
+    let mut data = std::collections::HashMap::new();
+    data.insert("post_title".to_string(), post.title.clone());
+    data.insert("comment_author".to_string(), comment.author.clone());
+    data.insert("comment_excerpt".to_string(), excerpt);
+    let _ = send_templated(
+        ctx.db.as_ref(),
+        &crate::routes_p3::mail_secrets(ctx),
+        &WorkerHttpClient,
+        &SendRequest {
+            site_id: ctx.site_id,
+            plugin_slug: "core".to_string(),
+            template_id: "core.comment-notification".to_string(),
+            to: admin_email,
+            data,
+            site_name,
+            site_url,
+        },
+    )
+    .await;
 }
 
 /// After a successful post create/update, queue the v1 purge list
@@ -405,6 +496,90 @@ fn to_render_term(t: &CmsTerm) -> RenderTerm {
     }
 }
 
+// ------------------------------------------------------------ layouts
+//
+// Layouts (Package B, docs/v3/05-layout-contract.md §8–§10).
+
+/// Load the site's header/footer builder config, best-effort — an
+/// absent or invalid value means the defaults (05 §8).
+async fn load_header_footer(ctx: &Ctx) -> HeaderFooterConfig {
+    let raw = wordless_multisite::get_site_option::<Value>(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        HeaderFooterConfig::OPTION_KEY,
+        Value::Null,
+    )
+    .await
+    .unwrap_or(Value::Null);
+    if raw.is_null() {
+        return HeaderFooterConfig::default();
+    }
+    parse_header_footer(&raw).unwrap_or_default()
+}
+
+/// One layout as the layouts API returns it: the layout fields plus
+/// source metadata and the server-generated diagram (05 §10).
+fn layout_json(
+    layout: &Layout,
+    source: LayoutSource,
+    plugin: Option<&str>,
+    fallback_in_use: bool,
+) -> Result<Value, WordlessError> {
+    let mut v = to_value(layout)?;
+    if let Value::Object(ref mut map) = v {
+        map.insert("source".to_string(), to_value(source)?);
+        if let Some(p) = plugin {
+            map.insert("plugin".to_string(), Value::String(p.to_string()));
+        }
+        map.insert(
+            "fallbackInUse".to_string(),
+            Value::Bool(fallback_in_use),
+        );
+        map.insert("diagram".to_string(), to_value(diagram(layout))?);
+    }
+    Ok(v)
+}
+
+/// Active plugins with their registered layouts, read from their
+/// stored manifests (`wl_extension_instances.manifest_json`). A
+/// plugin with no `layouts` entry contributes an empty list — it is
+/// still active, so its fallback layout applies (05 §9). A missing
+/// table/column (pre-0019 database) means no active plugins; the
+/// endpoint still works.
+async fn active_plugins(ctx: &Ctx) -> Vec<(String, Vec<Layout>)> {
+    let rows = match ctx
+        .db
+        .query_all(
+            "SELECT slug, manifest_json FROM wl_extension_instances WHERE site_id = ? AND status = 'active'",
+            &[Param::Integer(ctx.site_id)],
+        )
+        .await
+    {
+        Ok(r) => r,
+        Err(_) => return Vec::new(),
+    };
+    let mut out: Vec<(String, Vec<Layout>)> = Vec::new();
+    for row in &rows {
+        let slug = wordless_db::row::row_text(row, "slug");
+        let mut layouts = Vec::new();
+        if let Some(raw) = wordless_db::row::row_opt_text(row, "manifest_json") {
+            if let Ok(manifest) = serde_json::from_str::<Value>(&raw) {
+                if let Some(entries) = manifest.get("layouts").and_then(|v| v.as_array()) {
+                    for entry in entries {
+                        let (parsed, _) =
+                            wordless_layouts::parse_layout(entry, &format!("plugin {slug}"));
+                        if let Some(layout) = parsed {
+                            layouts.push(layout);
+                        }
+                    }
+                }
+            }
+        }
+        out.push((slug, layouts));
+    }
+    out
+}
+
 // ------------------------------------------------------------ render options
 
 /// Build `RenderOptions` for a public request: variation overrides
@@ -453,6 +628,24 @@ pub(crate) async fn render_opts(ctx: &Ctx) -> RenderOptions {
         // Size remedy (2026-11-20): the storefront reaches the Woo
         // Worker the same way.
         woo_client: ctx.woo_client.clone(),
+        // Layouts (Package B, 05 §5, §8): the per-page choice is read
+        // in render_post_page (it needs the post); the header/footer
+        // config is site-wide and loads here, best-effort.
+        layout_choice: None,
+        header_footer: Some(load_header_footer(ctx).await),
+        site_id: ctx.site_id,
+        // Menus (07 §5): who is viewing, from the request session.
+        // Logged-out visitors get the anonymous view (which is also
+        // the view the 60 s anonymous cache stores); signed-in
+        // visitors bypass that cache and get their own visibility.
+        viewer: match ctx.user() {
+            Some(u) => Viewer::signed_in(u.role.as_str()),
+            None => Viewer::anonymous(),
+        },
+        // Plugin fallback templates are set per page by the route
+        // that renders a plugin kind (e.g. the product page sets the
+        // Market fallback); the default is none.
+        plugin_fallback_template: None,
     }
 }
 
@@ -491,8 +684,32 @@ pub(crate) async fn with_seo(
 
 /// Render one post/page through the public single/page renderers.
 async fn render_post_page(ctx: &Ctx, post: &CmsPost) -> HandlerResult {
-    let opts = render_opts(ctx).await;
-    let canonical = cms_post_url(ctx.db.as_ref(), ctx.site_id, post).await.ok();
+    // New-plugins #2: a gated post renders its teaser + paywall on
+    // the public site, never the full content, for a non-member.
+    // Editors (edit_posts) always see the full post.
+    let mut post = post.clone();
+    let bypass = ctx
+        .user()
+        .map(|u| user_can(u, "edit_posts"))
+        .unwrap_or(false);
+    let reader_id = ctx.user().map(|u| u.id);
+    let decision = crate::routes_np::gate_for_post(ctx, post.id, reader_id, bypass).await;
+    if let wordless_membership::GateDecision::Paywall { .. } = &decision {
+        post.content = crate::routes_np::paywall_content(&post.excerpt, &decision);
+    }
+    let mut opts = render_opts(ctx).await;
+    // Layouts (05 §5): the page's stored `_wl_layout` choice. An
+    // invalid value is ignored at resolve time, never a 500.
+    opts.layout_choice = get_post_meta(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        post.id,
+        wordless_render::pages::LAYOUT_META_KEY,
+    )
+    .await
+    .ok()
+    .flatten();
+    let canonical = cms_post_url(ctx.db.as_ref(), ctx.site_id, &post).await.ok();
     let kind = if post.post_type == "page" {
         PageKind::Page
     } else {
@@ -533,9 +750,9 @@ async fn render_post_page(ctx: &Ctx, post: &CmsPost) -> HandlerResult {
     )
     .await;
     let rendered = if post.post_type == "page" {
-        render_page(ctx.db.as_ref(), ctx.site_id, &to_render_post(post), &opts).await?
+        render_page(ctx.db.as_ref(), ctx.site_id, &to_render_post(&post), &opts).await?
     } else {
-        render_single(ctx.db.as_ref(), ctx.site_id, &to_render_post(post), &opts).await?
+        render_single(ctx.db.as_ref(), ctx.site_id, &to_render_post(&post), &opts).await?
     };
     Ok(html_page(rendered))
 }
@@ -718,6 +935,18 @@ async fn public_comment_post(ctx: &mut Ctx) -> RouteResponse {
         }
         Err(e) => return RouteResponse::json_error(&e.code, e.status, &e.message),
     };
+    // Toggles (contract 06 §7): comments off for this type refuse
+    // new comments. The form still renders; the submit fails plainly.
+    if !wordless_toggles::comments_enabled(ctx.db.as_ref(), ctx.site_id, &post.post_type).await {
+        return raw_text(
+            403,
+            format!(
+                "<!DOCTYPE html><html><head><title>Comments are off</title></head><body><h1>Comments are switched off</h1><p>Comments are switched off for {} on this site. Change it in Settings &gt; Toggles.</p><p><a href=\"/\">Go home</a></p></body></html>",
+                if post.post_type == "page" { "pages" } else { "posts" }
+            ),
+            "text/html; charset=utf-8",
+        );
+    }
     let content_type = ctx.header("content-type").unwrap_or("").to_string();
     let (author, author_email, author_url, content, parent_id, honeypot) = if content_type
         .contains("multipart/form-data")
@@ -783,6 +1012,21 @@ async fn public_comment_post(ctx: &mut Ctx) -> RouteResponse {
     match create_comment(ctx.db.as_ref(), ctx.site_id, input, can_moderate).await {
         Ok(comment) => {
             log_action(ctx, "comment.create", "comment", comment.id).await;
+            // New-plugins #2: a comment awaiting moderation lands in
+            // the one Notifications inbox (best-effort).
+            if comment.status == CommentStatus::Pending {
+                let excerpt: String = comment.content.chars().take(120).collect();
+                crate::routes_np::notify_best_effort(
+                    ctx,
+                    wordless_notifications::KIND_COMMENT_MODERATION,
+                    &format!("Comment awaiting moderation on \"{}\"", post.title),
+                    &format!("{} wrote: {excerpt}", comment.author),
+                    "/admin/#/comments",
+                    "comment",
+                    comment.id,
+                )
+                .await;
+            }
             dispatch_webhook(
                 ctx,
                 "comment.created",
@@ -826,6 +1070,16 @@ pub async fn handle_public_fallback(ctx: &mut Ctx) -> RouteResponse {
 
 pub fn build_router() -> Router<Ctx> {
     let mut router: Router<Ctx> = Router::new();
+
+    // New-plugins builder #2 (Membership / Analytics /
+    // Notifications centre / editorial calendar) — routes in
+    // `routes_np.rs`, gated per plugin by activation (Notifications
+    // is a kernel service, so its routes are always live).
+    // Registered FIRST: the router returns the first path+method
+    // match, so the literal `/api/posts/calendar` must win over the
+    // parametric `/api/posts/:id` registered below (otherwise a
+    // calendar read 404s as "post calendar not found").
+    crate::routes_np::register_np_routes(&mut router);
 
     // ---------------------------------------------------------------- health
     router.get(
@@ -944,6 +1198,10 @@ pub fn build_router() -> Router<Ctx> {
                 .await?;
                 let id = post.id;
                 apply_publish_at(ctx, id, &body).await?;
+                // New-plugins #2: a `membershipGate` in the body gates
+                // the post to members (a post setting, not a different
+                // editor). Validated against the site's real plans.
+                crate::routes_np::apply_membership_gate(ctx, id, &body).await?;
                 // Re-read: a past `publishAt` may have published the
                 // post, a future one forced it to draft — webhooks and
                 // the purge list must see the final state, not the
@@ -959,6 +1217,7 @@ pub fn build_router() -> Router<Ctx> {
                 }
                 let value = attach_publish_at(ctx, to_value(&post)?, id).await;
                 let value = attach_featured_image(ctx, value, id).await;
+                let value = crate::routes_np::attach_membership_gate(ctx, value, id).await;
                 ok_json(value, 201)
             })
         },
@@ -1009,6 +1268,10 @@ pub fn build_router() -> Router<Ctx> {
                     // pending schedule (publishing early is deliberate).
                     let _ = wordless_cms::scheduling::delete_schedule(ctx.db.as_ref(), ctx.site_id, id).await;
                 }
+                // New-plugins #2: a `membershipGate` in the body gates
+                // the post to members (validated against the site's
+                // real plans; null clears the gate).
+                crate::routes_np::apply_membership_gate(ctx, id, &body).await?;
                 if let Some(fresh) = get_post_by_id(ctx.db.as_ref(), ctx.site_id, id).await? {
                     post = fresh;
                 }
@@ -1018,6 +1281,53 @@ pub fn build_router() -> Router<Ctx> {
                 if post.status == PostStatus::Publish && !was_published {
                     dispatch_webhook(ctx, "post.published", post_webhook_payload(&post)).await;
                 }
+                let value = attach_publish_at(ctx, to_value(&post)?, id).await;
+                let value = attach_featured_image(ctx, value, id).await;
+                let value = crate::routes_np::attach_membership_gate(ctx, value, id).await;
+                ok_json(value, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("edit_posts"),
+        },
+    );
+
+    // P1 (04-document-model.md §5): the dedicated featured-image
+    // endpoint. `featuredImageId` is tri-state like `publishAt` on
+    // the post body: a number sets it, `null` clears it (deletes the
+    // `_thumbnail_id` row), absent is a 400 — this endpoint exists to
+    // do one thing. The attachment is validated in the service
+    // (`validate_featured_image_id`); a bad id fails the whole call
+    // and nothing is written. The post update path (`PUT
+    // /api/posts/:id` with `featuredImageId`) does the same write and
+    // stays supported. Returns the post with `featuredImageId` (and
+    // `publishAt`) attached, like the other post routes.
+    router.put(
+        "/api/posts/:id/featured-image",
+        |ctx| {
+            Box::pin(async move {
+                let id = parse_id(ctx, "id", "post id")?;
+                let body = read_json_body(ctx)?;
+                let featured = body_featured_image_id(&body)?.ok_or_else(|| {
+                    bad_request(
+                        "PUT /api/posts/:id/featured-image expects { \"featuredImageId\": <media id> } or { \"featuredImageId\": null } to clear the image.",
+                    )
+                })?;
+                let mut post = update_post(
+                    ctx.db.as_ref(), ctx.site_id,
+                    id,
+                    UpdatePostInput {
+                        featured_image_id: Some(featured),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                if let Some(fresh) = get_post_by_id(ctx.db.as_ref(), ctx.site_id, id).await? {
+                    post = fresh;
+                }
+                log_action(ctx, "post.featured_image", "post", post.id).await;
+                purge_post(ctx, &post).await;
                 let value = attach_publish_at(ctx, to_value(&post)?, id).await;
                 let value = attach_featured_image(ctx, value, id).await;
                 ok_json(value, 200)
@@ -1152,7 +1462,34 @@ pub fn build_router() -> Router<Ctx> {
                 if post.status != PostStatus::Publish && ctx.user().is_none() {
                     return Err(unauthorized("Authentication required to view this post."));
                 }
+                // New-plugins #2: a gated post shows its teaser +
+                // paywall to a non-member; the full content never
+                // leaves the server. Editors (edit_posts) always see
+                // the full post, so they can preview a gated post.
+                let bypass = ctx
+                    .user()
+                    .map(|u| user_can(u, "edit_posts"))
+                    .unwrap_or(false);
+                let reader_id = ctx.user().map(|u| u.id);
+                let decision =
+                    crate::routes_np::gate_for_post(ctx, post.id, reader_id, bypass).await;
                 let mut value = to_value(&post)?;
+                if let wordless_membership::GateDecision::Paywall {
+                    plan_slug,
+                    plan_name,
+                    price_minor,
+                } = &decision
+                {
+                    value["content"] = Value::String(crate::routes_np::paywall_content(
+                        &post.excerpt,
+                        &decision,
+                    ));
+                    value["paywall"] = json!({
+                        "planSlug": plan_slug,
+                        "planName": plan_name,
+                        "priceMinor": price_minor,
+                    });
+                }
                 // M7: the post detail payload carries its SEO fields;
                 // a failed SEO read omits the field rather than
                 // failing the request. M11: whether it carries
@@ -1170,6 +1507,7 @@ pub fn build_router() -> Router<Ctx> {
                 // is the featured image id (absent when unset).
                 let value = attach_publish_at(ctx, value, post.id).await;
                 let value = attach_featured_image(ctx, value, post.id).await;
+                let value = crate::routes_np::attach_membership_gate(ctx, value, post.id).await;
                 ok_json(value, 200)
             })
         },
@@ -1262,6 +1600,107 @@ pub fn build_router() -> Router<Ctx> {
         RouteOptions {
             require_auth: false,
             capability: Some("edit_posts"),
+        },
+    );
+
+    // Kernel 3 — one revision history for every entity kind. Posts
+    // keep the wp_posts revision rows; products/courses keep
+    // wl_entity_revisions snapshots (wordless-revisions). The list
+    // shows who changed what and when; restore is per kind below.
+    router.get(
+        "/api/revisions/:kind/:id",
+        |ctx| {
+            Box::pin(async move {
+                let kind = ctx.param("kind").unwrap_or("").to_string();
+                let id = parse_id(ctx, "id", "entity id")?;
+                match kind.as_str() {
+                    "post" => ok(list_revisions(ctx.db.as_ref(), ctx.site_id, id).await?, 200),
+                    "product" | "course" => ok(
+                        wordless_revisions::list_revisions(
+                            ctx.db.as_ref(),
+                            ctx.site_id,
+                            &kind,
+                            id,
+                            100,
+                        )
+                        .await?,
+                        200,
+                    ),
+                    other => Err(bad_request(&format!(
+                        "Unknown revision kind \"{other}\" (post, product, course)."
+                    ))),
+                }
+            })
+        },
+        RouteOptions {
+            require_auth: true,
+            capability: None,
+        },
+    );
+
+    // Kernel 3 — restore a product revision. The pre-restore product
+    // is snapshotted first, so the restore is itself undoable.
+    // Course revisions restore in the school worker
+    // (POST /api/school/courses/:id/revisions/:rev/restore), because
+    // the main Worker does not link wordless-school.
+    router.post(
+        "/api/revisions/entity/:id/restore",
+        |ctx| {
+            Box::pin(async move {
+                let id = parse_id(ctx, "id", "revision id")?;
+                let revision =
+                    wordless_revisions::require_revision(ctx.db.as_ref(), ctx.site_id, id).await?;
+                if revision.entity_kind != "product" {
+                    return Err(bad_request(
+                        "Course revisions restore in the school worker: POST /api/school/courses/:id/revisions/:rev/restore.",
+                    ));
+                }
+                let product = get_product(ctx.db.as_ref(), revision.entity_id)
+                    .await?
+                    .ok_or_else(|| {
+                        not_found(&format!("Product {} not found.", revision.entity_id))
+                    })?;
+                let snap: Value = serde_json::from_str(&revision.snapshot_json).map_err(|e| {
+                    WordlessError::new(
+                        "internal_error",
+                        500,
+                        &format!("Stored product snapshot is not valid JSON: {e}"),
+                    )
+                })?;
+                let _ = snapshot_product(
+                    ctx.db.as_ref(),
+                    ctx.site_id,
+                    actor(ctx),
+                    "Before restore",
+                    &product,
+                )
+                .await;
+                let field = |name: &str| snap.get(name).cloned();
+                let updated = update_product(
+                    ctx.db.as_ref(),
+                    product.id,
+                    ProductInput {
+                        name: field("name"),
+                        slug: field("slug"),
+                        description: field("description"),
+                        price_minor: field("priceMinor"),
+                        currency: field("currency"),
+                        stock: field("stock"),
+                        status: field("status"),
+                        image_id: field("imageId"),
+                        product_type: field("type"),
+                        sku: field("sku"),
+                    },
+                )
+                .await?;
+                let _ = index_product(ctx.db.as_ref(), ctx.site_id, &updated).await;
+                log_action(ctx, "product.revision_restore", "product", updated.id).await;
+                ok(updated, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
         },
     );
 
@@ -1680,6 +2119,18 @@ pub fn build_router() -> Router<Ctx> {
                 let Some(post) = post else {
                     return Err(not_found("Post not found."));
                 };
+                // Toggles (contract 06 §7): comments off for this
+                // type refuse new comments with a plain message.
+                if !wordless_toggles::comments_enabled(ctx.db.as_ref(), ctx.site_id, &post.post_type).await {
+                    return Err(WordlessError::new(
+                        "comments_disabled",
+                        403,
+                        &format!(
+                            "Comments are switched off for {} on this site in Settings > Toggles.",
+                            if post.post_type == "page" { "pages" } else { "posts" }
+                        ),
+                    ));
+                }
                 let body = read_json_body(ctx)?;
                 let can_moderate = ctx
                     .user()
@@ -1703,8 +2154,26 @@ pub fn build_router() -> Router<Ctx> {
                 )
                 .await?;
                 log_action(ctx, "comment.create", "comment", comment.id).await;
-                // NOTE: v1 emails the admin here; there is no mail
-                // integration in P2 (P3), so no notification is sent.
+                // New-plugins #2: a comment awaiting moderation lands
+                // in the one Notifications inbox (best-effort — a
+                // failure never fails the comment).
+                if comment.status == CommentStatus::Pending {
+                    let excerpt: String = comment.content.chars().take(120).collect();
+                    crate::routes_np::notify_best_effort(
+                        ctx,
+                        wordless_notifications::KIND_COMMENT_MODERATION,
+                        &format!("Comment awaiting moderation on \"{}\"", post.title),
+                        &format!("{} wrote: {excerpt}", comment.author),
+                        "/admin/#/comments",
+                        "comment",
+                        comment.id,
+                    )
+                    .await;
+                }
+                // v1 emails the admin here; Mail (Package B) does it
+                // through the kernel service. Best-effort: a mail
+                // failure never fails the comment.
+                send_comment_notification(ctx, &post, &comment).await;
                 ok(comment, 201)
             })
         },
@@ -1776,6 +2245,41 @@ pub fn build_router() -> Router<Ctx> {
     );
 
     // ------------------------------------------------------------------ menus
+    // Menus (07): the advanced builder. Visibility/mega JSON is
+    // parsed here into the kernel types; the service validates the
+    // rules (mega only on top-level items, featured object exists).
+    fn menu_viewer(ctx: &Ctx) -> MenuViewer {
+        match ctx.user() {
+            Some(u) => MenuViewer::signed_in(u.role.as_str()),
+            None => MenuViewer::anonymous(),
+        }
+    }
+    fn parse_menu_visibility(body: &Value) -> Result<Option<wordless_kernel::menu::Visibility>, WordlessError> {
+        match body.get("visibility") {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => serde_json::from_value::<wordless_kernel::menu::Visibility>(v.clone())
+                .map(Some)
+                .map_err(|_| {
+                    bad_request(
+                        "Field \"visibility\" must be {\"kind\":\"all\"} | {\"kind\":\"logged_in\"} | {\"kind\":\"logged_out\"} | {\"kind\":\"role\",\"role\":\"<role>\"}.",
+                    )
+                }),
+        }
+    }
+    fn parse_menu_mega(body: &Value) -> Result<Option<Option<wordless_kernel::menu::MegaConfig>>, WordlessError> {
+        match body.get("mega") {
+            None => Ok(None),
+            Some(Value::Null) => Ok(Some(None)),
+            Some(v) => serde_json::from_value::<wordless_kernel::menu::MegaConfig>(v.clone())
+                .map(|c| Some(Some(c)))
+                .map_err(|_| {
+                    bad_request(
+                        "Field \"mega\" must be {\"enabled\":true,\"columns\":1-4,\"featured\":{\"kind\":\"post|product|course\",\"objectId\":N}}.",
+                    )
+                }),
+        }
+    }
+
     router.get(
         "/api/menus",
         |ctx| Box::pin(async move { ok(list_menus(ctx.db.as_ref(), ctx.site_id).await?, 200) }),
@@ -1833,13 +2337,29 @@ pub fn build_router() -> Router<Ctx> {
         },
     );
 
+    // Known locations (07 §8.4): core + per-plugin + stored keys,
+    // with the currently assigned menu each. Registered before
+    // /api/menus/:id so "known-locations" is not read as an id.
+    router.get(
+        "/api/menus/known-locations",
+        |ctx| Box::pin(async move { ok(known_locations(ctx.db.as_ref(), ctx.site_id).await?, 200) }),
+        RouteOptions {
+            require_auth: true,
+            capability: None,
+        },
+    );
+
     router.get(
         "/api/menus/location/:location",
         |ctx| {
             Box::pin(async move {
                 let location = ctx.param("location").unwrap_or("").to_string();
+                // Public, and filtered by the caller's session (§5):
+                // a logged-out visitor never sees a logged-in-only
+                // item, in the HTML or here.
+                let viewer = menu_viewer(ctx);
                 ok(
-                    resolve_menu_by_location(ctx.db.as_ref(), ctx.site_id, &location).await?,
+                    resolve_menu_by_location(ctx.db.as_ref(), ctx.site_id, &location, &viewer).await?,
                     200,
                 )
             })
@@ -1891,13 +2411,48 @@ pub fn build_router() -> Router<Ctx> {
                         item_type: body_str(&body, "type"),
                         url: opt_str(&body, "url"),
                         object_id: opt_i64(&body, "objectId"),
+                        object_type: opt_str(&body, "object"),
                         parent_id: opt_i64(&body, "parentId"),
                         position: opt_i64(&body, "position"),
+                        visibility: parse_menu_visibility(&body)?,
+                        mega: parse_menu_mega(&body)?.flatten(),
                     },
                 )
                 .await?;
                 log_action(ctx, "menu.item_add", "menu", id).await;
                 ok(item, 201)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("edit_theme_options"),
+        },
+    );
+
+    // Bulk reorder (07 §8.3). Registered BEFORE the :itemId PUT so
+    // the router does not read "reorder" as an item id.
+    router.put(
+        "/api/menus/:id/items/reorder",
+        |ctx| {
+            Box::pin(async move {
+                let id = parse_id(ctx, "id", "menu id")?;
+                let body = read_json_body(ctx)?;
+                let entries = body
+                    .get("items")
+                    .and_then(|v| v.as_array())
+                    .ok_or_else(|| bad_request("Field \"items\" must be an array of {\"id\",\"parentId\"}."))?;
+                let mut reorder: Vec<ReorderEntry> = Vec::new();
+                for e in entries {
+                    let item_id = e
+                        .get("id")
+                        .and_then(|v| v.as_i64())
+                        .ok_or_else(|| bad_request("Each reorder entry needs an \"id\"."))?;
+                    let parent_id = e.get("parentId").and_then(|v| v.as_i64()).unwrap_or(0);
+                    reorder.push(ReorderEntry { id: item_id, parent_id });
+                }
+                let items = reorder_menu_items(ctx.db.as_ref(), ctx.site_id, id, reorder).await?;
+                log_action(ctx, "menu.items_reorder", "menu", id).await;
+                ok(items, 200)
             })
         },
         RouteOptions {
@@ -1922,6 +2477,8 @@ pub fn build_router() -> Router<Ctx> {
                         url: opt_str(&body, "url"),
                         parent_id: opt_i64(&body, "parentId"),
                         position: opt_i64(&body, "position"),
+                        visibility: parse_menu_visibility(&body)?,
+                        mega: parse_menu_mega(&body)?,
                     },
                 )
                 .await?;
@@ -1953,6 +2510,10 @@ pub fn build_router() -> Router<Ctx> {
     );
 
     // ----------------------------------------------------------------- search
+    // Kernel 3: the index-backed search. `/api/search` keeps the
+    // post shape it always returned (`posts`, `total`, `fallbackUsed`)
+    // and adds `results`: the unified ranked hits across posts, pages,
+    // products and courses from the same index.
     router.get(
         "/api/search",
         |ctx| {
@@ -1961,22 +2522,110 @@ pub fn build_router() -> Router<Ctx> {
                 let page = page_param(ctx)?;
                 let per_page = per_page_param(ctx)?;
                 let post_type = ctx.query("type").map(|s| s.to_string());
-                ok(
-                    cms_search_posts(
-                        ctx.db.as_ref(), ctx.site_id,
-                        &q,
-                        SearchOptions {
-                            page: Some(page),
-                            per_page: Some(per_page),
-                            post_type,
-                        },
-                    )
-                    .await?,
+                let posts_result = cms_search_posts(
+                    ctx.db.as_ref(), ctx.site_id,
+                    &q,
+                    SearchOptions {
+                        page: Some(page),
+                        per_page: Some(per_page),
+                        post_type,
+                    },
+                )
+                .await?;
+                let mut v = to_value(posts_result)?;
+                let unified = if wordless_search::indexed_count(ctx.db.as_ref(), ctx.site_id)
+                    .await?
+                    > 0
+                {
+                    wordless_search::search(ctx.db.as_ref(), ctx.site_id, &q, None, page, per_page)
+                        .await?
+                        .results
+                } else {
+                    Vec::new()
+                };
+                v["results"] = serde_json::to_value(unified).unwrap_or(Value::Null);
+                ok_json(v, 200)
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    // Kernel 3: token suggestions for search-as-you-type.
+    router.get(
+        "/api/search/suggest",
+        |ctx| {
+            Box::pin(async move {
+                let q = ctx.query("q").unwrap_or("").to_string();
+                let suggestions =
+                    wordless_search::suggest(ctx.db.as_ref(), ctx.site_id, &q, 8).await?;
+                ok_json(json!({ "query": q, "suggestions": suggestions }), 200)
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    // Kernel 3: rebuild the whole search index for this site (posts +
+    // pages, products, courses). Run once after migration 0027 lands
+    // on a site with existing content, and after bulk imports (the
+    // CSV import path does not index per row). Courses are read here
+    // with plain SQL because the main Worker does not link
+    // wordless-school — only title/description/slug/status are read,
+    // no school business rules run.
+    router.post(
+        "/api/search/rebuild",
+        |ctx| {
+            Box::pin(async move {
+                let posts = rebuild_post_index(ctx.db.as_ref(), ctx.site_id).await?;
+                let products = rebuild_product_index(ctx.db.as_ref(), ctx.site_id).await?;
+                let course_rows: Vec<wordless_db::Row> = ctx
+                    .db
+                    .as_ref()
+                    .prepare("SELECT id, slug, title, description, status, updated_at FROM wl_courses ORDER BY id ASC")
+                    .bind(vec![])
+                    .all()
+                    .await?;
+                let mut courses = 0i64;
+                for row in &course_rows {
+                    let status = wordless_db::row::row_text(row, "status");
+                    let id = wordless_db::row::row_int(row, "id");
+                    if status == "published" {
+                        wordless_search::index_entity(
+                            ctx.db.as_ref(),
+                            ctx.site_id,
+                            wordless_search::KIND_COURSE,
+                            id,
+                            &wordless_db::row::row_text(row, "title"),
+                            &wordless_db::row::row_text(row, "description"),
+                            "",
+                            &format!(
+                                "/school/courses/{}",
+                                wordless_db::row::row_text(row, "slug")
+                            ),
+                            &wordless_db::row::row_text(row, "updated_at"),
+                        )
+                        .await?;
+                        courses += 1;
+                    } else {
+                        wordless_search::remove_entity(
+                            ctx.db.as_ref(),
+                            ctx.site_id,
+                            wordless_search::KIND_COURSE,
+                            id,
+                        )
+                        .await?;
+                    }
+                }
+                log_action(ctx, "search.rebuild", "site", ctx.site_id).await;
+                ok_json(
+                    json!({ "posts": posts, "products": products, "courses": courses }),
                     200,
                 )
             })
         },
-        RouteOptions::default(),
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
     );
 
     // -------------------------------------------------------------- permalinks
@@ -2063,6 +2712,14 @@ pub fn build_router() -> Router<Ctx> {
                         data: file.bytes.clone(),
                         author_id: actor(ctx),
                         alt: form.field("alt").map(|s| s.to_string()),
+                        // Kernel 3: "decorative" is an explicit opt-in
+                        // (form field "decorative" = "true"/"1"). An
+                        // upload with no alt and no decorative flag is
+                        // accepted but flagged altMissing in the record.
+                        decorative: matches!(
+                            form.field("decorative").map(|s| s.trim()),
+                            Some("true") | Some("1")
+                        ),
                     },
                 )
                 .await?;
@@ -2369,6 +3026,137 @@ pub fn build_router() -> Router<Ctx> {
         RouteOptions::default(),
     );
 
+    // Layouts (Package B, 05 §9–§10): the active theme's layouts,
+    // active plugin layouts + fallbacks, and the header/footer config
+    // — one call for the Writer Studio picker and the theme page.
+    // Best-effort on the theme side: a theme that cannot be read
+    // yields the kernel defaults, never an error.
+    router.get(
+        "/api/themes/layouts",
+        |ctx| {
+            Box::pin(async move {
+                let slug = get_active_theme_slug(ctx.db.as_ref(), ctx.site_id)
+                    .await
+                    .unwrap_or_else(|_| "wordless-default".to_string());
+                let theme_json = match ctx.media.clone() {
+                    Some(store) => get_theme_detail(ctx.db.as_ref(), store.as_ref(), &slug)
+                        .await
+                        .ok()
+                        .and_then(|d| d.theme_json)
+                        .unwrap_or(Value::Null),
+                    None => Value::Null,
+                };
+                let theme_set = parse_theme_layouts(&theme_json);
+                let active = active_plugins(ctx).await;
+                let plugin_layouts: Vec<(String, Layout)> = active
+                    .iter()
+                    .flat_map(|(p, ls)| ls.iter().map(move |l| (p.clone(), l.clone())))
+                    .collect();
+                let mut theme_entries: Vec<Value> = Vec::new();
+                for layout in &theme_set.layouts {
+                    theme_entries.push(layout_json(layout, LayoutSource::Theme, None, false)?);
+                }
+                let mut plugin_entries: Vec<Value> = Vec::new();
+                for (plugin, layout) in &plugin_layouts {
+                    plugin_entries.push(layout_json(
+                        layout,
+                        LayoutSource::Plugin,
+                        Some(plugin),
+                        false,
+                    )?);
+                }
+                // Fallbacks (05 §9): for each active first-party
+                // plugin, when neither the theme nor the plugin covers
+                // one of its kinds, the kernel fallback is listed and
+                // flagged so the dashboard says so.
+                for (plugin, fallback) in all_fallback_layouts() {
+                    if !active.iter().any(|(p, _)| p == &plugin) {
+                        continue;
+                    }
+                    let covered = |kind: &str| {
+                        theme_set
+                            .layouts
+                            .iter()
+                            .any(|l| l.kinds.iter().any(|k| k == kind))
+                            || plugin_layouts
+                                .iter()
+                                .any(|(_, l)| l.kinds.iter().any(|k| k == kind))
+                    };
+                    if fallback.kinds.iter().any(|k| !covered(k)) {
+                        plugin_entries.push(layout_json(
+                            &fallback,
+                            LayoutSource::Fallback,
+                            Some(&plugin),
+                            true,
+                        )?);
+                    }
+                }
+                ok_json(
+                    json!({
+                        "theme": slug,
+                        "layouts": theme_entries,
+                        "pluginLayouts": plugin_entries,
+                        "isKernelDefault": theme_set.is_kernel_default,
+                        "issues": theme_set.issues,
+                        "headerFooter": load_header_footer(ctx).await,
+                    }),
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("edit_theme_options"),
+        },
+    );
+
+    // Header/footer builder (05 §8): read the site config.
+    router.get(
+        "/api/appearance/header-footer",
+        |ctx| {
+            Box::pin(async move { ok(load_header_footer(ctx).await, 200) })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // Header/footer builder (05 §8): save the site config. An invalid
+    // value is rejected with the field named; the previous good value
+    // stays.
+    router.put(
+        "/api/appearance/header-footer",
+        |ctx| {
+            Box::pin(async move {
+                let body = read_json_body(ctx)?;
+                let config = parse_header_footer(&body).map_err(|errs| {
+                    let first = errs.into_iter().next().unwrap();
+                    WordlessError::new(&first.code, 400, &first.message)
+                })?;
+                wordless_multisite::set_site_option(
+                    ctx.db.as_ref(),
+                    ctx.site_id,
+                    HeaderFooterConfig::OPTION_KEY,
+                    &config,
+                )
+                .await?;
+                log_action(ctx, "appearance.header_footer", "option", 0).await;
+                ok(config, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // P1 (03-theme-contract.md §2.3): the kind is derived from the
+    // ZIP — there is no kind input any more. `import_theme_auto`
+    // extracts once and dispatches: `theme.json` present → block
+    // import, `style.css` only → classic import, neither → a plain
+    // error naming what was missing. `/api/themes/import-classic`
+    // below stays for callers that explicitly want the classic path.
     router.post(
         "/api/themes/import",
         |ctx| {
@@ -2385,7 +3173,7 @@ pub fn build_router() -> Router<Ctx> {
                     .filename
                     .clone()
                     .unwrap_or_else(|| "theme.zip".to_string());
-                let result = import_theme(
+                let result = import_theme_auto(
                     ctx.db.as_ref(),
                     store.as_ref(),
                     &filename,
@@ -3096,12 +3884,37 @@ pub fn build_router() -> Router<Ctx> {
                 let _ = delete_user_meta(ctx.db.as_ref(), id, PASSWORD_RESET_META_KEY).await;
                 let _ = set_password_change_required(ctx.db.as_ref(), id).await;
                 log_action(ctx, "user.password_reset", "user", id).await;
-                // NOTE: v1 emails the temporary password when the mail
-                // integration can send; there is no mail integration
-                // in P2 (P3), so `emailed` is false and the password
-                // in this response is the admin's only copy.
+                // v1 emails the temporary password when mail can send.
+                // Mail (Package B) does it through the kernel service
+                // with the core.password-reset template. Best-effort:
+                // a mail failure never fails the reset, and the admin
+                // still gets the one-time password in this response.
+                let (site_name, site_url) = site_branding(ctx.db.as_ref()).await;
+                let mut data = std::collections::HashMap::new();
+                data.insert("name".to_string(), user.display_name.clone());
+                data.insert(
+                    "temporary_password".to_string(),
+                    temporary_password.clone(),
+                );
+                let emailed = send_templated(
+                    ctx.db.as_ref(),
+                    &crate::routes_p3::mail_secrets(ctx),
+                    &WorkerHttpClient,
+                    &SendRequest {
+                        site_id: ctx.site_id,
+                        plugin_slug: "core".to_string(),
+                        template_id: "core.password-reset".to_string(),
+                        to: user.email.clone(),
+                        data,
+                        site_name,
+                        site_url,
+                    },
+                )
+                .await
+                .map(|o| o.delivered)
+                .unwrap_or(false);
                 ok_json(
-                    json!({ "user": to_value(user)?, "temporaryPassword": temporary_password, "emailed": false }),
+                    json!({ "user": to_value(user)?, "temporaryPassword": temporary_password, "emailed": emailed }),
                     200,
                 )
             })
@@ -3173,6 +3986,93 @@ pub fn build_router() -> Router<Ctx> {
         RouteOptions::default(),
     );
 
+    // Kernel 3 — PWA: install manifest (per site), service worker,
+    // client script, and generated app icons. All public, all static
+    // except the manifest name/description, which come from the site.
+    router.get(
+        "/manifest.webmanifest",
+        |ctx| {
+            Box::pin(async move {
+                let name: String = wordless_cms::options::get_option(
+                    ctx.db.as_ref(),
+                    "blogname",
+                    "Wordless".to_string(),
+                )
+                .await
+                .unwrap_or_else(|_| "Wordless".to_string());
+                let desc: String = wordless_cms::options::get_option(
+                    ctx.db.as_ref(),
+                    "blogdescription",
+                    String::new(),
+                )
+                .await
+                .unwrap_or_default();
+                Ok(raw_text(
+                    200,
+                    crate::pwa::manifest_json(&name, &desc),
+                    "application/manifest+json",
+                ))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/sw.js",
+        |_| {
+            Box::pin(async move {
+                Ok(raw_text(
+                    200,
+                    crate::pwa::SERVICE_WORKER_JS.to_string(),
+                    "text/javascript",
+                ))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/wl-client.js",
+        |_| {
+            Box::pin(async move {
+                Ok(raw_text(
+                    200,
+                    crate::pwa::CLIENT_JS.to_string(),
+                    "text/javascript",
+                ))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/icons/icon-192.png",
+        |_| {
+            Box::pin(async move {
+                Ok(raw_response(
+                    200,
+                    crate::pwa::ICON_192_PNG.to_vec(),
+                    "image/png",
+                ))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/icons/icon-512.png",
+        |_| {
+            Box::pin(async move {
+                Ok(raw_response(
+                    200,
+                    crate::pwa::ICON_512_PNG.to_vec(),
+                    "image/png",
+                ))
+            })
+        },
+        RouteOptions::default(),
+    );
+
     // P3 routes (conversion, AI, commerce, integrations,
     // marketplace, security, backup, importer, GraphQL, outbound
     // webhooks, shop) live in `routes_p3.rs`.
@@ -3188,6 +4088,20 @@ pub fn build_router() -> Router<Ctx> {
 
     // P12 routes (Multisite: sites API) live in `routes_p12.rs`.
     crate::routes_p12::register_p12_routes(&mut router);
+
+    // P2 routes (v3 plugin lifecycle + Domains) live in
+    // `routes_p2.rs`. Registered before the proxy table so the v3
+    // plugin namespace never collides with a proxied route.
+    crate::routes_p2::register_p2_routes(&mut router);
+
+    // Advanced Toggles (Package B, contract 06): the one switch
+    // system — GET /api/toggles, PUT /api/toggles/:id, POST
+    // /api/toggles/:id/reset — lives in `routes_toggles.rs`.
+    crate::routes_toggles::register_toggles_routes(&mut router);
+
+    // New-plugins builder #1 (Newsletter / Forms / Events) — routes
+    // in `routes_newplugins.rs`, gated per plugin by activation.
+    crate::routes_newplugins::register_newplugins_routes(&mut router);
 
     // P7 + P8 + P9 routes (social, WooCommerce, school) moved to
     // their own Workers in the 2026-11-20 size remedy. The routes are
@@ -3263,6 +4177,7 @@ mod tests {
             school: None,
             seo: None,
             woo_client: None,
+            platform_domain: "wordless.site".to_string(),
         }
     }
 
@@ -3339,6 +4254,56 @@ mod tests {
             }),
         );
         ctx2.body = b"{}".to_vec();
+        let resp = futures_executor::block_on(router.handle(&mut ctx2));
+        assert_eq!(resp.status, 403);
+    }
+
+    #[test]
+    fn featured_image_body_is_tri_state() {
+        // Absent = no change, null = clear, number = set, anything
+        // else = 400 (caught here, not silently ignored).
+        assert_eq!(
+            body_featured_image_id(&json!({})).unwrap(),
+            None
+        );
+        assert_eq!(
+            body_featured_image_id(&json!({ "featuredImageId": null })).unwrap(),
+            Some(None)
+        );
+        assert_eq!(
+            body_featured_image_id(&json!({ "featuredImageId": 42 })).unwrap(),
+            Some(Some(42))
+        );
+        assert!(body_featured_image_id(&json!({ "featuredImageId": "42" })).is_err());
+        assert!(body_featured_image_id(&json!({ "featuredImageId": 1.5 })).is_err());
+    }
+
+    #[test]
+    fn featured_image_route_is_registered_and_guarded() {
+        // P1: PUT /api/posts/:id/featured-image exists and needs
+        // edit_posts — anonymous gets 401, a subscriber gets 403.
+        // The happy path (set/clear round-trip) is covered at the
+        // service level in wordless-cms
+        // (`featured_image_round_trip_and_validation`) and end-to-end
+        // in the P1 local-dev acceptance run.
+        let mut ctx = test_ctx("PUT", "/api/posts/7/featured-image", None);
+        ctx.body = b"{\"featuredImageId\": 42}".to_vec();
+        let router = build_router();
+        let resp = futures_executor::block_on(router.handle(&mut ctx));
+        assert_eq!(resp.status, 401);
+
+        let mut ctx2 = test_ctx(
+            "PUT",
+            "/api/posts/7/featured-image",
+            Some(AuthUser {
+                id: 2,
+                login: "sub".into(),
+                email: "s@example.com".into(),
+                display_name: "Sub".into(),
+                role: Role::Subscriber,
+            }),
+        );
+        ctx2.body = b"{\"featuredImageId\": 42}".to_vec();
         let resp = futures_executor::block_on(router.handle(&mut ctx2));
         assert_eq!(resp.status, 403);
     }

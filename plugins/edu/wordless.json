@@ -1,0 +1,802 @@
+{
+  "slug": "edu",
+  "name": "Edu",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "School portal: admissions, students and class arms, academics, attendance, CBT exams with practice mode, broadsheets and report cards with a parent PIN checker, fees with server-side verified payments and receipts, staff and parent accounts, notices.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "posts.read",
+    "media.read",
+    "options.read",
+    "options.write",
+    "hooks.register",
+    "users.read",
+    "mail.send"
+  ],
+  "tables": [
+    {
+      "name": "wl_courses",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_lessons",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_enrolments",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_lesson_progress",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_question_banks",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_questions",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_exams",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_exam_attempts",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_exam_answers",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_results",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_certificates",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_class_arms",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_subjects",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_schemes",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_timetables",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_assignments",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_lesson_notes",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_applications",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_students",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_attendance",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_staff",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_parent_links",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_notices",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_fee_schedules",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_fee_payments",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_result_pins",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_edu_report_cards",
+      "purpose": "Data for the Edu plugin",
+      "scope": "network"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/school/courses",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/courses",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/courses/:id",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/school/courses/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/courses/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/courses/:id/enrol",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/courses/:id/enrol",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/courses/:id/enrolments",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/courses/:id/progress",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/courses/:id/lessons",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/courses/:id/lessons",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/school/lessons/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/lessons/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/lessons/:id/complete",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/courses/:id/banks",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/courses/:id/banks",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/banks/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/banks/:id/questions",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/banks/:id/questions",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/school/questions/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/questions/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/courses/:id/exams",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/courses/:id/exams",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/exams/:id",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/school/exams/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/exams/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/exams/:id/start",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/exams/:id/attempts",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/exams/:id/leaderboard",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/attempts/:id",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/attempts/:id/answers",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/attempts/:id/submit",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/attempts/:id/result",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/results",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/results/:id",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/grading-queue",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/answers/:id/grade",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/certificates",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/certificates/:code",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/courses/:slug",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/certificates/:code",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/admissions",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/admissions",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/admissions/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/admissions/:id/screen",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/admissions/:id/admit",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/admissions/:id/reject",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/class-arms",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/class-arms",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/class-arms/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/school/class-arms/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/students",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/students",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/students/:id",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/school/students/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/students/:id/promote",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/class-arms/:id/attendance",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/class-arms/:id/attendance",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/students/:id/attendance",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/subjects",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/subjects",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/subjects/:id/schemes",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/subjects/:id/schemes",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/class-arms/:id/timetable",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/class-arms/:id/timetable",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/assignments",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/assignments",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/lesson-notes",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/lesson-notes",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/banks/:id/practice",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/banks/:id/practice/check",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/class-arms/:id/broadsheet",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/students/:id/report-card",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/report-cards/:studentId/publish",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/report-cards/:studentId/pin",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/results/check",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/dashboard",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/fees/schedules",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/fees/schedules",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/fees/schedules/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/students/:id/fees",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/fees/payments",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/fees/payments/:id/verify",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/fees/payments/:id/receipt",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/fees/debtors",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/fees/webhooks/paystack",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/fees/webhooks/flutterwave",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/staff",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/staff",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/parents",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/parents/link",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/school/parents/link/:id",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/school/notices",
+      "handler": "proxy_school",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/notices",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/school/exams/:id/invite",
+      "handler": "proxy_school",
+      "auth": "edit_posts"
+    },
+    {
+      "method": "GET",
+      "path": "/school/admissions",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/admissions/:admissionNumber/letter",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/results/check",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/report-cards/:studentId",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/fees/receipts/:reference",
+      "handler": "proxy_school",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "School",
+      "path": "/admin/#/school",
+      "section": "School",
+      "capability": "edit_posts",
+      "icon": "book"
+    }
+  ],
+  "templates": [
+    "course",
+    "exam"
+  ],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_courses (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  slug TEXT NOT NULL UNIQUE,\n  title TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),\n  instructor_id INTEGER NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_courses_status ON wl_courses (status, created_at);\nCREATE TABLE IF NOT EXISTS wl_lessons (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  course_id INTEGER NOT NULL REFERENCES wl_courses (id),\n  title TEXT NOT NULL,\n  content TEXT NOT NULL DEFAULT '',\n  position INTEGER NOT NULL DEFAULT 0,\n  duration_minutes INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_lessons_course ON wl_lessons (course_id, position);\nCREATE TABLE IF NOT EXISTS wl_enrolments (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  course_id INTEGER NOT NULL REFERENCES wl_courses (id),\n  user_id INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'dropped')),\n  enrolled_at TEXT NOT NULL,\n  completed_at TEXT,\n  UNIQUE (course_id, user_id)\n);\nCREATE INDEX idx_wl_enrolments_user ON wl_enrolments (user_id, status);\nCREATE INDEX idx_wl_enrolments_course ON wl_enrolments (course_id, status);\nCREATE TABLE IF NOT EXISTS wl_lesson_progress (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  enrolment_id INTEGER NOT NULL REFERENCES wl_enrolments (id),\n  lesson_id INTEGER NOT NULL REFERENCES wl_lessons (id),\n  completed_at TEXT NOT NULL,\n  UNIQUE (enrolment_id, lesson_id)\n);\nCREATE INDEX idx_wl_lesson_progress_enrolment ON wl_lesson_progress (enrolment_id);\nCREATE TABLE IF NOT EXISTS wl_question_banks (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  course_id INTEGER NOT NULL REFERENCES wl_courses (id),\n  title TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_question_banks_course ON wl_question_banks (course_id);\nCREATE TABLE IF NOT EXISTS wl_questions (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  bank_id INTEGER NOT NULL REFERENCES wl_question_banks (id),\n  type TEXT NOT NULL CHECK (type IN ('mcq', 'true_false', 'multi_select', 'short_answer')),\n  question_text TEXT NOT NULL,\n  options_json TEXT NOT NULL DEFAULT '[]',\n  answer_json TEXT,\n  model_answer TEXT NOT NULL DEFAULT '',\n  marks INTEGER NOT NULL DEFAULT 1 CHECK (marks > 0),\n  difficulty TEXT NOT NULL DEFAULT 'medium',\n  topic TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_questions_bank ON wl_questions (bank_id, id);\nCREATE TABLE IF NOT EXISTS wl_exams (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  course_id INTEGER NOT NULL REFERENCES wl_courses (id),\n  bank_id INTEGER NOT NULL REFERENCES wl_question_banks (id),\n  title TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  duration_minutes INTEGER NOT NULL DEFAULT 30 CHECK (duration_minutes > 0),\n  window_start TEXT,\n  window_end TEXT,\n  max_attempts INTEGER NOT NULL DEFAULT 1 CHECK (max_attempts >= 0),\n  pass_mark_percent INTEGER NOT NULL DEFAULT 50 CHECK (pass_mark_percent >= 0 AND pass_mark_percent <= 100),\n  shuffle_questions INTEGER NOT NULL DEFAULT 1,\n  question_ids_json TEXT NOT NULL DEFAULT '[]',\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_exams_course ON wl_exams (course_id, status);\nALTER TABLE wl_exams ADD COLUMN term TEXT NOT NULL DEFAULT '';\nALTER TABLE wl_exams ADD COLUMN session TEXT NOT NULL DEFAULT '';\nCREATE TABLE IF NOT EXISTS wl_exam_attempts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  exam_id INTEGER NOT NULL REFERENCES wl_exams (id),\n  user_id INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'in_progress'\n    CHECK (status IN ('in_progress', 'submitted', 'awaiting_grading', 'graded', 'expired')),\n  started_at_ms INTEGER NOT NULL,\n  deadline_ms INTEGER NOT NULL,\n  submitted_at_ms INTEGER,\n  question_order_json TEXT NOT NULL DEFAULT '[]',\n  score REAL NOT NULL DEFAULT 0,\n  max_score INTEGER NOT NULL DEFAULT 0,\n  started_ip TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_exam_attempts_exam ON wl_exam_attempts (exam_id, user_id, status);\nCREATE INDEX idx_wl_exam_attempts_user ON wl_exam_attempts (user_id, status);\nCREATE INDEX idx_wl_exam_attempts_expiry ON wl_exam_attempts (status, deadline_ms);\nCREATE TABLE IF NOT EXISTS wl_exam_answers (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  attempt_id INTEGER NOT NULL REFERENCES wl_exam_attempts (id),\n  question_id INTEGER NOT NULL REFERENCES wl_questions (id),\n  answer_json TEXT NOT NULL DEFAULT 'null',\n  is_correct INTEGER,\n  marks_awarded REAL NOT NULL DEFAULT 0,\n  grader_feedback TEXT NOT NULL DEFAULT '',\n  graded_at TEXT,\n  UNIQUE (attempt_id, question_id)\n);\nCREATE INDEX idx_wl_exam_answers_attempt ON wl_exam_answers (attempt_id, question_id);\nCREATE TABLE IF NOT EXISTS wl_results (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  attempt_id INTEGER NOT NULL UNIQUE REFERENCES wl_exam_attempts (id),\n  user_id INTEGER NOT NULL,\n  exam_id INTEGER NOT NULL REFERENCES wl_exams (id),\n  course_id INTEGER NOT NULL REFERENCES wl_courses (id),\n  score REAL NOT NULL DEFAULT 0,\n  max_score INTEGER NOT NULL DEFAULT 0,\n  percent REAL NOT NULL DEFAULT 0,\n  passed INTEGER NOT NULL DEFAULT 0,\n  graded_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_results_exam ON wl_results (exam_id, score DESC, graded_at ASC);\nCREATE INDEX idx_wl_results_user ON wl_results (user_id, graded_at DESC);\nCREATE TABLE IF NOT EXISTS wl_certificates (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  code TEXT NOT NULL UNIQUE,\n  user_id INTEGER NOT NULL,\n  course_id INTEGER NOT NULL REFERENCES wl_courses (id),\n  exam_id INTEGER NOT NULL REFERENCES wl_exams (id),\n  attempt_id INTEGER NOT NULL UNIQUE REFERENCES wl_exam_attempts (id),\n  result_id INTEGER NOT NULL REFERENCES wl_results (id),\n  issued_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_certificates_user ON wl_certificates (user_id, issued_at DESC);\nCREATE TABLE IF NOT EXISTS wl_edu_class_arms (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  name TEXT NOT NULL,\n  session TEXT NOT NULL DEFAULT '',\n  class_teacher_id INTEGER,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (site_id, name, session)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_class_arms_site ON wl_edu_class_arms (site_id, session);\nCREATE TABLE IF NOT EXISTS wl_edu_subjects (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  name TEXT NOT NULL,\n  code TEXT NOT NULL DEFAULT '',\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_subjects_arm ON wl_edu_subjects (class_arm_id, name);\nCREATE TABLE IF NOT EXISTS wl_edu_schemes (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  subject_id INTEGER NOT NULL REFERENCES wl_edu_subjects (id),\n  term TEXT NOT NULL DEFAULT '',\n  week INTEGER NOT NULL DEFAULT 1 CHECK (week >= 1 AND week <= 14),\n  topic TEXT NOT NULL,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_schemes_subject ON wl_edu_schemes (subject_id, term, week);\nCREATE TABLE IF NOT EXISTS wl_edu_timetables (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  class_arm_id INTEGER NOT NULL REFERENCES wl_edu_class_arms (id),\n  day_of_week INTEGER NOT NULL CHECK (day_of_week >= 1 AND day_of_week <= 7),\n  period INTEGER NOT NULL CHECK (period >= 1),\n  subject_id INTEGER NOT NULL REFERENCES wl_edu_subjects (id),\n  teacher_id INTEGER,\n  start_time TEXT NOT NULL DEFAULT '',\n  end_time TEXT NOT NULL DEFAULT '',\n  UNIQUE (class_arm_id, day_of_week, period)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_timetables_arm ON wl_edu_timetables (class_arm_id, day_of_week, period);\nCREATE TABLE IF NOT EXISTS wl_edu_assignments (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  course_id INTEGER REFERENCES wl_courses (id),\n  subject_id INTEGER REFERENCES wl_edu_subjects (id),\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  title TEXT NOT NULL,\n  instructions TEXT NOT NULL DEFAULT '',\n  due_at TEXT,\n  created_by INTEGER NOT NULL,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_assignments_class ON wl_edu_assignments (class_arm_id, due_at);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_assignments_course ON wl_edu_assignments (course_id, due_at);\nCREATE TABLE IF NOT EXISTS wl_edu_lesson_notes (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  subject_id INTEGER NOT NULL REFERENCES wl_edu_subjects (id),\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  title TEXT NOT NULL,\n  content TEXT NOT NULL DEFAULT '',\n  teacher_id INTEGER NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_lesson_notes_subject ON wl_edu_lesson_notes (subject_id, created_at);\nCREATE TABLE IF NOT EXISTS wl_edu_applications (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  first_name TEXT NOT NULL,\n  last_name TEXT NOT NULL,\n  email TEXT NOT NULL,\n  phone TEXT NOT NULL DEFAULT '',\n  class_applied TEXT NOT NULL,\n  session TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'submitted'\n    CHECK (status IN ('submitted', 'screened', 'admitted', 'rejected', 'withdrawn')),\n  screening_score INTEGER,\n  screening_notes TEXT NOT NULL DEFAULT '',\n  admission_number TEXT,\n  student_id INTEGER REFERENCES wl_edu_students (id),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_applications_status ON wl_edu_applications (site_id, status, created_at);\nCREATE TABLE IF NOT EXISTS wl_edu_students (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  user_id INTEGER,\n  admission_number TEXT NOT NULL UNIQUE,\n  first_name TEXT NOT NULL,\n  last_name TEXT NOT NULL,\n  email TEXT NOT NULL,\n  phone TEXT NOT NULL DEFAULT '',\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  session TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'active'\n    CHECK (status IN ('active', 'graduated', 'withdrawn')),\n  parent_user_id INTEGER,\n  parent_email TEXT NOT NULL DEFAULT '',\n  parent_phone TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_students_arm ON wl_edu_students (class_arm_id, status);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_students_user ON wl_edu_students (user_id);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_students_parent ON wl_edu_students (parent_user_id);\nCREATE TABLE IF NOT EXISTS wl_edu_attendance (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  class_arm_id INTEGER NOT NULL REFERENCES wl_edu_class_arms (id),\n  student_id INTEGER NOT NULL REFERENCES wl_edu_students (id),\n  date TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'present'\n    CHECK (status IN ('present', 'absent', 'late', 'excused')),\n  marked_by INTEGER NOT NULL,\n  created_at TEXT NOT NULL,\n  UNIQUE (class_arm_id, student_id, date)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_attendance_arm_date ON wl_edu_attendance (class_arm_id, date);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_attendance_student ON wl_edu_attendance (student_id, date);\nCREATE TABLE IF NOT EXISTS wl_edu_staff (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  user_id INTEGER NOT NULL UNIQUE,\n  job_title TEXT NOT NULL,\n  department TEXT NOT NULL DEFAULT '',\n  subjects_json TEXT NOT NULL DEFAULT '[]',\n  phone TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_staff_site ON wl_edu_staff (site_id, job_title);\nCREATE TABLE IF NOT EXISTS wl_edu_parent_links (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  parent_user_id INTEGER NOT NULL,\n  student_id INTEGER NOT NULL REFERENCES wl_edu_students (id),\n  relationship TEXT NOT NULL DEFAULT 'parent',\n  created_at TEXT NOT NULL,\n  UNIQUE (parent_user_id, student_id)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_parent_links_parent ON wl_edu_parent_links (parent_user_id);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_parent_links_student ON wl_edu_parent_links (student_id);\nCREATE TABLE IF NOT EXISTS wl_edu_notices (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  title TEXT NOT NULL,\n  body TEXT NOT NULL,\n  audience TEXT NOT NULL DEFAULT 'all'\n    CHECK (audience IN ('all', 'parents', 'teachers', 'students')),\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  created_by INTEGER NOT NULL,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_notices_audience ON wl_edu_notices (site_id, audience, created_at);\nCREATE TABLE IF NOT EXISTS wl_edu_fee_schedules (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  name TEXT NOT NULL,\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  amount_kobo INTEGER NOT NULL CHECK (amount_kobo >= 0),\n  session TEXT NOT NULL DEFAULT '',\n  term TEXT NOT NULL DEFAULT '',\n  due_date TEXT,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_fee_schedules_arm ON wl_edu_fee_schedules (class_arm_id, session, term);\nCREATE TABLE IF NOT EXISTS wl_edu_fee_payments (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  student_id INTEGER NOT NULL REFERENCES wl_edu_students (id),\n  fee_schedule_id INTEGER NOT NULL REFERENCES wl_edu_fee_schedules (id),\n  reference TEXT NOT NULL UNIQUE,\n  provider TEXT NOT NULL DEFAULT 'mock'\n    CHECK (provider IN ('mock', 'paystack', 'flutterwave')),\n  amount_kobo INTEGER NOT NULL CHECK (amount_kobo >= 0),\n  status TEXT NOT NULL DEFAULT 'pending'\n    CHECK (status IN ('pending', 'verified', 'failed')),\n  receipt_no TEXT UNIQUE,\n  verified_at TEXT,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_fee_payments_student ON wl_edu_fee_payments (student_id, status);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_fee_payments_reference ON wl_edu_fee_payments (reference);\nCREATE TABLE IF NOT EXISTS wl_edu_result_pins (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  student_id INTEGER NOT NULL REFERENCES wl_edu_students (id),\n  pin_hash TEXT NOT NULL,\n  term TEXT NOT NULL DEFAULT '',\n  session TEXT NOT NULL DEFAULT '',\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  used_count INTEGER NOT NULL DEFAULT 0,\n  max_uses INTEGER NOT NULL DEFAULT 5 CHECK (max_uses >= 1),\n  expires_at TEXT,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_result_pins_student ON wl_edu_result_pins (student_id, term, session);\nCREATE TABLE IF NOT EXISTS wl_edu_report_cards (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  student_id INTEGER NOT NULL REFERENCES wl_edu_students (id),\n  term TEXT NOT NULL DEFAULT '',\n  session TEXT NOT NULL DEFAULT '',\n  class_arm_id INTEGER REFERENCES wl_edu_class_arms (id),\n  published INTEGER NOT NULL DEFAULT 0,\n  published_at TEXT,\n  created_at TEXT NOT NULL,\n  UNIQUE (student_id, term, session)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_edu_report_cards_class ON wl_edu_report_cards (class_arm_id, term, session, published);"
+    }
+  ],
+  "dashboard": {
+    "section": "School",
+    "widgets": [
+      "enrolments-exams"
+    ]
+  },
+  "settings": [],
+  "mailTemplates": [
+    "edu.admission-letter",
+    "edu.exam-invite",
+    "edu.result-released",
+    "edu.fee-receipt",
+    "edu.attendance-notice"
+  ]
+}

@@ -1,0 +1,372 @@
+{
+  "slug": "socio",
+  "name": "Socio",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "Community: profiles, friends, activity feed, groups and messages.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "posts.read",
+    "media.read",
+    "options.read",
+    "hooks.register",
+    "users.read",
+    "users.write",
+    "mail.send"
+  ],
+  "tables": [
+    {
+      "name": "wl_social_profiles",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_friendships",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_activity_items",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_activity_likes",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_groups",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_group_members",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_message_threads",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_thread_participants",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_messages",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    },
+    {
+      "name": "wl_notifications",
+      "purpose": "Data for the Socio plugin",
+      "scope": "network"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/social/profile",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/social/profile",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/profile/:id",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/members",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/friends",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/friends/request",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/friends/accept",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/friends/decline",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/friends/remove",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/friends/block",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/friends/unblock",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/friends/blocked",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/activity",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/activity",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/activity/:id/like",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/social/activity/:id/like",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/social/activity/:id",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/activity/:id/hide",
+      "handler": "proxy_social",
+      "auth": "moderate_comments"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/admin/activity",
+      "handler": "proxy_social",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/groups",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/groups",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/groups/:id",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/social/groups/:id",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/groups/:id/join",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/groups/:id/leave",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/groups/:id/approve",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/groups/:id/invite",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/groups/:id/ban",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/groups/:id/members",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/groups/:id/activity",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/messages/threads",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/messages/threads",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/messages/threads/:id",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/messages/threads/:id/messages",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/messages/threads/:id/read",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/notifications",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/notifications/unread-count",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/notifications/read",
+      "handler": "proxy_social",
+      "auth": "read"
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/dashboard",
+      "handler": "proxy_social",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/members",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/members/:id",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/groups",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/groups/:slug",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/activity",
+      "handler": "proxy_social",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Community",
+      "path": "/admin/#/social",
+      "section": "Community",
+      "capability": "edit_posts",
+      "icon": "users"
+    }
+  ],
+  "templates": [
+    "profile"
+  ],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_social_profiles (\n  user_id INTEGER PRIMARY KEY,\n  display_name TEXT NOT NULL DEFAULT '',\n  bio TEXT NOT NULL DEFAULT '',\n  avatar_id INTEGER,\n  cover_id INTEGER,\n  fields_json TEXT NOT NULL DEFAULT '{}',\n  visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'friends', 'private')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS wl_friendships (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  requester_id INTEGER NOT NULL,\n  addressee_id INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'blocked')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (requester_id, addressee_id)\n);\nCREATE INDEX idx_wl_friendships_pair ON wl_friendships (requester_id, addressee_id, status);\nCREATE INDEX idx_wl_friendships_addressee ON wl_friendships (addressee_id, status);\nCREATE TABLE IF NOT EXISTS wl_activity_items (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  actor_id INTEGER NOT NULL,\n  type TEXT NOT NULL DEFAULT 'post' CHECK (type IN ('post', 'comment', 'like', 'join', 'mention')),\n  object_type TEXT NOT NULL DEFAULT '',\n  object_id INTEGER NOT NULL DEFAULT 0,\n  content TEXT NOT NULL DEFAULT '',\n  visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'friends', 'group', 'private')),\n  group_id INTEGER,\n  status TEXT NOT NULL DEFAULT 'visible' CHECK (status IN ('visible', 'hidden', 'deleted')),\n  hidden_by INTEGER,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_activity_actor ON wl_activity_items (actor_id, created_at DESC);\nCREATE INDEX idx_wl_activity_feed ON wl_activity_items (created_at DESC, id DESC);\nCREATE INDEX idx_wl_activity_group ON wl_activity_items (group_id, created_at DESC);\nCREATE TABLE IF NOT EXISTS wl_activity_likes (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  item_id INTEGER NOT NULL,\n  user_id INTEGER NOT NULL,\n  created_at TEXT NOT NULL,\n  UNIQUE (item_id, user_id)\n);\nCREATE INDEX idx_wl_activity_likes_item ON wl_activity_likes (item_id);\nCREATE TABLE IF NOT EXISTS wl_groups (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  slug TEXT NOT NULL UNIQUE,\n  name TEXT NOT NULL DEFAULT '',\n  description TEXT NOT NULL DEFAULT '',\n  visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private', 'hidden')),\n  avatar_id INTEGER,\n  created_by INTEGER NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_groups_visibility ON wl_groups (visibility);\nCREATE TABLE IF NOT EXISTS wl_group_members (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  group_id INTEGER NOT NULL,\n  user_id INTEGER NOT NULL,\n  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'moderator', 'admin')),\n  status TEXT NOT NULL DEFAULT 'member' CHECK (status IN ('member', 'requested', 'invited', 'banned')),\n  created_at TEXT NOT NULL,\n  UNIQUE (group_id, user_id)\n);\nCREATE INDEX idx_wl_group_members_group ON wl_group_members (group_id, status);\nCREATE INDEX idx_wl_group_members_user ON wl_group_members (user_id, status);\nCREATE TABLE IF NOT EXISTS wl_message_threads (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n);\nCREATE TABLE IF NOT EXISTS wl_thread_participants (\n  thread_id INTEGER NOT NULL,\n  user_id INTEGER NOT NULL,\n  last_read_at TEXT,\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (thread_id, user_id)\n);\nCREATE INDEX idx_wl_thread_participants_user ON wl_thread_participants (user_id);\nCREATE TABLE IF NOT EXISTS wl_messages (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  thread_id INTEGER NOT NULL,\n  sender_id INTEGER NOT NULL,\n  body TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_messages_thread ON wl_messages (thread_id, created_at);\nCREATE TABLE IF NOT EXISTS wl_notifications (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL,\n  type TEXT NOT NULL DEFAULT '',\n  actor_id INTEGER NOT NULL DEFAULT 0,\n  object_type TEXT NOT NULL DEFAULT '',\n  object_id INTEGER NOT NULL DEFAULT 0,\n  read_at TEXT,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX idx_wl_notifications_user ON wl_notifications (user_id, read_at, created_at DESC);"
+    }
+  ],
+  "dashboard": {
+    "section": "Community",
+    "widgets": [
+      "community"
+    ]
+  },
+  "settings": [],
+  "mailTemplates": [
+    "socio.friend-request",
+    "socio.new-message",
+    "socio.group-invite"
+  ]
+}

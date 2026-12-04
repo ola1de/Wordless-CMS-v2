@@ -1,0 +1,149 @@
+{
+  "slug": "events",
+  "name": "Events",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "Events with dates, venues and tickets; bookings and appointments with calendar slots, capacity limits and reminder mails.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "hooks.register",
+    "mail.send"
+  ],
+  "tables": [
+    {
+      "name": "wl_events_calendar",
+      "purpose": "Data for the Events plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_events_slots",
+      "purpose": "Data for the Events plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_events_bookings",
+      "purpose": "Data for the Events plugin",
+      "scope": "site"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/events/",
+      "handler": "events_list",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/",
+      "handler": "events_create",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/events/:id",
+      "handler": "events_get",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/events/:id",
+      "handler": "events_update",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/events/:id",
+      "handler": "events_delete",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/events/:id/slots",
+      "handler": "events_list_slots",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/:id/slots",
+      "handler": "events_create_slot",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/events/slots/:slot_id",
+      "handler": "events_delete_slot",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/events/:id/bookings",
+      "handler": "events_list_bookings",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/:id/remind",
+      "handler": "events_remind",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/bookings/:id/cancel",
+      "handler": "events_cancel_booking",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/events/",
+      "handler": "events_public_list",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/events/:slug",
+      "handler": "events_public_page",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/events/:slug/book",
+      "handler": "events_book",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Events",
+      "path": "/admin/#/events",
+      "section": "Plugins",
+      "capability": "manage_options",
+      "icon": "calendar"
+    }
+  ],
+  "templates": [
+    "event"
+  ],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_events_calendar (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  title TEXT NOT NULL DEFAULT '',\n  slug TEXT NOT NULL DEFAULT '',\n  description TEXT NOT NULL DEFAULT '',\n  venue TEXT NOT NULL DEFAULT '',\n  starts_at TEXT NOT NULL DEFAULT '',\n  ends_at TEXT NOT NULL DEFAULT '',\n  capacity INTEGER NOT NULL DEFAULT -1,\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'cancelled')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (site_id, slug)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_events_calendar_site ON wl_events_calendar (site_id, status, starts_at);\nCREATE TABLE IF NOT EXISTS wl_events_slots (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  event_id INTEGER NOT NULL,\n  starts_at TEXT NOT NULL DEFAULT '',\n  ends_at TEXT NOT NULL DEFAULT '',\n  capacity INTEGER NOT NULL DEFAULT -1,\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_events_slots_event ON wl_events_slots (site_id, event_id, starts_at);\nCREATE TABLE IF NOT EXISTS wl_events_bookings (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  event_id INTEGER NOT NULL,\n  slot_id INTEGER NOT NULL DEFAULT 0,\n  name TEXT NOT NULL DEFAULT '',\n  email TEXT NOT NULL DEFAULT '',\n  phone TEXT NOT NULL DEFAULT '',\n  reference TEXT NOT NULL DEFAULT '',\n  status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled')),\n  reminder_sent INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (reference)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_events_bookings_event ON wl_events_bookings (site_id, event_id, status, created_at);\nCREATE INDEX IF NOT EXISTS idx_wl_events_bookings_slot ON wl_events_bookings (slot_id, status);"
+    }
+  ],
+  "dashboard": {
+    "section": "Events",
+    "widgets": []
+  },
+  "settings": [],
+  "mailTemplates": [
+    "events.booking-confirmation",
+    "events.reminder"
+  ]
+}

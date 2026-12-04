@@ -1,0 +1,135 @@
+{
+  "slug": "forms",
+  "name": "Forms",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "Form builder: contact, admission, order and survey forms with entries, email notification and CSV export. Spam protection is a honeypot, rate limit and simple challenge — no paid captcha.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "hooks.register",
+    "mail.send"
+  ],
+  "tables": [
+    {
+      "name": "wl_forms_definitions",
+      "purpose": "Data for the Forms plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_forms_entries",
+      "purpose": "Data for the Forms plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_forms_challenges",
+      "purpose": "Data for the Forms plugin",
+      "scope": "site"
+    },
+    {
+      "name": "wl_forms_rate_limits",
+      "purpose": "Data for the Forms plugin",
+      "scope": "site"
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/forms/",
+      "handler": "forms_list",
+      "auth": "manage_options"
+    },
+    {
+      "method": "POST",
+      "path": "/api/forms/",
+      "handler": "forms_create",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/forms/:id",
+      "handler": "forms_get",
+      "auth": "manage_options"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/forms/:id",
+      "handler": "forms_update",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/forms/:id",
+      "handler": "forms_delete",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/forms/:id/entries",
+      "handler": "forms_list_entries",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/api/forms/:id/entries.csv",
+      "handler": "forms_export_csv",
+      "auth": "manage_options"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/forms/entries/:entry_id",
+      "handler": "forms_delete_entry",
+      "auth": "manage_options"
+    },
+    {
+      "method": "GET",
+      "path": "/forms/:slug",
+      "handler": "forms_public_page",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/api/forms/:slug/challenge",
+      "handler": "forms_challenge",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/api/forms/:slug/submit",
+      "handler": "forms_submit",
+      "auth": "public"
+    }
+  ],
+  "menu": [
+    {
+      "label": "Forms",
+      "path": "/admin/#/forms",
+      "section": "Plugins",
+      "capability": "manage_options",
+      "icon": "fileText"
+    }
+  ],
+  "templates": [
+    "form"
+  ],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [
+    {
+      "version": "1.0.0",
+      "sql": "CREATE TABLE IF NOT EXISTS wl_forms_definitions (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  name TEXT NOT NULL DEFAULT '',\n  slug TEXT NOT NULL DEFAULT '',\n  description TEXT NOT NULL DEFAULT '',\n  fields_json TEXT NOT NULL DEFAULT '[]',\n  notification_email TEXT NOT NULL DEFAULT '',\n  success_message TEXT NOT NULL DEFAULT 'Thank you — we have received your message.',\n  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  UNIQUE (site_id, slug)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_forms_definitions_site ON wl_forms_definitions (site_id, status, created_at);\nCREATE TABLE IF NOT EXISTS wl_forms_entries (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  form_id INTEGER NOT NULL,\n  data_json TEXT NOT NULL DEFAULT '{}',\n  created_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_wl_forms_entries_form ON wl_forms_entries (site_id, form_id, created_at);\nCREATE TABLE IF NOT EXISTS wl_forms_challenges (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  form_id INTEGER NOT NULL,\n  nonce TEXT NOT NULL DEFAULT '',\n  answer TEXT NOT NULL DEFAULT '',\n  expires_at TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL,\n  UNIQUE (nonce)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_forms_challenges_expiry ON wl_forms_challenges (expires_at);\nCREATE TABLE IF NOT EXISTS wl_forms_rate_limits (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  site_id INTEGER NOT NULL DEFAULT 1,\n  form_id INTEGER NOT NULL,\n  ip_hash TEXT NOT NULL DEFAULT '',\n  window_start TEXT NOT NULL DEFAULT '',\n  count INTEGER NOT NULL DEFAULT 0,\n  UNIQUE (site_id, form_id, ip_hash, window_start)\n);\nCREATE INDEX IF NOT EXISTS idx_wl_forms_rate_limits_window ON wl_forms_rate_limits (window_start);"
+    }
+  ],
+  "dashboard": {
+    "section": "Forms",
+    "widgets": []
+  },
+  "settings": [],
+  "mailTemplates": [
+    "forms.notification"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "slug": "writer",
+  "name": "Writer Studio",
+  "version": "1.0.0",
+  "author": "Wordless",
+  "authorUrl": "https://wordless.site",
+  "description": "The Word-style writer: posts, pages, media and revisions. Ships with the kernel and is active on every site.",
+  "requiredKernel": "^3.0.0",
+  "contractVersion": "3.0.0",
+  "license": "proprietary",
+  "capabilities": [
+    "posts.read",
+    "posts.write.draft",
+    "media.read",
+    "hooks.register",
+    "options.read"
+  ],
+  "tables": [],
+  "routes": [],
+  "menu": [],
+  "templates": [],
+  "requiresPlugins": [],
+  "conflictsWith": [],
+  "networkHosts": [],
+  "scheduledJobs": [],
+  "migrations": [],
+  "dashboard": null,
+  "settings": []
+}

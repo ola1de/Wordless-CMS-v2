@@ -1777,6 +1777,7 @@ mod tests {
             school: None,
             seo: None,
             woo_client: None,
+            platform_domain: "wordless.site".to_string(),
         }
     }
 

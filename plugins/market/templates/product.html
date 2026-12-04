@@ -1,0 +1,23 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- Market fallback template (v3 P2, data contract closed P4). The active theme does not ship a
+     product template, so this fallback renders the product page on the
+     theme's tokens. Data contract: the product renders as the post —
+     title = product name; content = description, price ("From …" for
+     a variable product, the parent's minimum variation price), stock
+     note, variation selectors and the add-to-cart form. Per-variation
+     stock is enforced server-side at add-to-cart, never trusted from
+     the form. The renderer selects this fallback only when the theme
+     ships no product.html (contract 03 §3.3 precedence: theme
+     product.html, then this fallback, then the theme's index.html);
+     a theme without product.html today renders page.html first —
+     wiring the plugin fallback into the renderer is integration-pass
+     work (see docs/v3/P4-COMPLETION.md). -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
