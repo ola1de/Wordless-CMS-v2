@@ -144,6 +144,9 @@ impl SqliteDb {
         let conn = Connection::open_in_memory().expect("in-memory sqlite");
         conn.execute_batch(SCHEMA).expect("schema");
         conn.execute_batch(P12_SCHEMA).expect("p12 schema");
+        // Kernel 3: search index + entity revisions (migration 0027).
+        conn.execute_batch(include_str!("../../../migrations/0027_kernel3.sql"))
+            .expect("migration 0027");
         Self {
             conn: Mutex::new(conn),
         }

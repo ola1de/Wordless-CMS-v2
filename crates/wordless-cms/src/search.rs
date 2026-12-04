@@ -1,12 +1,20 @@
-//! Search service (v1) — port of v1 `src/modules/search/service.ts`.
+//! Search service (Kernel 3) — the LIKE search replaced by the
+//! maintained token index in `wordless-search` (migration
+//! `0027_kernel3.sql`: `wl_search_index` + `wl_search_tokens`).
 //!
-//! LIKE-based matching on post_title / post_content, case-insensitive
-//! (SQLite LIKE is case-insensitive for ASCII). Title matches rank first,
-//! then newest first. Only published posts and pages are searchable.
+//! A search is a set of exact-token lookups (plus a prefix range
+//! scan only when a token has no exact match) on the
+//! `(site_id, token)` index — the content tables are never scanned.
+//! Title matches rank first (weight 3), then tags (2), then body (1).
 //!
-//! NOTE: this is NOT full-text search. LIKE scans the posts table, so it
-//! is fine for small sites and slow for very large ones; an FTS5 index is
-//! a later optimisation. Do not describe this as full-text.
+//! The LIKE fallback below is NOT a second search engine: it runs
+//! only when the index holds zero rows for the site (a site created
+//! before migration 0027 whose index has never been built), and the
+//! response says so (`fallbackUsed: true`) so the state is visible,
+//! never silent. `POST /api/search/rebuild` builds the index and the
+//! fallback stops being used. New and edited posts are indexed on
+//! save (`index_post`, called from `posts.rs`), so a rebuilt site
+//! never falls back.
 
 use serde::Serialize;
 use wordless_db::{Db, Param, Row};
@@ -31,9 +39,12 @@ pub struct SearchResult {
     pub page: i64,
     pub per_page: i64,
     pub total_pages: i64,
+    /// True only when the legacy LIKE fallback ran because the index
+    /// holds no rows for this site yet. Never true after a rebuild.
+    pub fallback_used: bool,
 }
 
-/// Escape LIKE wildcards so a query matches literally.
+/// Escape LIKE wildcards so a query matches literally (fallback only).
 pub fn escape_like(value: &str) -> String {
     value
         .replace('\\', "\\\\")
@@ -41,18 +52,94 @@ pub fn escape_like(value: &str) -> String {
         .replace('_', "\\_")
 }
 
-pub async fn search_posts(
+/// Index (or re-index) one post/page after a save. Best-effort by
+/// design: the index is rebuildable, so an index write must never
+/// fail a post save — callers ignore the error. Only published posts
+/// and pages are searchable; anything else is removed from the index.
+pub async fn index_post(db: &dyn Db, post: &Post) -> Result<(), WordlessError> {
+    if post.status.as_str() != "publish"
+        || (post.post_type != "post" && post.post_type != "page")
+    {
+        return wordless_search::remove_entity(db, post.site_id, &post.post_type, post.id).await;
+    }
+    let tags = post_tags(db, post.site_id, post.id).await?;
+    let url = format!("/{}", post.slug);
+    let text = if post.excerpt.is_empty() {
+        post.content.clone()
+    } else {
+        format!("{}\n{}", post.excerpt, post.content)
+    };
+    let updated_at = if post.modified.is_empty() {
+        post.date.clone()
+    } else {
+        post.modified.clone()
+    };
+    wordless_search::index_entity(
+        db,
+        post.site_id,
+        &post.post_type,
+        post.id,
+        &post.title,
+        &text,
+        &tags,
+        &url,
+        &updated_at,
+    )
+    .await
+}
+
+/// Tag names for one post, space separated (index input only).
+async fn post_tags(db: &dyn Db, _site_id: i64, post_id: i64) -> Result<String, WordlessError> {
+    let rows: Vec<Row> = db
+        .prepare(
+            "SELECT t.name AS name FROM wp_terms t
+              JOIN wp_term_taxonomy tt ON tt.term_id = t.term_id AND tt.taxonomy = 'post_tag'
+              JOIN wp_term_relationships tr ON tr.term_taxonomy_id = tt.term_taxonomy_id
+             WHERE tr.object_id = ?",
+        )
+        .bind(vec![Param::Integer(post_id)])
+        .all()
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|r| wordless_db::row::row_text(r, "name"))
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+/// Rebuild the post/page half of the index for one site: indexes
+/// every published post and page, removes everything else. Returns
+/// the number of entities indexed. Products/courses are rebuilt by
+/// their own crates' rebuild helpers; the worker's
+/// `POST /api/search/rebuild` runs all three.
+pub async fn rebuild_post_index(db: &dyn Db, site_id: i64) -> Result<i64, WordlessError> {
+    let rows: Vec<Row> = db
+        .prepare(
+            "SELECT * FROM wp_posts
+              WHERE site_id = ? AND post_type IN ('post', 'page')
+              ORDER BY ID ASC",
+        )
+        .bind(vec![Param::Integer(site_id)])
+        .all()
+        .await?;
+    let mut indexed = 0i64;
+    for row in &rows {
+        let post = row_to_post(row);
+        index_post(db, &post).await?;
+        if post.status.as_str() == "publish" {
+            indexed += 1;
+        }
+    }
+    Ok(indexed)
+}
+
+async fn search_posts_like(
     db: &dyn Db,
     site_id: i64,
     query: &str,
-    opts: SearchOptions,
+    opts: &SearchOptions,
 ) -> Result<SearchResult, WordlessError> {
     let q = query.trim().to_string();
-    if q.is_empty() || q.len() > 200 {
-        return Err(bad_request(
-            "Query parameter \"q\" is required and must be 1–200 characters.",
-        ));
-    }
     let page = page_of(opts.page);
     let per_page = per_page_of(opts.per_page);
     let like = format!("%{}%", escape_like(&q));
@@ -65,7 +152,6 @@ pub async fn search_posts(
     if let Some(t) = &opts.post_type {
         type_params.push(Param::Text(t.to_lowercase()));
     }
-
     let where_clause = format!(
         "WHERE site_id = ? AND post_status = 'publish' AND post_type IN ('post', 'page'){type_filter} AND (post_title LIKE ? ESCAPE '\\' OR post_content LIKE ? ESCAPE '\\')"
     );
@@ -82,7 +168,6 @@ pub async fn search_posts(
         .await?;
     let total = count_total(&count_row);
     let total_pages = total_pages(total, per_page);
-
     let mut row_params = vec![Param::Integer(site_id)];
     row_params.extend(type_params);
     row_params.push(Param::Text(like.clone()));
@@ -107,6 +192,60 @@ pub async fn search_posts(
         page,
         per_page,
         total_pages,
+        fallback_used: true,
+    })
+}
+
+pub async fn search_posts(
+    db: &dyn Db,
+    site_id: i64,
+    query: &str,
+    opts: SearchOptions,
+) -> Result<SearchResult, WordlessError> {
+    let q = query.trim().to_string();
+    if q.is_empty() || q.len() > 200 {
+        return Err(bad_request(
+            "Query parameter \"q\" is required and must be 1–200 characters.",
+        ));
+    }
+    let page = page_of(opts.page);
+    let per_page = per_page_of(opts.per_page);
+    // No index rows for this site yet: the honest path is the legacy
+    // LIKE scan, flagged as such, until the owner rebuilds the index.
+    if wordless_search::indexed_count(db, site_id).await? == 0 {
+        return search_posts_like(db, site_id, &q, &opts).await;
+    }
+    let kinds: Vec<&str> = match opts.post_type.as_deref() {
+        Some("post") => vec![wordless_search::KIND_POST],
+        Some("page") => vec![wordless_search::KIND_PAGE],
+        _ => vec![wordless_search::KIND_POST, wordless_search::KIND_PAGE],
+    };
+    let hits = wordless_search::search(db, site_id, &q, Some(&kinds), page, per_page).await?;
+    let mut posts = Vec::new();
+    for hit in &hits.results {
+        let row: Option<Row> = db
+            .prepare(
+                "SELECT * FROM wp_posts WHERE ID = ? AND site_id = ? AND post_status = 'publish' LIMIT 1",
+            )
+            .bind(vec![Param::Integer(hit.entity_id), Param::Integer(site_id)])
+            .first()
+            .await?;
+        if let Some(row) = row {
+            posts.push(row_to_post(&row));
+        }
+    }
+    // A hit whose row vanished (deleted after indexing) is skipped;
+    // the total still counts indexed hits, so the count can exceed the
+    // returned rows by at most the number of stale rows — the rebuild
+    // and the on-save remove keep that at zero in practice.
+    Ok(SearchResult {
+        query: q,
+        posts,
+        total: hits.total,
+        page: hits.page,
+        per_page: hits.per_page,
+        total_pages: hits.total_pages,
+        fallback_used: false,
     })
 }
 

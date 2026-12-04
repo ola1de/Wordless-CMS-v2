@@ -8,6 +8,9 @@ license = "MIT"
 [dependencies]
 wordless-kernel = { path = "../wordless-kernel" }
 wordless-db = { path = "../wordless-db" }
+# Layouts (Package B, docs/v3/05-layout-contract.md §9.1): the
+# manifest `layouts` field validates through the layout parser.
+wordless-layouts = { path = "../wordless-layouts" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 async-trait = { workspace = true }

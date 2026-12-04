@@ -471,6 +471,9 @@ pub async fn create_post(
 ) -> Result<Post, WordlessError> {
     let title = require_str(&input.title, "title", 1, 1000)?;
     let content = optional_str(input.content.as_deref(), "content", 1_000_000)?.unwrap_or_default();
+    // P1: a v3 document must validate as one before anything is
+    // inserted — a broken block never half-saves (04 §2.1, §7).
+    crate::document::validate_document(db, site_id, &content).await?;
     let excerpt = optional_str(input.excerpt.as_deref(), "excerpt", 10000)?.unwrap_or_default();
     let status = input.status.clone().unwrap_or_else(|| "draft".to_string());
     if !is_post_status(&status) {
@@ -519,13 +522,18 @@ pub async fn create_post(
         set_post_meta(db, site_id, id, THUMBNAIL_META_KEY, &featured.to_string()).await?;
     }
     let created = find_post_by_id(db, site_id, id).await?;
-    created.ok_or_else(|| {
+    let created = created.ok_or_else(|| {
         WordlessError::new(
             "internal_error",
             500,
             "Failed to read back the created post.",
         )
-    })
+    })?;
+    // Kernel 3: index on save. Best-effort — the index is rebuildable,
+    // so a missing/failed index write must never fail a post save
+    // (e.g. a site whose 0027 migration has not run yet).
+    let _ = crate::search::index_post(db, &created).await;
+    Ok(created)
 }
 
 pub async fn get_post_by_id(
@@ -644,6 +652,10 @@ pub(crate) async fn update_post_inner(
     if let Some(Some(featured)) = patch.featured_image_id {
         validate_featured_image_id(db, site_id, featured).await?;
     }
+    // P1: a v3 document must validate before writing, same as create.
+    if let Some(content) = &patch.content {
+        crate::document::validate_document(db, site_id, content).await?;
+    }
     let meta_change = patch.featured_image_id.is_some();
 
     let mut sets: Vec<String> = Vec::new();
@@ -727,13 +739,17 @@ pub(crate) async fn update_post_inner(
         }
     }
     let updated = find_post_by_id(db, site_id, id).await?;
-    updated.ok_or_else(|| {
+    let updated = updated.ok_or_else(|| {
         WordlessError::new(
             "internal_error",
             500,
             "Failed to read back the updated post.",
         )
-    })
+    })?;
+    // Kernel 3: re-index on save (or drop from the index when the
+    // post is no longer published). Best-effort, same rule as create.
+    let _ = crate::search::index_post(db, &updated).await;
+    Ok(updated)
 }
 
 pub async fn trash_post(db: &dyn Db, site_id: i64, id: i64) -> Result<Post, WordlessError> {
@@ -776,6 +792,9 @@ pub async fn delete_post(db: &dyn Db, site_id: i64, id: i64) -> Result<bool, Wor
         .await?
         .ok_or_else(|| not_found(&format!("Post {id} not found.")))?;
     let changes = delete_post_row(db, site_id, id).await?;
+    // Kernel 3: drop from the search index. Best-effort, same rule.
+    let _ = wordless_search::remove_entity(db, site_id, "post", id).await;
+    let _ = wordless_search::remove_entity(db, site_id, "page", id).await;
     Ok(changes > 0)
 }
 

@@ -1,0 +1,21 @@
+[package]
+name = "wordless-analytics"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Analytics plugin (new-plugins builder #2): privacy-first page views, referrers and top pages/posts/products. No cookies, no third-party script, no IP address, no user-agent — the public site makes NO external request for analytics; views are recorded server-side by the worker when it renders a public page, only while the plugin is active on that site. Pure logic over wordless-db — no Worker types, cargo-testable on native targets."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

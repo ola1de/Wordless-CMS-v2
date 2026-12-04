@@ -7,6 +7,9 @@ description = "WORDLESS v2 P3 commerce: integer minor-unit money (NGN default), 
 [dependencies]
 wordless-kernel = { path = "../wordless-kernel" }
 wordless-db = { path = "../wordless-db" }
+# Kernel 3: indexed search + entity revisions for products.
+wordless-search = { path = "../wordless-search" }
+wordless-revisions = { path = "../wordless-revisions" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 async-trait = { workspace = true }

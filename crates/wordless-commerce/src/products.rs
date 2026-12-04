@@ -384,6 +384,80 @@ pub async fn list_products(
     })
 }
 
+/// Kernel 3 — index one product for search. Only published products
+/// are searchable; a draft (or a deleted product) is removed from the
+/// index. Product tags live in the Woo crate's term tables, so tags
+/// are empty here — title + description are what is indexed. The
+/// `site_id` is the caller's site: `wl_products` itself carries no
+/// site column (pre-P12 table), so the index row is where the site
+/// isolation lives. Called from the product routes after create /
+/// update; best-effort at the call site, never failing the save.
+pub async fn index_product(
+    db: &dyn Db,
+    site_id: i64,
+    product: &Product,
+) -> Result<(), WordlessError> {
+    if product.status != "published" {
+        return wordless_search::remove_entity(db, site_id, wordless_search::KIND_PRODUCT, product.id)
+            .await;
+    }
+    wordless_search::index_entity(
+        db,
+        site_id,
+        wordless_search::KIND_PRODUCT,
+        product.id,
+        &product.name,
+        &product.description,
+        "",
+        &format!("/shop/{}", product.slug),
+        &product.updated_at,
+    )
+    .await
+}
+
+/// Kernel 3 — snapshot a product's pre-update state as a revision.
+/// Call BEFORE applying an update, with the product as it stands.
+/// The snapshot is the product's wire JSON, so the admin can diff two
+/// revisions field by field.
+pub async fn snapshot_product(
+    db: &dyn Db,
+    site_id: i64,
+    author_id: i64,
+    label: &str,
+    product: &Product,
+) -> Result<wordless_revisions::EntityRevision, WordlessError> {
+    let json = serde_json::to_string(product).unwrap_or_else(|_| "{}".to_string());
+    wordless_revisions::snapshot(
+        db,
+        site_id,
+        wordless_revisions::KIND_PRODUCT,
+        product.id,
+        author_id,
+        label,
+        &json,
+    )
+    .await
+}
+
+/// Kernel 3 — rebuild the product half of the search index for one
+/// site. Returns the number of products indexed.
+pub async fn rebuild_product_index(db: &dyn Db, site_id: i64) -> Result<i64, WordlessError> {
+    let rows: Vec<Row> = db
+        .prepare("SELECT * FROM wl_products ORDER BY id ASC")
+        .bind(vec![])
+        .all()
+        .await?;
+    let mut indexed = 0i64;
+    for row in &rows {
+        let product = row_to_product(row);
+        index_product(db, site_id, &product).await?;
+        if product.status == "published" {
+            indexed += 1;
+        }
+    }
+    Ok(indexed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -491,5 +565,75 @@ mod tests {
         assert_eq!(p.stock, -1);
         assert_eq!(p.currency, "NGN");
         assert_eq!(p.price_minor, 0);
+    }
+
+    // Kernel 3: a published product is searchable by description, a
+    // snapshot records the pre-update price, and unpublishing drops
+    // it from the index.
+    #[test]
+    fn product_revision_and_index_roundtrip() {
+        let db = SqliteDb::new();
+        let p = block_on(create_product(
+            &db,
+            ProductInput {
+                name: Some(json!("Wolf Hoodie")),
+                description: Some(json!("Warm hoodie for cold nights.")),
+                status: Some(json!("published")),
+                price_minor: Some(json!(25000)),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        block_on(index_product(&db, 1, &p)).unwrap();
+        let hits = block_on(wordless_search::search(
+            &db,
+            1,
+            "hoodie",
+            Some(&[wordless_search::KIND_PRODUCT]),
+            1,
+            10,
+        ))
+        .unwrap();
+        assert_eq!(hits.total, 1);
+        assert_eq!(hits.results[0].entity_id, p.id);
+
+        block_on(snapshot_product(&db, 1, 42, "Updated price", &p)).unwrap();
+        let updated = block_on(update_product(
+            &db,
+            p.id,
+            ProductInput {
+                price_minor: Some(json!(27000)),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(updated.price_minor, 27000);
+        let revs =
+            block_on(wordless_revisions::list_revisions(&db, 1, "product", p.id, 10)).unwrap();
+        assert_eq!(revs.len(), 1);
+        assert_eq!(revs[0].author_id, 42);
+        assert!(revs[0].snapshot_json.contains("25000"));
+
+        // Unpublish: the product leaves the index.
+        let unpublished = block_on(update_product(
+            &db,
+            p.id,
+            ProductInput {
+                status: Some(json!("draft")),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        block_on(index_product(&db, 1, &unpublished)).unwrap();
+        let hits = block_on(wordless_search::search(
+            &db,
+            1,
+            "hoodie",
+            Some(&[wordless_search::KIND_PRODUCT]),
+            1,
+            10,
+        ))
+        .unwrap();
+        assert_eq!(hits.total, 0);
     }
 }

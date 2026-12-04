@@ -22,6 +22,7 @@
 pub mod activity;
 pub mod comments;
 pub mod common;
+pub mod document;
 pub mod login_branding;
 pub mod menus;
 pub mod options;

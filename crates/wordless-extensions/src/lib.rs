@@ -35,9 +35,12 @@
 
 pub mod capabilities;
 pub mod executor;
+pub mod first_party;
 pub mod hooks;
 pub mod host;
+pub mod lifecycle;
 pub mod loader;
+pub mod manifest;
 pub mod registry;
 pub mod script;
 
@@ -55,7 +58,21 @@ pub use hooks::{invoke_hook, ExtensionHookResult, HookOutcome};
 pub use host::{
     derive_host_token, generate_host_token, token_hash, token_matches, HostCall, HostResult,
 };
+pub use first_party::{
+    first_party_manifest, first_party_manifests, first_party_template, CORE_LOCKED_SLUGS,
+    FIRST_PARTY_SLUGS,
+};
+pub use lifecycle::{
+    activate, approval_summary, deactivate, get_activation, is_plugin_active, list_activations,
+    remove, require_plugin_active, set_template_sources, Activation, ApprovalSummary,
+    CapabilityGrant, KERNEL_ROUTES,
+};
 pub use loader::{evaluate_load_gate, BlockedFile, ConvertedFile, LoadDecision};
+pub use manifest::{
+    check_kernel_compatible, check_route_collisions, parse_kernel_range, parse_manifest,
+    parse_semver, validate_manifest, ManifestError, ManifestLayout, PluginManifest,
+    CONTRACT_VERSION, KERNEL_VERSION,
+};
 pub use registry::{
     delete_instance, get_instance, list_instances, list_logs, list_runs, record_instance,
     record_log, record_run, set_instance_permissions, set_instance_status, ExtensionInstance,

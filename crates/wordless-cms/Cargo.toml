@@ -8,6 +8,8 @@ description = "WORDLESS v2 core CMS: posts, revisions, terms, comments, menus, s
 wordless-kernel = { path = "../wordless-kernel" }
 wordless-db = { path = "../wordless-db" }
 wordless-multisite = { path = "../wordless-multisite" }
+# Kernel 3: indexed search — posts are indexed on save (search.rs).
+wordless-search = { path = "../wordless-search" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 async-trait = { workspace = true }

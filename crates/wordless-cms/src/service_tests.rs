@@ -4,6 +4,7 @@
 
 use futures_executor::block_on;
 use serde_json::json;
+use wordless_db::Db;
 
 use crate::activity::{list_activity, log, log_activity, ListActivityOptions, LogActivityInput};
 use crate::comments::{
@@ -12,9 +13,10 @@ use crate::comments::{
     ListCommentsOptions,
 };
 use crate::menus::{
-    add_menu_item, create_menu, delete_menu, get_menu_locations, list_menu_items, list_menus,
-    remove_menu_item, resolve_menu_by_location, set_menu_location, update_menu_item,
-    CreateMenuItemInput, UpdateMenuItemInput,
+    add_menu_item, create_menu, delete_menu, filter_visible_items, get_menu_locations,
+    known_locations, list_menu_items, list_menus, remove_menu_item, reorder_menu_items,
+    resolve_menu_by_location, set_menu_location, update_menu_item, CreateMenuItemInput,
+    MenuViewer, ReorderEntry, UpdateMenuItemInput,
 };
 use crate::options::{add_option, delete_option, get_option, get_option_value, set_option};
 use crate::permalinks::{
@@ -38,7 +40,7 @@ use crate::revisions::{
     create_revision, diff_lines, diff_revisions, get_revision, list_revisions, restore_revision,
     save_autosave,
 };
-use crate::search::{escape_like, search_posts, SearchOptions};
+use crate::search::{escape_like, index_post, rebuild_post_index, search_posts, SearchOptions};
 use crate::settings::{
     get_default_comment_status, get_posts_per_page, get_settings, update_settings,
 };
@@ -826,13 +828,15 @@ fn menus_crud_locations_and_nesting() {
         },
     ))
     .is_err()); // missing post
-                // Locations.
+                // Locations. The v2 key `primary` is stored as
+                // `header` (contract §4.1) but still resolves.
     let locs = run(set_menu_location(&db, 1, "primary", Some(menu.id))).unwrap();
-    assert_eq!(locs.get("primary"), Some(&menu.id));
-    let resolved = run(resolve_menu_by_location(&db, 1, "primary")).unwrap();
+    assert_eq!(locs.get("header"), Some(&menu.id));
+    assert!(locs.get("primary").is_none());
+    let resolved = run(resolve_menu_by_location(&db, 1, "primary", &MenuViewer::anonymous())).unwrap();
     assert_eq!(resolved.menu.as_ref().unwrap().id, menu.id);
     assert_eq!(resolved.items.len(), 3);
-    let empty = run(resolve_menu_by_location(&db, 1, "footer")).unwrap();
+    let empty = run(resolve_menu_by_location(&db, 1, "footer", &MenuViewer::anonymous())).unwrap();
     assert!(empty.menu.is_none());
     assert!(empty.items.is_empty());
     assert_eq!(run(get_menu_locations(&db, 1)).unwrap().len(), 1);
@@ -845,6 +849,359 @@ fn menus_crud_locations_and_nesting() {
     run(delete_menu(&db, 1, menu.id)).unwrap();
     assert!(run(list_menus(&db, 1)).unwrap().is_empty());
     assert!(run(get_menu_locations(&db, 1)).unwrap().is_empty());
+}
+
+// ---------------------------------------------------------------- menus (advanced: types, visibility, mega, reorder)
+
+#[test]
+fn menus_advanced_types_visibility_mega_reorder() {
+    use wordless_kernel::menu::{MegaConfig, MegaFeatured, Visibility};
+
+    let db = TestDb::new();
+    let menu = run(create_menu(&db, 1, "Main")).unwrap();
+
+    // Seed one published product and one published course (raw rows;
+    // the CMS service only reads these tables for menu links).
+    let product_id = run(async {
+        db.prepare(
+            "INSERT INTO wl_products (name, slug, price_minor, status, created_at, updated_at) \
+             VALUES ('Notebook', 'notebook', 250000, 'published', '2026-12-04', '2026-12-04')",
+        )
+        .run()
+        .await
+        .unwrap()
+        .last_row_id
+        .unwrap()
+    });
+    let course_id = run(async {
+        db.prepare(
+            "INSERT INTO wl_courses (slug, title, status, instructor_id, created_at, updated_at) \
+             VALUES ('maths-101', 'Maths 101', 'published', 1, '2026-12-04', '2026-12-04')",
+        )
+        .run()
+        .await
+        .unwrap()
+        .last_row_id
+        .unwrap()
+    });
+    let featured_post = mk_published(&db, "Featured Post");
+
+    // Product + course + plugin items resolve their URLs.
+    let product = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Notebook".to_string(),
+            item_type: "product".to_string(),
+            object_id: Some(product_id),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(product.url, "/shop/notebook");
+    let course = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Maths".to_string(),
+            item_type: "course".to_string(),
+            object_id: Some(course_id),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(course.url, "/school/courses/maths-101");
+    let plugin = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "School".to_string(),
+            item_type: "plugin".to_string(),
+            url: Some("/school".to_string()),
+            object_type: Some("edu".to_string()),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(plugin.url, "/school");
+    assert_eq!(plugin.object_type, "edu");
+    // Missing product / bad plugin URL are refused.
+    assert!(run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Ghost".to_string(),
+            item_type: "product".to_string(),
+            object_id: Some(99999),
+            ..Default::default()
+        },
+    ))
+    .is_err());
+    assert!(run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Bad".to_string(),
+            item_type: "plugin".to_string(),
+            url: Some("school".to_string()),
+            object_type: Some("edu".to_string()),
+            ..Default::default()
+        },
+    ))
+    .is_err());
+
+    // Visibility: a logged-out-only item, a subscriber-only item, and
+    // a child under the subscriber item (hidden parent hides the child).
+    let login_only = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Log in".to_string(),
+            item_type: "custom".to_string(),
+            url: Some("/login".to_string()),
+            visibility: Some(Visibility::LoggedOut),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(login_only.visibility, Visibility::LoggedOut);
+    let exams = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "My exams".to_string(),
+            item_type: "custom".to_string(),
+            url: Some("/school/exams".to_string()),
+            visibility: Some(Visibility::Role {
+                role: "subscriber".to_string(),
+            }),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let _exam_child = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Results".to_string(),
+            item_type: "custom".to_string(),
+            url: Some("/school/results".to_string()),
+            parent_id: Some(exams.id),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+
+    // Mega-menu on a top-level item, with a featured post.
+    let shop = run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Shop".to_string(),
+            item_type: "custom".to_string(),
+            url: Some("/shop".to_string()),
+            mega: Some(MegaConfig {
+                enabled: true,
+                columns: 2,
+                featured: Some(MegaFeatured {
+                    kind: "post".to_string(),
+                    object_id: featured_post.id,
+                }),
+            }),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert!(shop.mega.is_some());
+    assert_eq!(shop.mega.as_ref().unwrap().columns, 2);
+    // Mega on a child is refused, and so is a bad featured object.
+    assert!(run(add_menu_item(
+        &db, 1,
+        menu.id,
+        CreateMenuItemInput {
+            title: "Child mega".to_string(),
+            item_type: "custom".to_string(),
+            url: Some("/x".to_string()),
+            parent_id: Some(shop.id),
+            mega: Some(MegaConfig {
+                enabled: true,
+                columns: 2,
+                featured: None,
+            }),
+            ..Default::default()
+        },
+    ))
+    .is_err());
+    assert!(run(update_menu_item(
+        &db, 1,
+        menu.id,
+        shop.id,
+        UpdateMenuItemInput {
+            mega: Some(Some(MegaConfig {
+                enabled: true,
+                columns: 2,
+                featured: Some(MegaFeatured {
+                    kind: "post".to_string(),
+                    object_id: 99999,
+                }),
+            })),
+            ..Default::default()
+        },
+    ))
+    .is_err());
+
+    // Visibility filtering through the location resolver.
+    run(set_menu_location(&db, 1, "header", Some(menu.id))).unwrap();
+    let anon = run(resolve_menu_by_location(&db, 1, "header", &MenuViewer::anonymous())).unwrap();
+    let anon_titles: Vec<&str> = anon.items.iter().map(|i| i.title.as_str()).collect();
+    assert!(anon_titles.contains(&"Log in"));
+    assert!(!anon_titles.contains(&"My exams"));
+    assert!(!anon_titles.contains(&"Results")); // hidden with parent
+    let sub = run(resolve_menu_by_location(
+        &db,
+        1,
+        "header",
+        &MenuViewer::signed_in("subscriber"),
+    ))
+    .unwrap();
+    let sub_titles: Vec<&str> = sub.items.iter().map(|i| i.title.as_str()).collect();
+    assert!(!sub_titles.contains(&"Log in"));
+    assert!(sub_titles.contains(&"My exams"));
+    assert_eq!(
+        sub.items
+            .iter()
+            .find(|i| i.title == "My exams")
+            .unwrap()
+            .children
+            .as_ref()
+            .unwrap()
+            .len(),
+        1
+    );
+    // The legacy `primary` key resolves to the same menu.
+    let legacy = run(resolve_menu_by_location(&db, 1, "primary", &MenuViewer::anonymous())).unwrap();
+    assert_eq!(legacy.menu.as_ref().unwrap().id, menu.id);
+    // An unknown role matches nobody.
+    let ghost = run(update_menu_item(
+        &db, 1,
+        menu.id,
+        exams.id,
+        UpdateMenuItemInput {
+            visibility: Some(Visibility::Role {
+                role: "student".to_string(),
+            }),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(
+        ghost.visibility,
+        Visibility::Role {
+            role: "student".to_string()
+        }
+    );
+    let sub2 = run(resolve_menu_by_location(
+        &db,
+        1,
+        "header",
+        &MenuViewer::signed_in("subscriber"),
+    ))
+    .unwrap();
+    assert!(!sub2.items.iter().any(|i| i.title == "My exams"));
+    // Clearing the visibility restores `all`.
+    let cleared = run(update_menu_item(
+        &db, 1,
+        menu.id,
+        exams.id,
+        UpdateMenuItemInput {
+            visibility: Some(Visibility::All),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(cleared.visibility, Visibility::All);
+
+    // Known locations: core + plugin + stored keys.
+    let known = run(known_locations(&db, 1)).unwrap();
+    let keys: Vec<&str> = known.iter().map(|l| l.key.as_str()).collect();
+    for key in ["header", "mobile", "footer", "sidebar", "edu:school", "market:shop", "socio:community"] {
+        assert!(keys.contains(&key), "missing {key} in {keys:?}");
+    }
+    let header = known.iter().find(|l| l.key == "header").unwrap();
+    assert_eq!(header.menu_id, Some(menu.id));
+    assert_eq!(header.menu_name.as_deref(), Some("Main"));
+    let shop_loc = known.iter().find(|l| l.key == "market:shop").unwrap();
+    assert!(shop_loc.renders_later);
+    assert_eq!(shop_loc.plugin.as_deref(), Some("market"));
+
+    // Bulk reorder: move Shop first, nest Results under Shop, and
+    // confirm the public order follows. A cyclic / incomplete list
+    // is refused.
+    let before = run(list_menu_items(&db, 1, menu.id)).unwrap();
+    let flat_before: Vec<i64> = {
+        fn flat(items: &[crate::menus::MenuItem], out: &mut Vec<i64>) {
+            for i in items {
+                out.push(i.id);
+                if let Some(c) = &i.children {
+                    flat(c, out);
+                }
+            }
+        }
+        let mut v = Vec::new();
+        flat(&before, &mut v);
+        v
+    };
+    assert_eq!(before[0].id, product.id); // product was added first
+    let results_id = before
+        .iter()
+        .find(|i| i.title == "My exams")
+        .unwrap()
+        .children
+        .as_ref()
+        .unwrap()[0]
+        .id;
+    let mut order: Vec<ReorderEntry> = Vec::new();
+    order.push(ReorderEntry { id: shop.id, parent_id: 0 });
+    order.push(ReorderEntry { id: results_id, parent_id: shop.id });
+    for id in flat_before {
+        if id != shop.id && id != results_id {
+            order.push(ReorderEntry { id, parent_id: 0 });
+        }
+    }
+    // My exams keeps its own place; Results moves under Shop.
+    let after = run(reorder_menu_items(&db, 1, menu.id, order)).unwrap();
+    assert_eq!(after[0].id, shop.id);
+    assert_eq!(after[0].children.as_ref().unwrap()[0].id, results_id);
+    // Incomplete list refused.
+    assert!(run(reorder_menu_items(
+        &db, 1,
+        menu.id,
+        vec![ReorderEntry { id: shop.id, parent_id: 0 }]
+    ))
+    .is_err());
+    // Parent after child refused.
+    let bad = vec![
+        ReorderEntry { id: results_id, parent_id: shop.id },
+        ReorderEntry { id: shop.id, parent_id: 0 },
+    ];
+    assert!(run(reorder_menu_items(&db, 1, menu.id, bad)).is_err());
+    // filter_visible_items is pure: hidden parent hides the subtree.
+    run(update_menu_item(
+        &db, 1,
+        menu.id,
+        exams.id,
+        UpdateMenuItemInput {
+            visibility: Some(Visibility::Role {
+                role: "subscriber".to_string(),
+            }),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let after = run(list_menu_items(&db, 1, menu.id)).unwrap();
+    let visible = filter_visible_items(after, &MenuViewer::anonymous());
+    assert!(!visible.iter().any(|i| i.title == "My exams"));
+    assert!(visible.iter().any(|i| i.title == "Log in"));
 }
 
 // ---------------------------------------------------------------- search
@@ -893,6 +1250,53 @@ fn search_like_based_title_first() {
     ))
     .is_err());
     assert_eq!(escape_like("100%_\\"), "100\\%\\_\\\\");
+}
+
+// Kernel 3: the index-backed path. Posts are indexed on save, so a
+// content word finds the post without the LIKE fallback; the rebuild
+// re-indexes after the index rows are wiped (the migration-day path).
+#[test]
+fn search_index_backed_and_rebuild() {
+    let db = TestDb::new();
+    mk_published(&db, "Yam Festival");
+    let tagged = run(create_post(
+        &db,
+        1,
+        CreatePostInput {
+            title: "Harvest Notes".to_string(),
+            content: Some("Yams and cassava after the rains.".to_string()),
+            status: Some("publish".to_string()),
+            author_id: 1,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    // Content word, index-backed (fallback_used is false).
+    let res = run(search_posts(&db, 1, "cassava", SearchOptions::default())).unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.posts[0].id, tagged.id);
+    assert!(!res.fallback_used);
+    // Wipe the index rows, as a pre-0027 site would have: search falls
+    // back to LIKE and says so.
+    run(db.exec(
+        "DELETE FROM wl_search_tokens",
+        &[],
+    ))
+    .unwrap();
+    run(db.exec("DELETE FROM wl_search_index", &[])).unwrap();
+    let res = run(search_posts(&db, 1, "cassava", SearchOptions::default())).unwrap();
+    assert_eq!(res.total, 1);
+    assert!(res.fallback_used);
+    // Rebuild restores the index path.
+    assert_eq!(run(rebuild_post_index(&db, 1)).unwrap(), 2);
+    let res = run(search_posts(&db, 1, "cassava", SearchOptions::default())).unwrap();
+    assert_eq!(res.total, 1);
+    assert!(!res.fallback_used);
+    // index_post on a draft removes it from the index.
+    let draft = mk_post(&db, "Cassava Draft");
+    run(index_post(&db, &draft)).unwrap();
+    let res = run(search_posts(&db, 1, "cassava", SearchOptions::default())).unwrap();
+    assert_eq!(res.total, 1);
 }
 
 // ---------------------------------------------------------------- permalinks

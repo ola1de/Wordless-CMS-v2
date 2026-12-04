@@ -67,6 +67,8 @@ impl TestDb {
             ("0016", include_str!("../../../migrations/0016_p10.sql")),
             ("0017", include_str!("../../../migrations/0017_p11.sql")),
             ("0018", include_str!("../../../migrations/0018_p12.sql")),
+            // Kernel 3: standalone search + entity-revision tables.
+            ("0027", include_str!("../../../migrations/0027_kernel3.sql")),
         ] {
             conn.execute_batch(sql)
                 .unwrap_or_else(|e| panic!("migration {name}: {e}"));

@@ -225,12 +225,18 @@ pub fn count_links(content: &str) -> usize {
     let mut i = 0;
     let bytes = content.as_bytes();
     while i < bytes.len() {
-        let rest = &content[i..];
-        let lower = rest.len().min(8);
-        let prefix = &rest[..lower].to_ascii_lowercase();
-        let url_len = if prefix.starts_with("https://") {
+        // Byte-safe scheme check: `i` always sits on a UTF-8
+        // boundary (advanced by whole characters below), and the
+        // schemes are ASCII, so comparing bytes never slices a
+        // multi-byte character. The old code sliced `&rest[..8]` on
+        // a &str — that panics when the 8-byte window cuts an em
+        // dash, an accented letter or an emoji, and the panic killed
+        // the worker for any such comment (found live 4 Dec 2026:
+        // an anonymous comment containing "—" panicked at line 230
+        // and miniflare cancelled the request).
+        let url_len = if bytes.len() - i >= 8 && bytes[i..i + 8].eq_ignore_ascii_case(b"https://") {
             Some(8)
-        } else if prefix.starts_with("http://") {
+        } else if bytes.len() - i >= 7 && bytes[i..i + 7].eq_ignore_ascii_case(b"http://") {
             Some(7)
         } else {
             None
@@ -239,10 +245,7 @@ pub fn count_links(content: &str) -> usize {
             Some(scheme_len) => {
                 let start = i;
                 let mut j = i + scheme_len;
-                while j < bytes.len() && is_url_char(content.as_bytes()[j] as char) {
-                    // is_url_char works on chars; bytes are ASCII-safe here
-                    // because the excluded set is ASCII and multi-byte
-                    // UTF-8 bytes are never ASCII whitespace/punct.
+                while j < bytes.len() && is_url_char(bytes[j] as char) {
                     j += 1;
                 }
                 let url = &content[start..j];
@@ -252,7 +255,10 @@ pub fn count_links(content: &str) -> usize {
                 i = j;
             }
             None => {
-                i += 1;
+                // Advance one whole character, never one byte: a
+                // byte step lands inside multi-byte characters and
+                // the next slice panics.
+                i += content[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
             }
         }
     }
@@ -656,6 +662,17 @@ mod tests {
         assert_eq!(count_links("plain text, no links"), 0);
         // Case-insensitive tag/attr.
         assert_eq!(count_links("<A HREF=\"https://x.co\">x</A>"), 1);
+    }
+
+    #[test]
+    fn count_links_never_panics_on_multibyte_text() {
+        // Regression (found live 4 Dec 2026): the old byte-index
+        // slicing panicked on any comment containing an em dash,
+        // an accented letter or an emoji, killing the worker.
+        assert_eq!(count_links("Please approve this — great post!"), 0);
+        assert_eq!(count_links("Très bien — see https://example.com/é"), 1);
+        assert_eq!(count_links("🎉 https://example.com and — more — text"), 1);
+        assert_eq!(count_links("—"), 0);
     }
 
     #[test]
