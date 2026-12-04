@@ -289,3 +289,31 @@ fn moderator_hide_removes_item_from_every_feed() {
         assert_eq!(admin[0].status, "hidden");
     });
 }
+
+#[test]
+fn community_dashboard_stats_counts_real_rows_and_excludes_hidden() {
+    block_on(async {
+        let db = db_with_users();
+        profiles::ensure_profile(&db, 1).await.unwrap();
+        profiles::ensure_profile(&db, 2).await.unwrap();
+        let (item, _) = activity::post(&db, 1, "hello world", "public", None)
+            .await
+            .unwrap();
+        let group = groups::create(&db, 1, "P4 Club", "a club", "public")
+            .await
+            .unwrap();
+        groups::join(&db, 2, group.id).await.unwrap();
+        let (thread, _) = messages::get_or_create_thread(&db, 1, 2).await.unwrap();
+        messages::send(&db, 1, thread.id, "hi bob").await.unwrap();
+        let s = crate::stats::community_dashboard_stats(&db).await.unwrap();
+        assert_eq!(s.members, 2);
+        assert_eq!(s.posts, 1);
+        assert_eq!(s.groups, 1);
+        assert_eq!(s.messages, 1);
+        // Moderation hides the post everywhere — including the count.
+        activity::hide(&db, 3, item.id).await.unwrap();
+        let s = crate::stats::community_dashboard_stats(&db).await.unwrap();
+        assert_eq!(s.posts, 0, "hidden posts are excluded from the count");
+        assert_eq!(s.members, 2);
+    });
+}

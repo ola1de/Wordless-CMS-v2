@@ -46,6 +46,16 @@ impl TestDb {
             .expect("migration 0001");
         conn.execute_batch(include_str!("../../../migrations/0015_p9.sql"))
             .expect("migration 0015");
+        // P3 Edu: admissions, students, academics, attendance, fees,
+        // people, notices, PINs, report cards (migration 0028).
+        conn.execute_batch(include_str!("../../../migrations/0028_p3_edu.sql"))
+            .expect("migration 0028");
+        // Integration pass: PIN brute-force rate limit (migration 0029).
+        conn.execute_batch(include_str!("../../../migrations/0029_pin_rate_limit.sql"))
+            .expect("migration 0029");
+        // Kernel 3: search index + entity revisions (migration 0027).
+        conn.execute_batch(include_str!("../../../migrations/0027_kernel3.sql"))
+            .expect("migration 0027");
         Self {
             conn: RefCell::new(conn),
         }

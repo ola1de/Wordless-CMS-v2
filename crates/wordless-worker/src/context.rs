@@ -130,6 +130,10 @@ pub struct Ctx {
     /// tests and when no transport is configured — shop handlers that
     /// need Woo data then fail with a clear error.
     pub woo_client: Option<Rc<dyn WooClient>>,
+    /// P2 (Domains): the platform domain subdomains live on
+    /// (`wordless.site` by default). Carried from the worker entry so
+    /// the Domains routes can claim/rename without reading env.
+    pub platform_domain: String,
 }
 
 impl Ctx {

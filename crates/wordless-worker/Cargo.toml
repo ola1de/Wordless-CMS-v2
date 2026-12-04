@@ -27,7 +27,15 @@ wordless-multisite = { path = "../wordless-multisite" }
 wordless-conversion-jobs = { path = "../wordless-conversion-jobs" }
 wordless-ai = { path = "../wordless-ai" }
 wordless-commerce = { path = "../wordless-commerce" }
+# Kernel 3 (Package B): indexed search + generic entity revisions.
+wordless-search = { path = "../wordless-search" }
+wordless-revisions = { path = "../wordless-revisions" }
 wordless-integrations = { path = "../wordless-integrations" }
+# Mail (Package B): the kernel mail service (one provider, shared
+# templates, central queue + log). Linked here for the /api/mail
+# routes and the retry drain in the scheduled sweep.
+wordless-mail = { path = "../wordless-mail" }
+wordless-toggles = { path = "../wordless-toggles" }
 wordless-security = { path = "../wordless-security" }
 wordless-importer = { path = "../wordless-importer" }
 wordless-backup = { path = "../wordless-backup" }
@@ -41,9 +49,19 @@ wordless-extensions = { path = "../wordless-extensions" }
 # registrations and proxies them (see routes_proxy.rs).
 # Size remedy (2026-11-20): payment gateways live in their own crate.
 wordless-gateways = { path = "../wordless-gateways" }
+# New-plugins builder #2: Membership + paywall, privacy-first
+# Analytics, Notifications centre (kernel). The worker links them
+# for the /api/membership/*, /api/analytics/*, /api/notifications/*
+# and /api/posts/calendar routes (routes_np.rs).
+wordless-membership = { path = "../wordless-membership" }
+wordless-analytics = { path = "../wordless-analytics" }
+wordless-notifications = { path = "../wordless-notifications" }
 # P11: Visual Builder — palette, layout validation, extension-widget
 # registry (main Worker only; rendering stays in the converter Worker).
 wordless-builder = { path = "../wordless-builder" }
+# Layouts (Package B, docs/v3/05-layout-contract.md): layout
+# resolution, diagram, header/footer config for the layouts API.
+wordless-layouts = { path = "../wordless-layouts" }
 zip = { workspace = true }
 base64 = { workspace = true }
 async-trait = "0.1"

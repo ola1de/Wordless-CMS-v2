@@ -1,8 +1,7 @@
 //! The social Worker's request context: everything a social route
 //! handler needs, in platform-neutral form. Mirrors the main Worker's
-//! `Ctx` (same fields the P7 handlers use: session user, shared D1,
-//! integration secrets for the best-effort notification mail) —
-//! nothing else, so this Worker stays lean.
+//! `Ctx` (same fields the P7 handlers use: session user, shared D1)
+//! — nothing else, so this Worker stays lean.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -23,9 +22,20 @@ pub struct Ctx {
     /// `Rc`, not `Arc`: D1 futures are `!Send` (see the `Db` trait),
     /// and the Workers runtime is single-threaded.
     pub db: Rc<dyn Db>,
+    /// P12: the site this request is for, from the forwarded
+    /// `X-Wordless-Site` header (1 when absent or unknown). Same rule
+    /// as the school Worker; Socio tables stay network-wide in P12,
+    /// only the site id carried into mail queue rows is site-scoped.
+    pub site_id: i64,
+    /// P4 Socio: mail secrets for the kernel mail service (read once
+    /// per request from the Worker env; never stored, never logged).
+    /// Empty locally — the mail service then runs in log-only test
+    /// mode (mock provider).
+    pub mail_secrets: wordless_mail::MailSecrets,
     /// Integration secrets (`EMAIL_API_KEY` + payment keys for the
-    /// integrations registry's configured detection). Only the mail
-    /// key is used here (best-effort notification mail).
+    /// integrations registry's configured detection). Kept for the
+    /// configured-provider detection the registry still reads; the
+    /// notification mail no longer uses it (P4: kernel mail only).
     pub int_secrets: wordless_integrations::EnvSecrets,
 }
 

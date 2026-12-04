@@ -24,7 +24,7 @@
 //! table over the shared D1.
 
 use serde_json::{json, Value};
-use wordless_kernel::error::{bad_request, not_found};
+use wordless_kernel::error::{bad_request, not_found, WordlessError};
 use wordless_kernel::router::{read_json_body, RequestContext, RouteOptions, Router};
 use wordless_kernel::validate::{int_in_range, require_string};
 use wordless_seo::analyze::analyze_post_seo;
@@ -510,6 +510,20 @@ pub fn register_seo_routes(router: &mut Router<Ctx>) {
     );
 }
 
+/// Toggles (docs/v3/06-toggles-contract.md §7): search indexing
+/// switched off means sitemaps are not served at all.
+async fn require_search_indexing(ctx: &Ctx) -> Result<(), WordlessError> {
+    if wordless_toggles::search_indexing_enabled(ctx.db.as_ref(), ctx.site_id).await {
+        Ok(())
+    } else {
+        Err(WordlessError::new(
+            "search_indexing_disabled",
+            404,
+            "Search engine indexing is switched off for this site in Settings > Toggles, so sitemaps are not served.",
+        ))
+    }
+}
+
 /// Register the public SEO routes (sitemaps, robots.txt, llms.txt)
 /// on the router built by the SEO Worker entry.
 pub fn register_seo_public_routes(router: &mut Router<Ctx>) {
@@ -517,6 +531,7 @@ pub fn register_seo_public_routes(router: &mut Router<Ctx>) {
         "/sitemap.xml",
         |ctx| {
             Box::pin(async move {
+                require_search_indexing(ctx).await?;
                 let page = match ctx.query("page") {
                     Some(raw) => Some(int_in_range(Some(raw), "page", 1, 100000, 1)?),
                     None => None,
@@ -532,6 +547,7 @@ pub fn register_seo_public_routes(router: &mut Router<Ctx>) {
         "/sitemap-index.xml",
         |ctx| {
             Box::pin(async move {
+                require_search_indexing(ctx).await?;
                 let xml = sitemap_index_all_xml(ctx.db.as_ref(), ctx.site_id).await?;
                 Ok(raw_text(200, xml, "application/xml; charset=utf-8"))
             })
@@ -543,6 +559,7 @@ pub fn register_seo_public_routes(router: &mut Router<Ctx>) {
         "/sitemap-images.xml",
         |ctx| {
             Box::pin(async move {
+                require_search_indexing(ctx).await?;
                 let xml = image_sitemap_xml(ctx.db.as_ref(), ctx.site_id).await?;
                 Ok(raw_text(200, xml, "application/xml; charset=utf-8"))
             })
@@ -554,6 +571,7 @@ pub fn register_seo_public_routes(router: &mut Router<Ctx>) {
         "/sitemap-videos.xml",
         |ctx| {
             Box::pin(async move {
+                require_search_indexing(ctx).await?;
                 let xml = video_sitemap_xml(ctx.db.as_ref(), ctx.site_id).await?;
                 Ok(raw_text(200, xml, "application/xml; charset=utf-8"))
             })
@@ -565,7 +583,13 @@ pub fn register_seo_public_routes(router: &mut Router<Ctx>) {
         "/robots.txt",
         |ctx| {
             Box::pin(async move {
-                let txt = get_robots_txt(ctx.db.as_ref(), ctx.site_id).await?;
+                // Toggles (contract 06 §7): indexing off answers a
+                // disallow-all robots.txt, whatever is stored.
+                let txt = if wordless_toggles::search_indexing_enabled(ctx.db.as_ref(), ctx.site_id).await {
+                    get_robots_txt(ctx.db.as_ref(), ctx.site_id).await?
+                } else {
+                    "User-agent: *\nDisallow: /\n".to_string()
+                };
                 Ok(raw_text(200, txt, "text/plain; charset=utf-8"))
             })
         },

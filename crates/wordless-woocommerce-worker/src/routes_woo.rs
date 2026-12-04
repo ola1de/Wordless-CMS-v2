@@ -28,7 +28,10 @@ use wordless_commerce::cart::{
     parse_cart_cookie, set_cart_quantity_variation,
 };
 use wordless_commerce::payments::{resolve_payment_provider, CheckoutGateway, MockCheckoutGateway};
-use wordless_commerce::products::{create_product, delete_product, update_product};
+use wordless_commerce::products::{
+    create_product, delete_product, get_product, index_product, snapshot_product, update_product,
+};
+use wordless_search::KIND_PRODUCT;
 use wordless_commerce::types::ProductInput;
 use wordless_kernel::error::{bad_request, not_found, WordlessError};
 use wordless_kernel::router::{read_json_body, RequestContext, RouteOptions, Router};
@@ -66,8 +69,8 @@ use wordless_woocommerce::variations::{
 
 use crate::ctx::Ctx;
 use crate::helpers::{
-    log_action, ok, ok_json, opt_i64, opt_str, opt_str_array, page_param, parse_id, per_page_param,
-    site_url,
+    actor, log_action, ok, ok_json, opt_i64, opt_str, opt_str_array, page_param, parse_id,
+    per_page_param, site_url,
 };
 use wordless_gateways::gateway_for;
 
@@ -203,6 +206,13 @@ pub fn register_woo_routes(router: &mut Router<Ctx>) {
                 if let Some(terms) = opt_str_array(&body, "tags") {
                     set_product_terms(ctx.db.as_ref(), product.id, "product_tag", &terms).await?;
                 }
+                // Kernel 3: index the new product (best-effort — a
+                // failed index must not fail the create; the index is
+                // rebuildable via POST /api/search/rebuild). The Woo
+                // worker is single-site and `wl_products` has no site
+                // column, so site_id is 1 here; the main worker's
+                // product routes carry the multisite site_id.
+                let _ = index_product(ctx.db.as_ref(), 1, &product).await;
                 log_action(ctx, "woo.product_create", "product", product.id).await;
                 let detail = get_woo_product(ctx.db.as_ref(), product.id)
                     .await?
@@ -221,12 +231,43 @@ pub fn register_woo_routes(router: &mut Router<Ctx>) {
             Box::pin(async move {
                 let id = parse_id(ctx, "id", "product id")?;
                 let body = read_json_body(ctx)?;
+                // Kernel 3: snapshot the pre-update product first, so
+                // the history holds what was replaced, with who/when.
+                // Best-effort: a failed snapshot must not block the save.
+                if let Some(existing) = get_product(ctx.db.as_ref(), id).await? {
+                    let changed: Vec<&str> = [
+                        ("name", "name"),
+                        ("slug", "slug"),
+                        ("description", "description"),
+                        ("priceMinor", "price"),
+                        ("currency", "currency"),
+                        ("stock", "stock"),
+                        ("status", "status"),
+                        ("imageId", "image"),
+                        ("type", "type"),
+                        ("sku", "SKU"),
+                    ]
+                    .iter()
+                    .filter(|(key, _)| body.get(*key).is_some())
+                    .map(|(_, label)| *label)
+                    .collect();
+                    let label = if changed.is_empty() {
+                        "Updated product".to_string()
+                    } else {
+                        format!("Changed {}", changed.join(", "))
+                    };
+                    let _ = snapshot_product(ctx.db.as_ref(), 1, actor(ctx), &label, &existing).await;
+                }
                 update_product(ctx.db.as_ref(), id, product_input(&body)).await?;
                 if let Some(terms) = opt_str_array(&body, "categories") {
                     set_product_terms(ctx.db.as_ref(), id, "product_cat", &terms).await?;
                 }
                 if let Some(terms) = opt_str_array(&body, "tags") {
                     set_product_terms(ctx.db.as_ref(), id, "product_tag", &terms).await?;
+                }
+                // Kernel 3: re-index after the update (best-effort).
+                if let Some(updated) = get_product(ctx.db.as_ref(), id).await? {
+                    let _ = index_product(ctx.db.as_ref(), 1, &updated).await;
                 }
                 log_action(ctx, "woo.product_update", "product", id).await;
                 let detail = get_woo_product(ctx.db.as_ref(), id)
@@ -246,6 +287,11 @@ pub fn register_woo_routes(router: &mut Router<Ctx>) {
                 let deleted = delete_product(ctx.db.as_ref(), id).await?;
                 if deleted {
                     delete_woo_product_extras(ctx.db.as_ref(), id).await?;
+                    // Kernel 3: drop the product from the search
+                    // index (best-effort). Its revisions stay as an
+                    // audit trail.
+                    let _ =
+                        wordless_search::remove_entity(ctx.db.as_ref(), 1, KIND_PRODUCT, id).await;
                 }
                 log_action(ctx, "woo.product_delete", "product", id).await;
                 ok_json(json!({ "deleted": deleted }), 200)

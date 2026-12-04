@@ -11,24 +11,33 @@
 //! model — there are no follow routes and no `wl_follows` table.
 //!
 //! Notifications are in-app rows; the email copy is best-effort
-//! through the integrations mailer (`send_notification_mail`): with
-//! the mock provider it only logs to `wl_mail_log` — never presented
-//! as delivered — and a mail failure never fails the request.
+//! through the kernel mail service (`send_templated`, templates
+//! `socio.friend-request`, `socio.new-message`, `socio.group-invite`
+//! — P4). Kinds with no kernel template (accepts, likes, mentions,
+//! join requests, approvals) stay in-app only: the in-app row is the
+//! notification, email is a courtesy copy, and a mail failure never
+//! fails the request.
+
+use std::collections::HashMap;
 
 use serde_json::{json, Value};
-use wordless_integrations::email::{send_mail, SendMailInput};
+use wordless_db::row::row_text;
+use wordless_db::Param;
 use wordless_integrations::platform::WorkerHttpClient;
 use wordless_kernel::capabilities::Role;
 use wordless_kernel::envelope::RouteResponse;
 use wordless_kernel::error::{bad_request, not_found, WordlessError};
 use wordless_kernel::html::escape_html;
 use wordless_kernel::router::{read_json_body, RequestContext, RouteOptions, Router};
+use wordless_mail::{send_templated, site_branding, SendRequest};
 use wordless_social::activity;
 use wordless_social::friends;
 use wordless_social::groups;
+use wordless_social::helpers::user_basic;
 use wordless_social::messages;
 use wordless_social::notifications;
 use wordless_social::profiles;
+use wordless_social::stats;
 use wordless_social::types::{Notification, UpdateProfileInput};
 
 use crate::ctx::Ctx;
@@ -751,6 +760,25 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
         },
     );
 
+    // ------------------------------------------------------- dashboard
+    // P4: the numbers behind the `community` dashboard widget —
+    // members, visible posts, groups, messages. Admin-only; real
+    // counts, no rows. The widget renders them as stat cards, gated
+    // on Socio being active (same pattern as the school dashboard).
+    router.get(
+        "/api/social/dashboard",
+        |ctx| {
+            Box::pin(async move {
+                let s = stats::community_dashboard_stats(ctx.db.as_ref()).await?;
+                ok(s, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
     // ------------------------------------------------------- public pages
     // Minimal standalone pages (inline CSS, mobile-first): the public
     // member directory, profile pages, group pages, and activity feed.
@@ -765,7 +793,7 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
                 let q = ctx.query("q").unwrap_or("").to_string();
                 let (items, _) =
                     profiles::list_members(ctx.db.as_ref(), 0, &q, 1, 50, false).await?;
-                let mut body = String::from("<h1>Members</h1>");
+                let mut body = String::from("<div class=\"member-directory\"><h1>Members</h1>");
                 if items.is_empty() {
                     body.push_str("<p>No members found.</p>");
                 } else {
@@ -784,6 +812,7 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
                     }
                     body.push_str("</ul>");
                 }
+                body.push_str("</div>");
                 Ok(social_html("Members", &body))
             })
         },
@@ -797,13 +826,18 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
                 let id = parse_id(ctx, "id", "user")?;
                 match profiles::view_profile(ctx.db.as_ref(), 0, id, false).await {
                     Ok(p) => {
-                        let mut body = format!("<h1>{}</h1>", escape_html(&p.display_name));
+                        let mut body = format!(
+                            "<header class=\"profile-header\"><h1>{}</h1>",
+                            escape_html(&p.display_name)
+                        );
                         if !p.bio.is_empty() {
                             body.push_str(&format!("<p>{}</p>", escape_html(&p.bio)));
                         }
+                        body.push_str("</header>");
                         let items = activity::feed(ctx.db.as_ref(), 0, Some(id), 1, 20).await?;
-                        body.push_str("<h2>Activity</h2>");
+                        body.push_str("<div class=\"feed-column\"><h2>Activity</h2>");
                         body.push_str(&activity_list_html(&items));
+                        body.push_str("</div>");
                         Ok(social_html(&p.display_name, &body))
                     }
                     Err(e) => Ok(social_html(
@@ -889,8 +923,9 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
         |ctx| {
             Box::pin(async move {
                 let items = activity::feed(ctx.db.as_ref(), 0, None, 1, 20).await?;
-                let mut body = String::from("<h1>Activity</h1>");
+                let mut body = String::from("<div class=\"feed-column\"><h1>Activity</h1>");
                 body.push_str(&activity_list_html(&items));
+                body.push_str("</div>");
                 Ok(social_html("Activity", &body))
             })
         },
@@ -913,76 +948,121 @@ fn body_user_id(body: &Value) -> Result<i64, WordlessError> {
     }
 }
 
-/// Best-effort email copy of an in-app notification. A mail failure
-/// (or no mail provider configured) never fails the request — the
-/// in-app row is the notification; email is a courtesy copy.
+/// Best-effort email copy of an in-app notification, through the
+/// kernel mail service (P4 — never SMTP or a provider API directly).
+/// Only the three kinds with a kernel template get mail:
+/// `friend_request` → `socio.friend-request`, `message` →
+/// `socio.new-message` (excerpt = the latest message in the thread),
+/// `group_invite` → `socio.group-invite` (name looked up from the
+/// group row). Every other kind (accepts, likes, mentions, join
+/// requests, approvals) stays in-app only — there is no kernel
+/// template for it, and the mail is a courtesy copy, not the
+/// notification. A mail failure (or no mail provider configured)
+/// never fails the request — the in-app row is the notification;
+/// the mail is queued for retry and shown in Mail.
 async fn mail_notification(ctx: &Ctx, notif: &Option<Notification>) {
     let Some(n) = notif else { return };
-    let Ok(Some(email)) = notifications::recipient_email(ctx.db.as_ref(), n.user_id).await else {
-        return;
-    };
-    let (subject, text) = match n.notif_type.as_str() {
+    let (template_id, mut data) = match n.notif_type.as_str() {
         "friend_request" => (
-            "New friend request".to_string(),
-            format!("{} sent you a friend request.", n.actor_name),
+            "socio.friend-request",
+            HashMap::from([("from_name".to_string(), n.actor_name.clone())]),
         ),
-        "friend_accepted" => (
-            "Friend request accepted".to_string(),
-            format!("{} accepted your friend request.", n.actor_name),
-        ),
-        "activity_like" => (
-            "Someone liked your activity".to_string(),
-            format!("{} liked your activity.", n.actor_name),
-        ),
-        "activity_mention" => (
-            "You were mentioned".to_string(),
-            format!("{} mentioned you in an activity post.", n.actor_name),
-        ),
-        "group_join_request" => (
-            "New group join request".to_string(),
-            format!("{} asked to join your group.", n.actor_name),
-        ),
-        "group_approved" => (
-            "Group join request approved".to_string(),
-            format!("{} approved your request to join the group.", n.actor_name),
-        ),
-        "group_invite" => (
-            "You were invited to a group".to_string(),
-            format!("{} invited you to join a group.", n.actor_name),
-        ),
-        "message" => (
-            "New message".to_string(),
-            format!("{} sent you a message.", n.actor_name),
-        ),
+        "message" => {
+            // Excerpt: the latest message in the thread (the one just
+            // sent is the newest row). Truncated to 140 chars.
+            let excerpt = ctx
+                .db
+                .as_ref()
+                .query_one(
+                    "SELECT body FROM wl_messages WHERE thread_id = ? ORDER BY id DESC LIMIT 1",
+                    &[Param::Integer(n.object_id)],
+                )
+                .await
+                .ok()
+                .flatten()
+                .map(|r| row_text(&r, "body"))
+                .unwrap_or_default();
+            let excerpt: String = excerpt.chars().take(140).collect();
+            (
+                "socio.new-message",
+                HashMap::from([
+                    ("from_name".to_string(), n.actor_name.clone()),
+                    ("message_excerpt".to_string(), excerpt),
+                ]),
+            )
+        }
+        "group_invite" => {
+            let group_name = ctx
+                .db
+                .as_ref()
+                .query_one(
+                    "SELECT name FROM wl_groups WHERE id = ? LIMIT 1",
+                    &[Param::Integer(n.object_id)],
+                )
+                .await
+                .ok()
+                .flatten()
+                .map(|r| row_text(&r, "name"))
+                .unwrap_or_default();
+            (
+                "socio.group-invite",
+                HashMap::from([
+                    ("from_name".to_string(), n.actor_name.clone()),
+                    ("group_name".to_string(), group_name),
+                ]),
+            )
+        }
         _ => return,
     };
-    let _ = send_mail(
+    let Ok(Some(recipient)) = user_basic(ctx.db.as_ref(), n.user_id).await else {
+        return;
+    };
+    if recipient.email.is_empty() {
+        return;
+    }
+    data.insert("name".to_string(), recipient.display_name.clone());
+    let (site_name, site_url) = site_branding(ctx.db.as_ref()).await;
+    let _ = send_templated(
         ctx.db.as_ref(),
-        &ctx.int_secrets,
+        &ctx.mail_secrets,
         &WorkerHttpClient,
-        &SendMailInput {
-            to: email,
-            subject,
-            text,
-            html: None,
+        &SendRequest {
+            site_id: ctx.site_id,
+            plugin_slug: "socio".to_string(),
+            template_id: template_id.to_string(),
+            to: recipient.email,
+            data,
+            site_name,
+            site_url,
         },
     )
     .await;
 }
 
 /// One shared page shell for the public social pages: inline CSS,
-/// mobile-first (usable at 360 px), no theme dependency.
+/// mobile-first (usable at 360 px). P4: the shell links the active
+/// theme's stylesheet (`/theme.css`, served by the main Worker — the
+/// social pages arrive through its proxy, so the relative URL
+/// resolves there) and colours come from the theme's preset tokens
+/// (`--wp--preset--color--*`), so the Community theme (or any theme)
+/// styles these pages; the inline rules are layout only, with
+/// fallbacks when no theme stylesheet loads. The `profile-header`,
+/// `feed-column` and `member-directory` classes are the hooks the
+/// Community theme styles (contract 03 §2.2).
 fn social_html(title: &str, body: &str) -> RouteResponse {
     RouteResponse::html(
         format!(
             "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-             <title>{}</title><style>\
-             body{{font-family:system-ui,sans-serif;margin:0 auto;max-width:720px;padding:16px;color:#0f2a2a}}\
-             a{{color:#0b6b5e}}nav{{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px}}\
-             ul.list{{list-style:none;padding:0}}ul.list li{{padding:10px 0;border-bottom:1px solid #ddd}}\
-             ul.list span{{color:#555}}article{{border-bottom:1px solid #ddd;padding:10px 0}}\
-             article .meta{{color:#555;font-size:.85em}}\
+             <title>{}</title><link rel=\"stylesheet\" href=\"/theme.css\"><style>\
+             body{{font-family:system-ui,sans-serif;margin:0 auto;max-width:720px;padding:16px;color:var(--wp--preset--color--contrast,#111827);background:var(--wp--preset--color--base,#ffffff)}}\
+             a{{color:var(--wp--preset--color--accent,#0b6b5e)}}nav{{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:16px}}\
+             ul.list{{list-style:none;padding:0}}ul.list li{{padding:10px 0;border-bottom:1px solid color-mix(in srgb, var(--wp--preset--color--contrast,#111827) 15%, transparent)}}\
+             ul.list span{{color:var(--wp--preset--color--secondary,#555)}}article{{border-bottom:1px solid color-mix(in srgb, var(--wp--preset--color--contrast,#111827) 15%, transparent);padding:10px 0}}\
+             article .meta{{color:var(--wp--preset--color--secondary,#555);font-size:.85em}}\
+             .profile-header{{padding-bottom:16px;border-bottom:2px solid var(--wp--preset--color--accent,#0b6b5e);margin-bottom:16px}}\
+             .feed-column article:last-child{{border-bottom:0}}\
+             .member-directory ul.list li{{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}}\
              </style></head><body><nav><a href=\"/\">Home</a><a href=\"/members\">Members</a>\
              <a href=\"/groups\">Groups</a><a href=\"/activity\">Activity</a></nav>{}</body></html>",
             escape_html(title),

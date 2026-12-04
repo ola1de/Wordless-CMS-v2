@@ -108,6 +108,11 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
     };
     let int_secrets = wordless_integrations::EnvSecrets {
         email_api_key: opt_secret(&env, "EMAIL_API_KEY"),
+        // Kernel mail service secrets (same fallback as the main Worker).
+        mail_api_key: opt_secret(&env, "MAIL_API_KEY")
+            .or_else(|| opt_secret(&env, "EMAIL_API_KEY")),
+        mail_smtp_password: opt_secret(&env, "MAIL_SMTP_PASSWORD"),
+        mail_cf_api_token: opt_secret(&env, "MAIL_CF_API_TOKEN"),
         paystack_secret_key: opt_secret(&env, "PAYSTACK_SECRET_KEY"),
         flutterwave_secret_key: opt_secret(&env, "FLUTTERWAVE_SECRET_KEY"),
         stripe_secret_key: opt_secret(&env, "STRIPE_SECRET_KEY"),
@@ -144,6 +149,23 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         Vec::new()
     };
 
+    // P12: site from the forwarded `X-Wordless-Site` header,
+    // validated against wl_sites (1 when absent or unknown). Same
+    // rule as the school Worker. Computed before the Ctx literal
+    // moves `headers`.
+    let site_id = match headers
+        .get("x-wordless-site")
+        .and_then(|v| v.parse::<i64>().ok())
+    {
+        Some(id) if id >= 1 => {
+            match wordless_multisite::get_site_by_id(db.as_ref(), id).await {
+                Ok(Some(site)) if site.status == "public" || site.status == "archived" => id,
+                _ => 1,
+            }
+        }
+        _ => 1,
+    };
+
     let mut ctx = Ctx {
         method: req.method().as_ref().to_string(),
         path,
@@ -153,6 +175,16 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         params: HashMap::new(),
         user,
         db,
+        site_id,
+        // P4 Socio: mail secrets for the kernel mail service (same
+        // fallback as the main Worker). Locally unset → mail runs in
+        // log-only test mode.
+        mail_secrets: wordless_mail::MailSecrets {
+            api_key: opt_secret(&env, "MAIL_API_KEY")
+                .or_else(|| opt_secret(&env, "EMAIL_API_KEY")),
+            smtp_password: opt_secret(&env, "MAIL_SMTP_PASSWORD"),
+            cf_api_token: opt_secret(&env, "MAIL_CF_API_TOKEN"),
+        },
         int_secrets,
     };
 

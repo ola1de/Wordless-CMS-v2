@@ -22,8 +22,9 @@
 //! Service functions take `db: &dyn Db` plus plain parameters and
 //! return typed results; route handlers live in `wordless-worker`
 //! (`routes_p7.rs`). Notifications are in-app rows; the worker sends
-//! the email copy best-effort through the integrations mailer (mock
-//! provider only logs — never presented as delivered).
+//! the email copy best-effort through the kernel mail service
+//! (`socio.friend-request`, `socio.new-message`, `socio.group-invite`
+//! — P4; kinds with no kernel template stay in-app only, never mailed).
 
 pub mod activity;
 pub mod friends;
@@ -32,6 +33,7 @@ pub mod helpers;
 pub mod messages;
 pub mod notifications;
 pub mod profiles;
+pub mod stats;
 pub mod types;
 pub mod visibility;
 

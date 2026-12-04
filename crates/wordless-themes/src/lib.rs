@@ -62,10 +62,12 @@ pub use patterns::{
 pub use registry::{
     activate_theme, delete_theme, ensure_default_theme, get_active_stylesheet,
     get_active_theme_slug, get_theme, get_theme_detail, import_classic_theme, import_theme,
-    list_themes, load_active_theme, ActiveStylesheet, ClassicImportResult, ImportResult,
-    LoadedTheme, ThemeDetail, ThemeRecord, ACTIVE_THEME_OPTION, DEFAULT_THEME_AUTHOR,
-    DEFAULT_THEME_FILES, DEFAULT_THEME_JSON, DEFAULT_THEME_NAME, DEFAULT_THEME_SLUG,
-    DEFAULT_THEME_STYLE_CSS, DEFAULT_THEME_VERSION,
+    import_theme_auto, list_themes, load_active_theme, ActiveStylesheet, AutoImportResult,
+    ClassicImportResult, ImportResult, LoadedTheme, ThemeDetail, ThemeRecord,
+    ACTIVE_THEME_OPTION, DEFAULT_THEME_AUTHOR, DEFAULT_THEME_FILES, DEFAULT_THEME_JSON,
+    DEFAULT_THEME_NAME, DEFAULT_THEME_SLUG, DEFAULT_THEME_STYLE_CSS, DEFAULT_THEME_VERSION,
+    CAMPUS_THEME_AUTHOR, CAMPUS_THEME_FILES, CAMPUS_THEME_JSON, CAMPUS_THEME_NAME,
+    CAMPUS_THEME_SLUG, CAMPUS_THEME_STYLE_CSS, CAMPUS_THEME_VERSION,
 };
 pub use themejson::{
     generate_theme_css, generate_theme_css_with_variation, merge_theme_settings, parse_theme_json,

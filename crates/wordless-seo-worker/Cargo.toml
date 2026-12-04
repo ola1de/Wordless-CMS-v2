@@ -15,6 +15,7 @@ wordless-cms = { path = "../wordless-cms" }
 wordless-seo = { path = "../wordless-seo" }
 wordless-seo-core = { path = "../wordless-seo-core" }
 wordless-multisite = { path = "../wordless-multisite" }
+wordless-toggles = { path = "../wordless-toggles" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 worker = { workspace = true }

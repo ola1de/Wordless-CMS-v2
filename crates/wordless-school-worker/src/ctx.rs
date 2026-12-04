@@ -27,6 +27,15 @@ pub struct Ctx {
     /// tables stay network-wide in P12; only the site URL used in
     /// public pages is site-scoped for now.
     pub site_id: i64,
+    /// P3 Edu: mail secrets for the kernel mail service (read once
+    /// per request from the Worker env; never stored, never logged).
+    /// Empty locally — the mail service then runs in log-only test
+    /// mode (mock provider).
+    pub mail_secrets: wordless_mail::MailSecrets,
+    /// P3 Edu: payment secrets for fee webhooks (Paystack /
+    /// Flutterwave). Empty locally — only the mock provider verifies
+    /// without them.
+    pub payment_secrets: wordless_commerce::payments::PaymentSecrets,
 }
 
 impl Ctx {

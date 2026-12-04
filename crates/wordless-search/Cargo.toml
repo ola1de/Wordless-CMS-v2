@@ -1,0 +1,21 @@
+[package]
+name = "wordless-search"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Kernel 3: indexed search over wl_search_index / wl_search_tokens (migration 0027). A maintained inverted index — exact token and prefix range lookups on the (site_id, token) index, never a full-table scan of wp_posts / wl_products / wl_courses. Pure logic over wordless-db, cargo-testable on native targets."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

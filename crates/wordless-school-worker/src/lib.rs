@@ -24,6 +24,7 @@
 
 pub mod ctx;
 pub mod helpers;
+pub mod routes_p3_edu;
 pub mod routes_school;
 
 use std::collections::HashMap;
@@ -62,6 +63,23 @@ fn to_worker_response(resp: RouteResponse) -> Result<Response> {
         response.headers_mut().set(&name, &value)?;
     }
     Ok(response)
+}
+
+/// Read an optional secret from the Worker env (secret binding
+/// first, plain var as a fallback for local dev). Empty values
+/// become `None` — the mail service and the fee webhooks then
+/// report "not configured" instead of failing.
+fn opt_secret(env: &Env, name: &str) -> Option<String> {
+    env.secret(name)
+        .ok()
+        .map(|s| s.to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            env.var(name)
+                .ok()
+                .map(|s| s.to_string())
+                .filter(|s| !s.is_empty())
+        })
 }
 
 #[event(fetch)]
@@ -152,6 +170,23 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         user,
         db,
         site_id,
+        // P3 Edu: mail + payment secrets for this request only.
+        // Locally unset → mail runs in log-only test mode and only
+        // the mock fee provider verifies.
+        mail_secrets: wordless_mail::MailSecrets {
+            api_key: opt_secret(&env, "MAIL_API_KEY")
+                .or_else(|| opt_secret(&env, "EMAIL_API_KEY")),
+            smtp_password: opt_secret(&env, "MAIL_SMTP_PASSWORD"),
+            cf_api_token: opt_secret(&env, "MAIL_CF_API_TOKEN"),
+        },
+        payment_secrets: wordless_commerce::payments::PaymentSecrets {
+            paystack_secret_key: opt_secret(&env, "PAYSTACK_SECRET_KEY"),
+            flutterwave_secret_key: opt_secret(&env, "FLUTTERWAVE_SECRET_KEY"),
+            flutterwave_secret_hash: opt_secret(&env, "FLUTTERWAVE_SECRET_HASH"),
+            stripe_secret_key: None,
+            stripe_webhook_secret: None,
+            mock_webhook_secret: None,
+        },
     };
 
     let mut router: Router<Ctx> = Router::new();

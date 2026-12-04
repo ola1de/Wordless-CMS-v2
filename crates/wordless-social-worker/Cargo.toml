@@ -11,6 +11,8 @@ crate-type = ["cdylib", "rlib"]
 wordless-kernel = { path = "../wordless-kernel" }
 wordless-db = { path = "../wordless-db" }
 wordless-auth = { path = "../wordless-auth" }
+wordless-mail = { path = "../wordless-mail" }
+wordless-multisite = { path = "../wordless-multisite" }
 wordless-social = { path = "../wordless-social" }
 wordless-integrations = { path = "../wordless-integrations" }
 serde = { workspace = true }

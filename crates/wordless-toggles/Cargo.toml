@@ -1,0 +1,20 @@
+[package]
+name = "wordless-toggles"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Advanced Toggles (Package B): the one feature-flag / switch system for the OS — catalogue, per-site values with network defaults, dependencies, and per-request effect checks. Pure logic over wordless-db — no Worker types, cargo-testable on native targets. See docs/v3/06-toggles-contract.md."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

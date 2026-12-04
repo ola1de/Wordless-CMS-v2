@@ -55,7 +55,12 @@ pub const DEFAULT_THEME_AUTHOR: &str = "Wordless";
 /// NOTE: this is the *theme release* version (v1 `DEFAULT_THEME_VERSION`,
 /// from the style.css header). The theme.json `"version": 3` is the
 /// theme.json *schema* version — a different number.
-pub const DEFAULT_THEME_VERSION: &str = "0.7.0";
+/// 0.7.1 (2026-12-04, v3 menus): the default theme's style.css gains
+/// the menu layer — dropdowns, mega-menu panel, mobile bottom-sheet
+/// drawer, footer/side nav (07-menu-contract §7). The bump is the
+/// upgrade path: ensure_default_theme refreshes the stored row only
+/// when the bundled version is newer.
+pub const DEFAULT_THEME_VERSION: &str = "0.7.1";
 /// Option key holding the active theme's slug.
 pub const ACTIVE_THEME_OPTION: &str = "active_theme";
 
@@ -104,6 +109,189 @@ pub const DEFAULT_THEME_FILES: &[(&str, &str)] = &[
     (
         "parts/header.html",
         include_str!("../../../themes/wordless-default/parts/header.html"),
+    ),
+];
+
+/// Campus (P3): the Edu default theme, seeded alongside the default
+/// theme so a school site can activate it out of the box. Same
+/// built-in treatment as `wordless-default`: embedded with
+/// `include_str!`, served from the bundle (not R2), refreshed only
+/// when the bundled version is newer. Its `templates/course.html`
+/// and `templates/exam.html` are what make the Edu plugin's
+/// template check report `"theme"` instead of `"fallback"` when
+/// Campus is the active theme (contract 03 §6).
+pub const CAMPUS_THEME_SLUG: &str = "campus";
+pub const CAMPUS_THEME_NAME: &str = "Campus";
+pub const CAMPUS_THEME_VERSION: &str = "0.1.0";
+pub const CAMPUS_THEME_AUTHOR: &str = "Wordless";
+pub const CAMPUS_THEME_JSON: &str =
+    include_str!("../../../themes/campus/theme.json");
+pub const CAMPUS_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/campus/style.css");
+pub const CAMPUS_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/campus/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/campus/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/campus/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/campus/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/campus/templates/page.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/campus/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/campus/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/campus/templates/course.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/campus/templates/exam.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/campus/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/campus/parts/header.html"),
+    ),
+];
+
+/// Storefront (P4): the Market default theme, seeded alongside the
+/// default theme so a shop site can activate it out of the box. Same
+/// built-in treatment as Campus: embedded with `include_str!`,
+/// served from the bundle (not R2), refreshed only when the bundled
+/// version is newer. Its `templates/product.html` is what makes the
+/// Market plugin's template check report `"theme"` instead of
+/// `"fallback"` when Storefront is the active theme (contract 03 §6),
+/// and the renderer selects it for product pages
+/// (`TemplateKind::Product`).
+pub const STOREFRONT_THEME_SLUG: &str = "storefront";
+pub const STOREFRONT_THEME_NAME: &str = "Storefront";
+pub const STOREFRONT_THEME_VERSION: &str = "0.1.0";
+pub const STOREFRONT_THEME_AUTHOR: &str = "Wordless";
+pub const STOREFRONT_THEME_JSON: &str =
+    include_str!("../../../themes/storefront/theme.json");
+pub const STOREFRONT_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/storefront/style.css");
+pub const STOREFRONT_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/storefront/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/storefront/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/storefront/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/storefront/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/storefront/templates/page.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/storefront/templates/product.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/storefront/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/storefront/templates/single.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/storefront/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/storefront/parts/header.html"),
+    ),
+];
+
+/// Community (P4): the Socio default theme, seeded alongside the
+/// default theme so a community site can activate it out of the box.
+/// Same built-in treatment as Campus. Its `templates/profile.html`
+/// is what makes the Socio plugin's template check report `"theme"`
+/// instead of `"fallback"` when Community is the active theme
+/// (contract 03 §6); the public member/profile/group/activity pages
+/// link the active theme's stylesheet and take their colours from
+/// its tokens, and the theme styles the `profile-header`,
+/// `feed-column` and `member-directory` hooks.
+pub const COMMUNITY_THEME_SLUG: &str = "community";
+pub const COMMUNITY_THEME_NAME: &str = "Community";
+pub const COMMUNITY_THEME_VERSION: &str = "0.1.0";
+pub const COMMUNITY_THEME_AUTHOR: &str = "Wordless";
+pub const COMMUNITY_THEME_JSON: &str =
+    include_str!("../../../themes/community/theme.json");
+pub const COMMUNITY_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/community/style.css");
+pub const COMMUNITY_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/community/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/community/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/community/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/community/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/community/templates/page.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/community/templates/profile.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/community/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/community/templates/single.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/community/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/community/parts/header.html"),
     ),
 ];
 
@@ -384,6 +572,75 @@ fn default_theme_row(now: &str) -> ThemeRow {
     }
 }
 
+fn campus_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value =
+        serde_json::from_str(CAMPUS_THEME_JSON).expect("bundled campus theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{CAMPUS_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: CAMPUS_THEME_SLUG.to_string(),
+        name: CAMPUS_THEME_NAME.to_string(),
+        version: CAMPUS_THEME_VERSION.to_string(),
+        author: CAMPUS_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(CAMPUS_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
+fn storefront_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value = serde_json::from_str(STOREFRONT_THEME_JSON)
+        .expect("bundled storefront theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{STOREFRONT_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: STOREFRONT_THEME_SLUG.to_string(),
+        name: STOREFRONT_THEME_NAME.to_string(),
+        version: STOREFRONT_THEME_VERSION.to_string(),
+        author: STOREFRONT_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(STOREFRONT_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
+fn community_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value = serde_json::from_str(COMMUNITY_THEME_JSON)
+        .expect("bundled community theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{COMMUNITY_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: COMMUNITY_THEME_SLUG.to_string(),
+        name: COMMUNITY_THEME_NAME.to_string(),
+        version: COMMUNITY_THEME_VERSION.to_string(),
+        author: COMMUNITY_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(COMMUNITY_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
 /// Test-only row seeder (the refresh tests insert stale rows directly).
 #[cfg(test)]
 async fn insert_theme_row(db: &dyn Db, row: &ThemeRow) -> Result<(), WordlessError> {
@@ -452,22 +709,28 @@ async fn upsert_theme_row(db: &dyn Db, row: &ThemeRow) -> Result<(), WordlessErr
 /// downgraded, and customizer variations (stored as options, not in
 /// this row) are untouched.
 pub async fn ensure_default_theme(db: &dyn Db) -> Result<(), WordlessError> {
-    let count_row: Option<Row> = db
-        .query_one("SELECT COUNT(*) AS n FROM wl_themes", &[])
+    // Four built-in themes are seeded here: the default theme, Campus
+    // (P3, the Edu default), Storefront (P4, the Market default) and
+    // Community (P4, the Socio default). Each is inserted when its row
+    // is missing and refreshed only when the bundled version is
+    // newer — an owner who deleted a built-in theme gets it back,
+    // and a stale bundled copy is upgraded, but a newer row is
+    // never downgraded.
+    ensure_builtin_theme(db, default_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, campus_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, storefront_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, community_theme_row(&now_iso())).await?;
+    Ok(())
+}
+
+async fn ensure_builtin_theme(db: &dyn Db, row: ThemeRow) -> Result<(), WordlessError> {
+    let existing: Option<Row> = db
+        .query_one(
+            "SELECT version FROM wl_themes WHERE slug = ? AND source = 'builtin' LIMIT 1",
+            &[Param::Text(row.slug.clone())],
+        )
         .await?;
-    let count = count_row
-        .as_ref()
-        .map(|r| {
-            r.get("n").and_then(|n| n.as_i64()).unwrap_or_else(|| {
-                r.get("n")
-                    .and_then(|n| n.as_f64())
-                    .map(|f| f as i64)
-                    .unwrap_or(0)
-            })
-        })
-        .unwrap_or(0);
-    let row = default_theme_row(&now_iso());
-    if count == 0 {
+    let Some(existing) = existing else {
         // INSERT OR IGNORE: a concurrent seed must not fail the request.
         db.exec(
             "INSERT OR IGNORE INTO wl_themes
@@ -491,17 +754,8 @@ pub async fn ensure_default_theme(db: &dyn Db) -> Result<(), WordlessError> {
         )
         .await?;
         return Ok(());
-    }
-    let existing: Option<Row> = db
-        .query_one(
-            "SELECT version FROM wl_themes WHERE slug = ? AND source = 'builtin' LIMIT 1",
-            &[Param::Text(DEFAULT_THEME_SLUG.to_string())],
-        )
-        .await?;
-    let Some(existing) = existing else {
-        return Ok(());
     };
-    if compare_semver(DEFAULT_THEME_VERSION, &row_text(&existing, "version")) <= 0 {
+    if compare_semver(&row.version, &row_text(&existing, "version")) <= 0 {
         return Ok(());
     }
     db.exec(
@@ -514,7 +768,7 @@ pub async fn ensure_default_theme(db: &dyn Db) -> Result<(), WordlessError> {
             Param::Text(row.stylesheet_hash.clone()),
             Param::Text(row.version.clone()),
             Param::Text(row.updated_at.clone()),
-            Param::Text(DEFAULT_THEME_SLUG.to_string()),
+            Param::Text(row.slug.clone()),
         ],
     )
     .await?;
@@ -580,6 +834,33 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), DEFAULT_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
+    if row.slug == CAMPUS_THEME_SLUG {
+        // Built-in Campus (P3, Edu default): same bundle treatment.
+        let mut files: Vec<(String, String)> = CAMPUS_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), CAMPUS_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
+    if row.slug == STOREFRONT_THEME_SLUG {
+        // Built-in Storefront (P4, Market default): same bundle treatment.
+        let mut files: Vec<(String, String)> = STOREFRONT_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), STOREFRONT_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
+    if row.slug == COMMUNITY_THEME_SLUG {
+        // Built-in Community (P4, Socio default): same bundle treatment.
+        let mut files: Vec<(String, String)> = COMMUNITY_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), COMMUNITY_THEME_STYLE_CSS.to_string()));
         return Ok(files);
     }
     let prefix = format!("themes/{}/", row.slug);
@@ -827,6 +1108,60 @@ pub async fn import_theme(
             .collect(),
         files: sorted_files,
     })
+}
+
+/// The result of an automatic theme import (P1, 03-theme-contract.md
+/// §2.3): the kind is *derived* from the ZIP, never user-chosen.
+/// `report` is the block file list for block imports and the classic
+/// conversion report for classic imports.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoImportResult {
+    pub kind: String,
+    pub theme: ThemeRecord,
+    pub warnings: Vec<String>,
+    pub report: Value,
+}
+
+/// Import a theme from a ZIP upload, deriving the kind from the ZIP
+/// (P1, 03 §2.3 — fixes the v2 dropdown bug diagnosed 2026-11-21):
+/// the ZIP is extracted once, `theme.json` at the root means a block
+/// import, `style.css` without `theme.json` means a classic import
+/// (stylesheet imported, PHP analysed never executed). A ZIP with
+/// neither file fails with `theme_no_theme_files`. The import result
+/// message states which path was taken.
+pub async fn import_theme_auto(
+    db: &dyn Db,
+    store: &dyn ObjectStore,
+    filename: &str,
+    data: &[u8],
+    converter: Option<&dyn ConverterClient>,
+) -> Result<AutoImportResult, WordlessError> {
+    if !filename.to_lowercase().ends_with(".zip") {
+        return Err(bad_request("Theme import requires a .zip file."));
+    }
+    let extracted = extract_theme_zip(data)?;
+    if extracted.get("theme.json").is_some() {
+        let result = import_theme(db, store, filename, data, converter).await?;
+        return Ok(AutoImportResult {
+            kind: "block".to_string(),
+            theme: result.theme,
+            warnings: result.warnings,
+            report: json!({ "kind": "block-theme-import", "files": result.files }),
+        });
+    }
+    if extracted.get("style.css").is_some() {
+        let result = import_classic_theme(db, store, filename, data, converter).await?;
+        return Ok(AutoImportResult {
+            kind: "classic".to_string(),
+            theme: result.theme,
+            warnings: result.warnings,
+            report: serde_json::to_value(&result.report)
+                .unwrap_or(Value::Null),
+        });
+    }
+    Err(bad_request(
+        "This ZIP has no style.css or theme.json, so it cannot be imported as a theme.",
+    ))
 }
 
 /// P3: run the M11 auto-convert over an imported theme's PHP files.
@@ -1207,9 +1542,12 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(DEFAULT_THEME_VERSION, "0.7.0");
-        // The bundle matches the v1 repo copy (files embedded, not edited).
-        assert!(DEFAULT_THEME_STYLE_CSS.contains("Version: 0.7.0"));
+        assert_eq!(DEFAULT_THEME_VERSION, "0.7.1");
+        // The bundle matches the v1 repo copy except for the v3 menu
+        // layer in style.css (0.7.1: dropdowns, mega panel, mobile
+        // drawer) — a deliberate divergence; the generated theme.json
+        // CSS is still byte-identical to v1 (test below).
+        assert!(DEFAULT_THEME_STYLE_CSS.contains("Version: 0.7.1"));
         assert_eq!(DEFAULT_THEME_FILES.len(), 9);
     }
 
@@ -1235,9 +1573,15 @@ mod tests {
         let db = FakeDb::new();
         let store = FakeStore::new();
         let themes = block_on(list_themes(&db)).unwrap();
-        assert_eq!(themes.len(), 1);
-        assert_eq!(themes[0].slug, "wordless-default");
-        assert_eq!(themes[0].status, "active");
+        // Four built-ins are seeded: the default theme, Campus (P3,
+        // the Edu default), Storefront (P4, the Market default) and
+        // Community (P4, the Socio default), ordered by slug.
+        assert_eq!(themes.len(), 4);
+        assert_eq!(themes[0].slug, "campus");
+        assert_eq!(themes[1].slug, "community");
+        assert_eq!(themes[2].slug, "storefront");
+        assert_eq!(themes[3].slug, "wordless-default");
+        assert_eq!(themes[3].status, "active");
         let loaded = block_on(load_active_theme(&db, 1, &store, None)).unwrap();
         assert!(
             loaded
@@ -1250,6 +1594,125 @@ mod tests {
             .files
             .iter()
             .any(|(p, _)| p == "templates/single.html"));
+    }
+
+    #[test]
+    fn bundled_campus_theme_parses_cleanly_and_ships_edu_templates() {
+        let value: Value = serde_json::from_str(CAMPUS_THEME_JSON).unwrap();
+        let parsed = parse_theme_json(&value);
+        assert_eq!(parsed.version, 3);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        assert_eq!(CAMPUS_THEME_VERSION, "0.1.0");
+        assert!(CAMPUS_THEME_STYLE_CSS.contains("Version: 0.1.0"));
+        assert_eq!(CAMPUS_THEME_FILES.len(), 11);
+        let paths: Vec<&str> = CAMPUS_THEME_FILES.iter().map(|(p, _)| *p).collect();
+        assert!(paths.contains(&"templates/course.html"));
+        assert!(paths.contains(&"templates/exam.html"));
+        assert!(paths.contains(&"templates/home.html"));
+        // The home page carries the three Edu entry points
+        // (contract 03 §2.2): notice board, admissions banner,
+        // results-checker entry point.
+        let home = CAMPUS_THEME_FILES
+            .iter()
+            .find(|(p, _)| *p == "templates/home.html")
+            .unwrap()
+            .1;
+        assert!(home.contains("/school/admissions"));
+        assert!(home.contains("/school/results/check"));
+        assert!(home.contains("/school"));
+    }
+
+    #[test]
+    fn campus_theme_detail_reports_course_and_exam_templates() {
+        let db = FakeDb::new();
+        let store = FakeStore::new();
+        block_on(ensure_default_theme(&db)).unwrap();
+        let detail = block_on(get_theme_detail(&db, &store, "campus")).unwrap();
+        assert_eq!(detail.record.slug, "campus");
+        assert!(detail.files.contains_key("templates/course.html"));
+        assert!(detail.files.contains_key("templates/exam.html"));
+        assert!(detail.files.contains_key("templates/home.html"));
+    }
+
+    #[test]
+    fn bundled_storefront_theme_parses_cleanly_and_ships_product_template() {
+        let value: Value = serde_json::from_str(STOREFRONT_THEME_JSON).unwrap();
+        let parsed = parse_theme_json(&value);
+        assert_eq!(parsed.version, 3);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        assert_eq!(STOREFRONT_THEME_VERSION, "0.1.0");
+        assert!(STOREFRONT_THEME_STYLE_CSS.contains("Version: 0.1.0"));
+        assert_eq!(STOREFRONT_THEME_FILES.len(), 10);
+        let paths: Vec<&str> = STOREFRONT_THEME_FILES.iter().map(|(p, _)| *p).collect();
+        assert!(paths.contains(&"templates/product.html"));
+        assert!(paths.contains(&"templates/home.html"));
+        // The home page carries the shop and cart entry points
+        // (contract 03 §2.2): /shop and /shop/cart.
+        let home = STOREFRONT_THEME_FILES
+            .iter()
+            .find(|(p, _)| *p == "templates/home.html")
+            .unwrap()
+            .1;
+        assert!(home.contains("/shop"));
+        assert!(home.contains("/shop/cart"));
+        // Shop styling is token-driven, on the classes the Market
+        // renderer emits — no hardcoded colours.
+        assert!(STOREFRONT_THEME_STYLE_CSS.contains("ul.product-list"));
+        assert!(STOREFRONT_THEME_STYLE_CSS.contains(".price"));
+        assert!(STOREFRONT_THEME_STYLE_CSS.contains(".stock-out"));
+        assert!(!STOREFRONT_THEME_STYLE_CSS.contains("#1D4ED8"));
+    }
+
+    #[test]
+    fn storefront_theme_detail_reports_product_template() {
+        let db = FakeDb::new();
+        let store = FakeStore::new();
+        block_on(ensure_default_theme(&db)).unwrap();
+        let detail = block_on(get_theme_detail(&db, &store, "storefront")).unwrap();
+        assert_eq!(detail.record.slug, "storefront");
+        assert!(detail.files.contains_key("templates/product.html"));
+        assert!(detail.files.contains_key("templates/home.html"));
+    }
+
+    #[test]
+    fn bundled_community_theme_parses_cleanly_and_ships_profile_template() {
+        let value: Value = serde_json::from_str(COMMUNITY_THEME_JSON).unwrap();
+        let parsed = parse_theme_json(&value);
+        assert_eq!(parsed.version, 3);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        assert_eq!(COMMUNITY_THEME_VERSION, "0.1.0");
+        assert!(COMMUNITY_THEME_STYLE_CSS.contains("Version: 0.1.0"));
+        assert_eq!(COMMUNITY_THEME_FILES.len(), 10);
+        let paths: Vec<&str> = COMMUNITY_THEME_FILES.iter().map(|(p, _)| *p).collect();
+        assert!(paths.contains(&"templates/profile.html"));
+        assert!(paths.contains(&"templates/home.html"));
+        // The home page carries the three Socio entry points
+        // (contract 03 §2.2): members, groups, activity.
+        let home = COMMUNITY_THEME_FILES
+            .iter()
+            .find(|(p, _)| *p == "templates/home.html")
+            .unwrap()
+            .1;
+        assert!(home.contains("/members"));
+        assert!(home.contains("/groups"));
+        assert!(home.contains("/activity"));
+        // Community styling is token-driven, on the hooks the social
+        // pages emit — no hardcoded colours.
+        assert!(COMMUNITY_THEME_STYLE_CSS.contains(".profile-header"));
+        assert!(COMMUNITY_THEME_STYLE_CSS.contains(".feed-column"));
+        assert!(COMMUNITY_THEME_STYLE_CSS.contains(".member-directory"));
+        assert!(!COMMUNITY_THEME_STYLE_CSS.contains("#0F766E"));
+    }
+
+    #[test]
+    fn community_theme_detail_reports_profile_template() {
+        let db = FakeDb::new();
+        let store = FakeStore::new();
+        block_on(ensure_default_theme(&db)).unwrap();
+        let detail = block_on(get_theme_detail(&db, &store, "community")).unwrap();
+        assert_eq!(detail.record.slug, "community");
+        assert!(detail.files.contains_key("templates/profile.html"));
+        assert!(detail.files.contains_key("templates/home.html"));
     }
 
     #[test]
@@ -1296,19 +1759,56 @@ mod tests {
     }
 
     #[test]
-    fn rejects_block_import_without_theme_json() {
+    fn auto_import_derives_kind_from_the_zip() {
+        // P1 (03 §2.3): the kind is derived, never user-chosen. A
+        // ZIP with theme.json imports as a block theme; a ZIP with
+        // style.css but no theme.json imports as a classic theme
+        // (the old `import_theme` hard-error is gone); a ZIP with
+        // neither file fails with theme_no_theme_files.
         let db = FakeDb::new();
         let store = FakeStore::new();
-        let zip = zip_of(&[("style.css", BLOCK_ZIP_STYLE.as_bytes())]);
-        let err = block_on(import_theme(
+        let block = block_on(import_theme_auto(
             &db,
             &store,
-            "bad.zip",
-            &zip,
+            "test-block.zip",
+            &block_theme_zip(),
+            Some(&TestConverter),
+        ))
+        .unwrap();
+        assert_eq!(block.kind, "block");
+        assert_eq!(block.theme.slug, "test-block");
+
+        let db2 = FakeDb::new();
+        let store2 = FakeStore::new();
+        let classic_zip = zip_of(&[("style.css", BLOCK_ZIP_STYLE.as_bytes())]);
+        let classic = block_on(import_theme_auto(
+            &db2,
+            &store2,
+            "classic.zip",
+            &classic_zip,
+            Some(&TestConverter),
+        ))
+        .unwrap();
+        assert_eq!(classic.kind, "classic");
+        assert_eq!(classic.theme.slug, "test-block");
+        assert_eq!(classic.theme.kind, "classic");
+
+        let db3 = FakeDb::new();
+        let store3 = FakeStore::new();
+        let empty_zip = zip_of(&[("readme.txt", b"not a theme")]);
+        let err = block_on(import_theme_auto(
+            &db3,
+            &store3,
+            "empty.zip",
+            &empty_zip,
             Some(&TestConverter),
         ))
         .unwrap_err();
-        assert!(err.message.contains("theme.json"), "{}", err.message);
+        assert!(
+            err.message.contains("no style.css or theme.json"),
+            "{}",
+            err.message
+        );
     }
 
     #[test]

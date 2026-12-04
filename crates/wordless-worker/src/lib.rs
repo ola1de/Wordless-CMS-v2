@@ -16,8 +16,13 @@ pub mod context;
 pub mod converter_client;
 pub mod health;
 pub mod proxy;
+pub mod pwa;
 pub mod routes;
+pub mod routes_newplugins;
+pub mod routes_p2;
 pub mod routes_p3;
+pub mod routes_toggles;
+pub mod routes_np;
 pub mod routes_p6;
 pub mod routes_p11;
 pub mod routes_p12;
@@ -281,6 +286,39 @@ async fn serve_admin(req: &Request, env: &Env) -> Result<Response> {
     }
 }
 
+/// Toggles (docs/v3/06-toggles-contract.md §7): the maintenance /
+/// coming-soon page. Plain HTML with no theme dependency — the site
+/// may be mid-rebuild when this is served. Admins never see it: they
+/// can still sign in and use the admin.
+fn maintenance_page(site_name: &str, maintenance: bool) -> RouteResponse {
+    let (title, heading, text) = if maintenance {
+        (
+            "Maintenance",
+            "We will be back soon",
+            "This site is down for maintenance. Please check back in a little while.",
+        )
+    } else {
+        (
+            "Coming soon",
+            "Coming soon",
+            "This site is being built. Please check back soon.",
+        )
+    };
+    let html = format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title} — {site}</title><style>body{{font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;margin:0;color:#111827;background:#f9fafb;display:flex;min-height:100vh;align-items:center;justify-content:center}}main{{max-width:560px;padding:32px;text-align:center}}h1{{font-size:32px;line-height:1.2;margin:0 0 12px}}p{{font-size:16px;line-height:1.6;color:#374151;margin:0 0 8px}}a{{color:#1d4ed8}}</style></head><body><main><h1>{heading}</h1><p>{text}</p><p><a href=\"/admin\">Sign in to the admin</a></p></main></body></html>",
+        title = title,
+        site = site_name,
+        heading = heading,
+        text = text,
+    );
+    RouteResponse {
+        status: 503,
+        body: html.into_bytes(),
+        content_type: "text/html; charset=utf-8".to_string(),
+        extra_headers: Vec::new(),
+    }
+}
+
 #[event(fetch)]
 pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
     let url = req.url()?;
@@ -331,6 +369,12 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
     };
     let int_secrets = wordless_integrations::EnvSecrets {
         email_api_key: opt_secret(&env, "EMAIL_API_KEY"),
+        // Kernel mail service secrets. MAIL_API_KEY falls back to
+        // the legacy EMAIL_API_KEY so existing installs keep working.
+        mail_api_key: opt_secret(&env, "MAIL_API_KEY")
+            .or_else(|| opt_secret(&env, "EMAIL_API_KEY")),
+        mail_smtp_password: opt_secret(&env, "MAIL_SMTP_PASSWORD"),
+        mail_cf_api_token: opt_secret(&env, "MAIL_CF_API_TOKEN"),
         paystack_secret_key: payment_secrets.paystack_secret_key.clone(),
         flutterwave_secret_key: payment_secrets.flutterwave_secret_key.clone(),
         stripe_secret_key: payment_secrets.stripe_secret_key.clone(),
@@ -405,13 +449,19 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         }
     };
 
-    // P12: resolve the request to a site (header → subdomain →
-    // path prefix → main site 1). The admin header only counts when
-    // the caller is a logged-in user who can edit posts; a visitor
-    // cannot switch sites by sending a header. On any resolution
-    // error (e.g. a D1 that has not run migration 0018 yet) the
-    // request falls back to the main site rather than failing.
+    // P12: resolve the request to a site (header → claimed domain →
+    // subdomain → path prefix → main site 1). The admin header only
+    // counts when the caller is a logged-in user who can edit posts; a
+    // visitor cannot switch sites by sending a header. On any
+    // resolution error (e.g. a D1 that has not run migration 0018 yet)
+    // the request falls back to the main site rather than failing.
     let network_domain = opt_secret(&env, "WORDLESS_NETWORK_DOMAIN").unwrap_or_default();
+    // P2 (Domains): the platform domain subdomains live on
+    // (`wordless.site` by default; `WORDLESS_PLATFORM_DOMAIN` in
+    // wrangler vars). A claimed subdomain routes to its site; an old
+    // subdomain inside its 90-day rename window 301s (below).
+    let platform_domain = opt_secret(&env, "WORDLESS_PLATFORM_DOMAIN")
+        .unwrap_or_else(|| "wordless.site".to_string());
     let header_site = if user
         .as_ref()
         .map(|u| wordless_kernel::capabilities::user_can(u, "edit_posts"))
@@ -431,6 +481,7 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         &host,
         &path,
         &network_domain,
+        &platform_domain,
         header_site.as_deref(),
     )
     .await
@@ -441,11 +492,33 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
             slug: String::new(),
             status: "public".to_string(),
             stripped_path: path.clone(),
+            redirect_to: None,
         }
     });
     let site_id = resolution.site_id;
     let site_slug = resolution.slug;
     let site_archived = resolution.status == "archived";
+    // P2 (Domains): an old subdomain inside its 90-day rename window
+    // 301s to the new subdomain, keeping path + query. API and admin
+    // traffic never redirects — only public GETs.
+    if let Some(to_host) = &resolution.redirect_to {
+        if req.method() == worker::Method::Get
+            && !path.starts_with("/api")
+            && !path.starts_with("/admin")
+        {
+            let scheme = url.scheme();
+            let target = format!(
+                "{scheme}://{to_host}{path}{}",
+                if url.query().map(|q| !q.is_empty()).unwrap_or(false) {
+                    format!("?{}", url.query().unwrap_or_default())
+                } else {
+                    String::new()
+                }
+            );
+            let resp = RouteResponse::empty(301).with_header("Location", &target);
+            return to_worker_response(resp);
+        }
+    }
     // P12: archived sites refuse public rendering at the entry
     // (the API can still administer them, so /api/* passes through).
     if site_archived && !path.starts_with("/api") {
@@ -457,6 +530,54 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         return to_worker_response(resp);
     }
     let path = resolution.stripped_path;
+
+    // Toggles (contract 06 §7): maintenance / coming-soon mode.
+    // Visitors (anyone who cannot manage_options) get the page for
+    // every public request; /api/* and /admin/* always pass through
+    // so admins can still sign in and use the admin. Maintenance
+    // wins when both switches are on. The gate runs before the
+    // Cache API lookup, so a cached page never leaks through.
+    let is_admin = user
+        .as_ref()
+        .map(|u| wordless_kernel::capabilities::user_can(u, "manage_options"))
+        .unwrap_or(false);
+    if !is_admin && !path.starts_with("/api") && !path.starts_with("/admin") {
+        let maintenance = wordless_toggles::maintenance_enabled(db.as_ref(), site_id).await;
+        let coming_soon = if maintenance {
+            false
+        } else {
+            wordless_toggles::coming_soon_enabled(db.as_ref(), site_id).await
+        };
+        if maintenance || coming_soon {
+            let site_name: String = wordless_multisite::get_site_option(
+                db.as_ref(),
+                site_id,
+                "blogname",
+                "Wordless".to_string(),
+            )
+            .await
+            .unwrap_or_else(|_| "Wordless".to_string());
+            return to_worker_response(maintenance_page(&site_name, maintenance));
+        }
+    }
+    // Toggles (contract 06 §7): public API off refuses anonymous
+    // API calls, except sign-in, health, and the public login
+    // branding the sign-in page needs. Signed-in requests and public
+    // page rendering are unaffected.
+    if user.is_none()
+        && path.starts_with("/api/")
+        && path != "/api/auth/login"
+        && path != "/api/health"
+        && path != "/api/login-branding"
+        && !wordless_toggles::public_api_enabled(db.as_ref(), site_id).await
+    {
+        let resp = RouteResponse::json_error(
+            "public_api_disabled",
+            403,
+            "The public API is switched off for this site in Settings > Toggles. Sign in to use the admin API.",
+        );
+        return to_worker_response(resp);
+    }
 
     let mut query = HashMap::new();
     for (k, v) in url.query_pairs() {
@@ -520,6 +641,8 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         school,
         seo,
         woo_client,
+        // P2 (Domains): the platform domain, for subdomain claims.
+        platform_domain,
     };
 
     // Anonymous public GETs are cacheable; never cache API/admin/
@@ -549,6 +672,21 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
         }
     }
 
+    // Toggles (contract 06 §7): search indexing off adds noindex to
+    // public pages. This runs after routing, so it covers every
+    // public 200 including the fallback renderer. Pages already in
+    // the 60-second public cache keep their old headers until the
+    // cache expires — the same window as the maintenance gate.
+    if ctx.method == "GET"
+        && !ctx.path.starts_with("/api/")
+        && !ctx.path.starts_with("/admin")
+        && resp.status == 200
+        && !wordless_toggles::search_indexing_enabled(ctx.db.as_ref(), ctx.site_id).await
+    {
+        resp.extra_headers
+            .push(("X-Robots-Tag".to_string(), "noindex, nofollow".to_string()));
+    }
+
     // Record public 404s (the log strips query strings; the home page
     // itself is never a 404 even when ?p= misses). Never breaks the
     // response.
@@ -561,6 +699,15 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
             .unwrap_or_default();
         log_not_found(ctx.db.as_ref(), ctx.site_id, &ctx.path, &referrer).await;
     }
+
+    // New-plugins #2 (Analytics): record a public page view
+    // server-side — only a 200 HTML public GET, only while the
+    // Analytics plugin is active on the site, never for API/admin/
+    // logged-in traffic. Best-effort; never breaks the response.
+    // A page served from the 60 s public cache is not re-recorded
+    // (it returns before routing), so the dashboard counts rendered
+    // pages, not cache hits.
+    crate::routes_np::maybe_record_view(&ctx, resp.status, &resp.content_type).await;
 
     // Best-effort cache purge (post create/update, redirect creates).
     // A purge failure never fails the request — the entry expires
@@ -636,6 +783,50 @@ pub async fn scheduled(
         }
         Err(e) => {
             worker::console_error!("scheduled: publish sweep failed: {e}");
+        }
+    }
+    // Mail (Package B): drain due mail retries on the SAME trigger
+    // — no new cron trigger is added (the account is at 5/5 free
+    // triggers). A retry failure is logged, not retried here; the
+    // next tick picks the mail up again (backoff), and the dashboard
+    // can also retry on demand (POST /api/mail/retry-due).
+    let mail_secrets = wordless_mail::MailSecrets {
+        api_key: opt_secret(&env, "MAIL_API_KEY").or_else(|| opt_secret(&env, "EMAIL_API_KEY")),
+        smtp_password: opt_secret(&env, "MAIL_SMTP_PASSWORD"),
+        cf_api_token: opt_secret(&env, "MAIL_CF_API_TOKEN"),
+    };
+    match wordless_mail::process_due(
+        db.as_ref(),
+        &mail_secrets,
+        &wordless_integrations::WorkerHttpClient,
+        &wordless_kernel::time::now_iso(),
+    )
+    .await
+    {
+        Ok(outcome) if outcome.sent > 0 => {
+            worker::console_log!(
+                "scheduled: mail retry sent {} ({} still queued, {} failed)",
+                outcome.sent,
+                outcome.still_queued,
+                outcome.failed
+            );
+        }
+        Ok(_) => {}
+        Err(e) => {
+            worker::console_error!("scheduled: mail retry drain failed: {e}");
+        }
+    }
+    // New-plugins #2 (Notifications centre): a mail that failed all
+    // retries lands in the one inbox — once per failed queue row
+    // (the `notified` flag stops a notification per 5-minute tick).
+    // Same trigger, no new cron.
+    match wordless_notifications::notify_failed_mail_all(db.as_ref()).await {
+        Ok(0) => {}
+        Ok(n) => {
+            worker::console_log!("scheduled: notified {n} failed mail(s)");
+        }
+        Err(e) => {
+            worker::console_error!("scheduled: failed-mail notify failed: {e}");
         }
     }
     Ok(())

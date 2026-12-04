@@ -14,6 +14,8 @@ wordless-auth = { path = "../wordless-auth" }
 wordless-commerce = { path = "../wordless-commerce" }
 wordless-woocommerce = { path = "../wordless-woocommerce" }
 wordless-gateways = { path = "../wordless-gateways" }
+wordless-search = { path = "../wordless-search" }
+wordless-revisions = { path = "../wordless-revisions" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 worker = { workspace = true }

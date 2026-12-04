@@ -35,8 +35,9 @@ use wordless_kernel::time::now_ms;
 use wordless_render::pages::{layout, NavItem};
 use wordless_school::courses::{
     complete_lesson, create_course, create_lesson, delete_course, delete_lesson, drop_enrolment,
-    enrol, get_course, get_course_by_slug, get_enrolment, list_courses, list_enrolments,
-    list_lessons, update_course, update_lesson, UpdateCourseInput, UpdateLessonInput,
+    enrol, get_course, get_course_by_slug, get_enrolment, index_course, list_courses,
+    list_enrolments, list_lessons, snapshot_course, update_course, update_lesson,
+    UpdateCourseInput, UpdateLessonInput,
 };
 use wordless_school::exams::{
     certificate_for_attempt, close_expired_attempts, create_exam, delete_exam, get_attempt,
@@ -48,6 +49,8 @@ use wordless_school::questions::{
     create_bank, create_question, delete_bank, delete_question, get_bank, list_banks,
     list_questions, update_question, CreateQuestionInput, UpdateQuestionInput,
 };
+use wordless_revisions::{list_revisions, require_revision};
+use wordless_search::KIND_COURSE;
 use wordless_seo_core::head::{render_breadcrumbs_html, Breadcrumb};
 use wordless_seo_core::jsonld::course_json_ld;
 
@@ -56,14 +59,14 @@ use crate::helpers::{actor, ok, ok_json, page_param, parse_id, per_page_param};
 
 /// True when the acting user is a site administrator
 /// (`manage_options`).
-fn is_admin(ctx: &Ctx) -> bool {
+pub(crate) fn is_admin(ctx: &Ctx) -> bool {
     ctx.user()
         .map(|u| user_can(u, "manage_options"))
         .unwrap_or(false)
 }
 
 /// The acting user id, or `None` for anonymous.
-fn viewer(ctx: &Ctx) -> Option<i64> {
+pub(crate) fn viewer(ctx: &Ctx) -> Option<i64> {
     ctx.user().map(|u| u.id)
 }
 
@@ -95,6 +98,9 @@ pub fn register_school_routes(router: &mut Router<Ctx>) {
     register_attempt_routes(router);
     register_result_routes(router);
     register_public_school_routes(router);
+    // P3 Edu: the full school portal (admissions, students, academics,
+    // attendance, results portal, fees, people, notices, public pages).
+    crate::routes_p3_edu::register_p3_edu_routes(router);
 }
 
 fn register_course_routes(router: &mut Router<Ctx>) {
@@ -141,6 +147,10 @@ fn register_course_routes(router: &mut Router<Ctx>) {
                     .to_string();
                 let course =
                     create_course(ctx.db.as_ref(), actor(ctx), &title, &description).await?;
+                // Kernel 3: index the new course (best-effort). The
+                // school worker is single-site and `wl_courses` has
+                // no site column, so site_id is 1 here.
+                let _ = index_course(ctx.db.as_ref(), 1, &course).await;
                 ok(course, 201)
             })
         },
@@ -184,8 +194,33 @@ fn register_course_routes(router: &mut Router<Ctx>) {
                         .and_then(|v| v.as_str())
                         .map(|s| s.to_string()),
                 };
+                // Kernel 3: snapshot the pre-update course first, so
+                // the history holds what was replaced, with who/when.
+                // Best-effort: a failed snapshot must not block the save.
+                if let Some(existing) =
+                    get_course(ctx.db.as_ref(), id, viewer(ctx), is_admin(ctx)).await?
+                {
+                    let changed: Vec<&str> = [
+                        ("title", "title"),
+                        ("description", "description"),
+                        ("status", "status"),
+                    ]
+                    .iter()
+                    .filter(|(key, _)| body.get(*key).is_some())
+                    .map(|(_, label)| *label)
+                    .collect();
+                    let label = if changed.is_empty() {
+                        "Updated course".to_string()
+                    } else {
+                        format!("Changed {}", changed.join(", "))
+                    };
+                    let _ =
+                        snapshot_course(ctx.db.as_ref(), 1, actor(ctx), &label, &existing).await;
+                }
                 let course =
                     update_course(ctx.db.as_ref(), actor(ctx), id, &input, is_admin(ctx)).await?;
+                // Kernel 3: re-index after the update (best-effort).
+                let _ = index_course(ctx.db.as_ref(), 1, &course).await;
                 ok(course, 200)
             })
         },
@@ -201,12 +236,94 @@ fn register_course_routes(router: &mut Router<Ctx>) {
             Box::pin(async move {
                 let id = parse_id(ctx, "id", "course")?;
                 delete_course(ctx.db.as_ref(), actor(ctx), id, is_admin(ctx)).await?;
+                // Kernel 3: drop the course from the search index
+                // (best-effort). Its revisions stay as an audit trail.
+                let _ =
+                    wordless_search::remove_entity(ctx.db.as_ref(), 1, KIND_COURSE, id).await;
                 ok_json(json!({ "deleted": true, "id": id }), 200)
             })
         },
         RouteOptions {
             require_auth: false,
             capability: Some("edit_posts"),
+        },
+    );
+
+    // Kernel 3: course revision history. The list is the same
+    // generic entity-revision shape the main worker serves for
+    // products (`GET /api/revisions/:kind/:id`); restore applies the
+    // snapshot's title/description/status through `update_course`
+    // after snapshotting the current course as "Before restore".
+    // Admin only (`manage_options`).
+    router.get(
+        "/api/school/courses/:id/revisions",
+        |ctx| {
+            Box::pin(async move {
+                let id = parse_id(ctx, "id", "course")?;
+                let revisions =
+                    list_revisions(ctx.db.as_ref(), 1, wordless_revisions::KIND_COURSE, id, 50)
+                        .await?;
+                ok(revisions, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.post(
+        "/api/school/courses/:id/revisions/:rev/restore",
+        |ctx| {
+            Box::pin(async move {
+                let id = parse_id(ctx, "id", "course")?;
+                let rev_id = parse_id(ctx, "rev", "revision id")?;
+                let revision =
+                    require_revision(ctx.db.as_ref(), 1, rev_id).await?;
+                // A revision id is global: refuse a revision that
+                // belongs to another kind or entity, never apply it.
+                if revision.entity_kind != wordless_revisions::KIND_COURSE
+                    || revision.entity_id != id
+                {
+                    return Err(not_found(&format!("Revision {rev_id} not found.")));
+                }
+                let snapshot: Value = serde_json::from_str(&revision.snapshot_json)
+                    .map_err(|_| bad_request("Stored revision is not valid JSON."))?;
+                let input = UpdateCourseInput {
+                    title: snapshot
+                        .get("title")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    description: snapshot
+                        .get("description")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    status: snapshot
+                        .get("status")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                };
+                if let Some(current) =
+                    get_course(ctx.db.as_ref(), id, viewer(ctx), is_admin(ctx)).await?
+                {
+                    let _ = snapshot_course(
+                        ctx.db.as_ref(),
+                        1,
+                        actor(ctx),
+                        "Before restore",
+                        &current,
+                    )
+                    .await;
+                }
+                let course =
+                    update_course(ctx.db.as_ref(), actor(ctx), id, &input, is_admin(ctx)).await?;
+                let _ = index_course(ctx.db.as_ref(), 1, &course).await;
+                ok(course, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
         },
     );
 
@@ -652,6 +769,16 @@ fn register_exam_routes(router: &mut Router<Ctx>) {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(true),
                     question_ids: opt_i64_array(&body, "questionIds").unwrap_or_default(),
+                    term: body
+                        .get("term")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    session: body
+                        .get("session")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                 };
                 let exam = create_exam(
                     ctx.db.as_ref(),
@@ -709,6 +836,14 @@ fn register_exam_routes(router: &mut Router<Ctx>) {
                     question_ids: opt_i64_array(&body, "questionIds"),
                     status: body
                         .get("status")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    term: body
+                        .get("term")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    session: body
+                        .get("session")
                         .and_then(|v| v.as_str())
                         .map(|s| s.to_string()),
                 };
@@ -1003,6 +1138,25 @@ fn register_public_school_routes(router: &mut Router<Ctx>) {
                         .await?;
                 let settings = get_settings(ctx.db.as_ref(), ctx.site_id).await?;
                 let mut body = String::from("<h1>School</h1>\n<p>All courses.</p>\n");
+                // P3 Edu (Campus): the admissions banner, the notice
+                // board and the result-checker entry point live on
+                // the school home, above the course list.
+                body.push_str("<section class=\"admissions-banner\">\n<p><strong>Admissions are open.</strong> <a href=\"/school/admissions\">Apply for a place</a> &middot; <a href=\"/school/results/check\">Check a result</a></p>\n</section>\n");
+                if let Ok(notices) =
+                    wordless_school::people::list_notices(ctx.db.as_ref(), ctx.site_id, "students", None).await
+                {
+                    if !notices.is_empty() {
+                        body.push_str("<section class=\"notice-board\">\n<h2>Notice board</h2>\n<ul>\n");
+                        for n in notices.iter().take(5) {
+                            body.push_str(&format!(
+                                "<li><strong>{}</strong> &mdash; {}</li>\n",
+                                escape_html(&n.title),
+                                escape_html(&n.body),
+                            ));
+                        }
+                        body.push_str("</ul>\n</section>\n");
+                    }
+                }
                 // P10: visible breadcrumbs (Home → School).
                 let crumbs_html = render_breadcrumbs_html(
                     &wordless_seo_core::site::site_url(ctx.db.as_ref(), ctx.site_id).await?,
@@ -1034,7 +1188,7 @@ fn register_public_school_routes(router: &mut Router<Ctx>) {
                         "School",
                         &settings.site_title,
                         "All courses.",
-                        &[NavItem { title: "Home".to_string(), url: "/".to_string() }],
+                        &[NavItem::leaf("Home", "/")],
                         &body,
                         None,
                         None,
@@ -1149,8 +1303,8 @@ fn register_public_school_routes(router: &mut Router<Ctx>) {
                         &settings.site_title,
                         &course.description,
                         &[
-                            NavItem { title: "Home".to_string(), url: "/".to_string() },
-                            NavItem { title: "School".to_string(), url: "/school".to_string() },
+                            NavItem::leaf("Home", "/"),
+                            NavItem::leaf("School", "/school"),
                         ],
                         &body,
                         Some(&head_extra),
@@ -1195,8 +1349,8 @@ fn register_public_school_routes(router: &mut Router<Ctx>) {
                         &settings.site_title,
                         &format!("Certificate of completion for {}", cert.course_title),
                         &[
-                            NavItem { title: "Home".to_string(), url: "/".to_string() },
-                            NavItem { title: "School".to_string(), url: "/school".to_string() },
+                            NavItem::leaf("Home", "/"),
+                            NavItem::leaf("School", "/school"),
                         ],
                         &body,
                         Some(print_css),
