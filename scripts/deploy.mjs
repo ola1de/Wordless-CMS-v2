@@ -201,10 +201,10 @@ async function main() {
   // snapshot push handles text only), so a fresh clone / CI runner
   // has no icons until they are generated. Generate them here first
   // (pure-stdlib, deterministic) so `cargo test` can compile.
-  r = run("python3", ["scripts/gen-pwa-icons.py"], { stdio: "inherit" });
+  let r = run("python3", ["scripts/gen-pwa-icons.py"], { stdio: "inherit" });
   if (!r.ok) fail("`python3 scripts/gen-pwa-icons.py` failed. Fix the icon generator and retry.");
   ok("PWA icons generated");
-  let r = run("cargo", ["test", "--workspace", "--lib"], { stdio: "inherit" });
+  r = run("cargo", ["test", "--workspace", "--lib"], { stdio: "inherit" });
   if (!r.ok) fail("`cargo test --workspace --lib` failed. Fix the failing tests before deploying.");
   ok("Cargo tests pass");
   // v3 P1: the golden-site oracle (tests/golden) runs before any deploy —
