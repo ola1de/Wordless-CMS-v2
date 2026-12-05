@@ -196,6 +196,14 @@ async function main() {
   log(`  Deploying v2.0.0 to environment: ${env} (64 MiB limit per Worker)`);
 
   log("\n  0. Pre-deploy checks (cargo tests + golden sites + admin SPA + all six WASM builds + size gates)");
+  // v3 PWA icons: pwa.rs embeds icon-192.png / icon-512.png via
+  // include_bytes!, and the PNGs are generated (not committed — the
+  // snapshot push handles text only), so a fresh clone / CI runner
+  // has no icons until they are generated. Generate them here first
+  // (pure-stdlib, deterministic) so `cargo test` can compile.
+  r = run("python3", ["scripts/gen-pwa-icons.py"], { stdio: "inherit" });
+  if (!r.ok) fail("`python3 scripts/gen-pwa-icons.py` failed. Fix the icon generator and retry.");
+  ok("PWA icons generated");
   let r = run("cargo", ["test", "--workspace", "--lib"], { stdio: "inherit" });
   if (!r.ok) fail("`cargo test --workspace --lib` failed. Fix the failing tests before deploying.");
   ok("Cargo tests pass");
