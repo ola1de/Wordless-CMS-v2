@@ -1,739 +1,741 @@
 {
-  "sections": [
+ "sections": [
+  {
+   "id": "custom-css",
+   "name": "Add CSS",
+   "class": "custom-css",
+   "max_widgets": 1,
+   "show_add_element": false,
+   "widgets": [
     {
-      "id": "custom-css",
-      "name": "Add CSS",
-      "class": "custom-css",
-      "max_widgets": 1,
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "HTML99",
-          "kind": "html",
-          "title": "Add CSS",
-          "settings": {
-            "content": "/* Floating Sidebar Styling */\n.toc-sidebar {\n    position: fixed; \n    top: 100px; /* Positioning from the top of the viewport */\n    right: -300px; /* Initially off-screen */\n    width: 280px;\n    max-height: 70vh; /* Limit height to viewport height */\n    overflow-y: auto; /* Enable vertical scrolling */\n    background-color: #d3d3d3; /* Grey background color */\n    padding: 20px;\n    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);\n    transition: right 0.3s ease;\n    z-index: 1000;\n    border: 1px solid #ddd;\n    border-radius: 8px;\n}\n\n/* Show Sidebar when active */\n.toc-sidebar.active {\n    right: 0; /* Slide the sidebar into view */\n}\n\n/* TOC Toggle Button */\n.toc-toggle-btn {\n    position: fixed;\n    top: 100px; /* Align with the sidebar */\n    right: 10px;\n    background-color: #2d8bc9; /* Button color */\n    color: #fff; /* Text color */\n    padding: 10px;\n    cursor: pointer;\n    z-index: 1001;\n    border-radius: 4px;\n    font-size: 16px;\n}\n\n/* Hover effect for TOC Toggle Button */\n.toc-toggle-btn:hover {\n    background-color: #55a5d9; /* Darker shade on hover */\n}\n\n/* TOC Container and List Styling */\n.toc-container h2 {\n    font-size: 1.2em; /* Heading font size */\n    margin-bottom: 10px; /* Space below heading */\n    color: #333; /* Heading color */\n}\n\n.toc-container ul {\n    list-style-type: decimal; /* Numbered list */\n    padding-left: 20px; /* Adjust for number spacing */\n    margin: 0;\n}\n\n/* Style each TOC list item */\n.toc-container li {\n    margin-bottom: 8px; /* Space between items */\n}\n\n/* TOC link styling */\n.toc-container a {\n    color: #3498db; /* Link color */\n    text-decoration: none; /* No underline */\n    font-size: 1em; /* Link font size */\n    display: block;\n}\n\n/* Hover effect for TOC links */\n.toc-container a:hover {\n    text-decoration: underline; /* Underline on hover */\n}\n\n/* Smooth scrolling adjustment */\n.toc-sidebar.active {\n    right: 0;\n    overflow-y: auto; /* Scrolls within the sidebar */\n    scrollbar-width: thin;\n}\n\n/* Responsive Adjustment for larger screens */\n@media (min-width: 768px) {\n    .toc-sidebar, .toc-toggle-btn {\n        display: none; /* Hide ToC sidebar and button on larger screens */\n    }\n}\n\n\n\n\n/* Replace all old Twitter icons with the alphabet letter \"𝕏\" */\n[class*=\"fa-twitter\"]:before,\n[class*=\"fa-twitter\"]::before,\n.fa.fa-twitter:before,\n.fa.fa-twitter::before {\n    content: \"𝕏\";  /* Replace with the letter 𝕏 */\n    font-family: inherit;  /* Use the existing font-family */\n    font-weight: bold;  /* Make the 𝕏 bold to stand out (optional) */\n}"
-          },
-          "locked": true,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "running-text",
-      "name": "running-text",
-      "class": "running-text",
-      "max_widgets": 1,
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "HTML77",
-          "kind": "html",
-          "title": "Notification",
-          "settings": {
-            "content": "<div id='news'>\n<div id='ltsposts'></div>\n</div>\n<script type='text/javascript'>\n//<![CDATA[\n$(document).ready(function(){numpostx=10;$.ajax({url:'/feeds/posts/default?alt=json-in-script&max-results='+numpostx+'',type:'get',dataType:\"jsonp\",success:function(data){var posturl,posttitle,skeleton='',entry=data.feed.entry;if(entry!==undefined){skeleton=\"<ul>\";for(var i=0;i<entry.length;i++){for(var j=0;j<entry[i].link.length;j++)\n{if(entry[i].link[j].rel==\"alternate\")\n{posturl=entry[i].link[j].href;break}}\nposttitle=entry[i].title.$t;skeleton+='<li><a href=\"'+posturl+'\">'+posttitle+'</a></li>'}\nskeleton+='</ul>';$('#ltsposts').html(skeleton);function tick(){$('#ltsposts li:first').slideUp(function(){$(this).appendTo($('#ltsposts ul')).slideDown()})}\nsetInterval(function(){tick()},3000)}else{$('#ltsposts').html('<span>No result!</span>')}},error:function(){$('#ltsposts').html('<strong>Error Loading Feed!</strong>')}})})\n//]]>\n</script>"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "menu-mobile",
-      "name": "menu-mobile",
-      "class": "menu-mobile",
-      "max_widgets": 1,
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "Label7",
-          "kind": "labels",
-          "title": "Label Mobile",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "Crypto,Educational,Fashion,Health & Fitness,Scholarships,Tech,Tips",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "FREQUENCY"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        }
-      ]
-    },
-    {
-      "id": "side-mobile",
-      "name": "side-mobile",
-      "class": "side-mobile",
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "Label3",
-          "kind": "labels",
-          "title": "News Category",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "News",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "FREQUENCY"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        },
-        {
-          "id": "LinkList2",
-          "kind": "link-list",
-          "title": "Service",
-          "settings": {
-            "links": "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html\nTerms and Conditions, /p/terms-and-conditions.html\nPhotography, /search/label/Photography\nNature, /search/label/Nature\nFood, /search/label/Food\nAdventure, /search/label/Adventure\nPinterest, #\nWhatsapp, #",
-            "shownum": 3,
-            "sorting": "NONE"
-          },
-          "locked": false,
-          "blogger_type": "LinkList"
-        }
-      ]
-    },
-    {
-      "id": "header-logo",
-      "name": "header-logo",
-      "class": "header-logo",
-      "max_widgets": 1,
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "Header1",
-          "kind": "header",
-          "title": "My Azura Nook (Header)",
-          "settings": {
-            "imagePlacement": "REPLACE",
-            "imageUrl": "/assets/images/azura-nook-header.png",
-            "logoHeight": 98,
-            "logoWidth": 550,
-            "sectionWidth": 150,
-            "shrinkToFit": false,
-            "useImage": true
-          },
-          "locked": true,
-          "blogger_type": "Header"
-        }
-      ]
-    },
-    {
-      "id": "header-ads",
-      "name": "header-ads",
-      "class": "header-ads",
-      "max_widgets": 1,
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "HTML1",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode iklan samping header 728x90 di sini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "navbar-first",
-      "name": "navbar-first",
-      "class": "navbar-first",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "Label2",
-          "kind": "labels",
-          "title": "Label",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "Crypto,Fashion,Health & Fitness,Scholarships,Tech",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "ALPHA"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        }
-      ]
-    },
-    {
-      "id": "navbar-second",
-      "name": "navbar-second",
-      "class": "navbar-second",
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "Label4",
-          "kind": "labels",
-          "title": "Label",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "Crypto,Educational,Fashion,Health & Fitness,Scholarships,Tech,Tips",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "ALPHA"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        }
-      ]
-    },
-    {
-      "id": "top-ads",
-      "name": "top-ads",
-      "class": "top-ads",
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "HTML2",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": ""
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "top-ads-mobile",
-      "name": "top-ads-mobile",
-      "class": "top-ads-mobile",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML11",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan mobile 728x90 taruh disini -->"
-          },
-          "locked": true,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "top-popular",
-      "name": "top-popular",
-      "class": "top-popular",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "PopularPosts1",
-          "kind": "popular-posts",
-          "title": "Trending",
-          "settings": {
-            "count": 5,
-            "showSnippets": true,
-            "showThumbnails": true,
-            "timeRange": "LAST_WEEK"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        }
-      ]
-    },
-    {
-      "id": "indeks",
-      "name": "indeks",
-      "class": "indeks",
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "Label5",
-          "kind": "labels",
-          "title": "News Index",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "Scholarships",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "FREQUENCY"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        }
-      ]
-    },
-    {
-      "id": "main",
-      "name": "main",
-      "class": "main",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML32",
-          "kind": "html",
-          "title": "Slider",
-          "settings": {
-            "content": ""
-          },
-          "locked": true,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "Label8",
-          "kind": "labels",
-          "title": "Most Popular Tags",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "Crypto,Educational,Fashion,Health & Fitness,Scholarships,Tech,Tips",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "FREQUENCY"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        },
-        {
-          "id": "Blog1",
-          "kind": "blog-posts",
-          "title": "Blog Posts",
-          "settings": {
-            "authorLabel": "By",
-            "commentLabel": "Comments",
-            "dateFormat": "MMM d, yyyy",
-            "postLabelsLabel": "Tags",
-            "postsPerAd": 1,
-            "reactionsLabel": "",
-            "showAuthor": true,
-            "showAuthorProfile": true,
-            "showBacklinks": false,
-            "showCommentLink": false,
-            "showDateHeader": true,
-            "showInlineAds": false,
-            "showLabels": true,
-            "showLocation": false,
-            "showReactions": false,
-            "showShareButtons": true,
-            "showTimestamp": true,
-            "style.layout": "1x1",
-            "style.unittype": "TextAndImage"
-          },
-          "locked": true,
-          "blogger_type": "Blog"
-        }
-      ]
-    },
-    {
-      "id": "sidebar-desk",
-      "name": "sidebar-desk",
-      "class": "sidebar-desk",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML4",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "Label1",
-          "kind": "labels",
-          "title": "Most Popular Tags",
-          "settings": {
-            "display": "LIST",
-            "selectedLabelsList": "Crypto,Educational,Health & Fitness,Scholarships,Tech,Tips",
-            "showCounts": false,
-            "showType": "USER_SELECTED",
-            "sorting": "FREQUENCY"
-          },
-          "locked": false,
-          "blogger_type": "Label"
-        },
-        {
-          "id": "HTML5",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "PopularPosts2",
-          "kind": "popular-posts",
-          "title": "Trending",
-          "settings": {
-            "count": 10,
-            "showSnippets": false,
-            "showThumbnails": true,
-            "timeRange": "LAST_WEEK"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        }
-      ]
-    },
-    {
-      "id": "sidebar",
-      "name": "sidebar",
-      "class": "sidebar",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML6",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML813",
-          "kind": "html",
-          "title": "Educational",
-          "settings": {
-            "content": "Educational"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML811",
-          "kind": "html",
-          "title": "Health &amp; Fitness",
-          "settings": {
-            "content": "Health & Fitness"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML81",
-          "kind": "html",
-          "title": "Sponsored",
-          "settings": {
-            "content": "Sponsored"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML12",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML912",
-          "kind": "html",
-          "title": "Fashion",
-          "settings": {
-            "content": "Fashion"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML812",
-          "kind": "html",
-          "title": "Tech",
-          "settings": {
-            "content": "Tech"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML82",
-          "kind": "html",
-          "title": "Scholarships",
-          "settings": {
-            "content": "Scholarships"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML820",
-          "kind": "html",
-          "title": "Crypto",
-          "settings": {
-            "content": "Crypto"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML3",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "PopularPosts3",
-          "kind": "popular-posts",
-          "title": "Most Popular Updates",
-          "settings": {
-            "count": 5,
-            "showSnippets": false,
-            "showThumbnails": false,
-            "timeRange": "LAST_WEEK"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        },
-        {
-          "id": "HTML9",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "sidebar-post-desk",
-      "name": "sidebar-post-desk",
-      "class": "sidebar-post-desk",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML7",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML91",
-          "kind": "html",
-          "title": "Sponsored",
-          "settings": {
-            "content": "Sponsored"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML10",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini -->"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "HTML92",
-          "kind": "html",
-          "title": "Educational",
-          "settings": {
-            "content": "Educational"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "sidebar-post",
-      "name": "sidebar-post",
-      "class": "sidebar-post",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML14",
-          "kind": "html",
-          "title": "Scholarships",
-          "settings": {
-            "content": "Scholarships"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        },
-        {
-          "id": "PopularPosts4",
-          "kind": "popular-posts",
-          "title": "Most Popular Updates",
-          "settings": {
-            "count": 5,
-            "showSnippets": false,
-            "showThumbnails": true,
-            "timeRange": "LAST_WEEK"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        },
-        {
-          "id": "HTML8",
-          "kind": "html",
-          "title": "Iklan",
-          "settings": {
-            "content": "<!-- Kode Iklan 300x250, taruh disini --><a href=\"###/\" target=\"_blank\"><img src=\"###\" /></a>"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
-    },
-    {
-      "id": "populertab1",
-      "name": "populertab1",
-      "class": "populer",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "PopularPosts11",
-          "kind": "popular-posts",
-          "title": "Popular this week",
-          "settings": {
-            "count": 10,
-            "showSnippets": true,
-            "showThumbnails": true,
-            "timeRange": "LAST_WEEK"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        }
-      ]
-    },
-    {
-      "id": "populertab2",
-      "name": "populertab2",
-      "class": "populer",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "PopularPosts12",
-          "kind": "popular-posts",
-          "title": "Popular this month",
-          "settings": {
-            "count": 10,
-            "showSnippets": true,
-            "showThumbnails": true,
-            "timeRange": "LAST_MONTH"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        }
-      ]
-    },
-    {
-      "id": "populertab3",
-      "name": "populertab3",
-      "class": "populer",
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "PopularPosts13",
-          "kind": "popular-posts",
-          "title": "Popular this year",
-          "settings": {
-            "count": 10,
-            "showSnippets": true,
-            "showThumbnails": true,
-            "timeRange": "LAST_YEAR"
-          },
-          "locked": false,
-          "blogger_type": "PopularPosts"
-        }
-      ]
-    },
-    {
-      "id": "footer1",
-      "name": "footer1",
-      "class": "footer1",
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "Image1",
-          "kind": "image",
-          "title": "Azura Nook | Eyes in the Sky",
-          "settings": {
-            "caption": "Azura Nook | Eyes in the Sky",
-            "displayHeight": 98,
-            "displayWidth": 550,
-            "imageUrl": "/assets/images/azura-nook-header.png",
-            "linkUrl": "/",
-            "sectionWidth": 150,
-            "shrinkToFit": false
-          },
-          "locked": false,
-          "blogger_type": "Image"
-        },
-        {
-          "id": "LinkList3",
-          "kind": "link-list",
-          "title": "Connect With Us",
-          "settings": {
-            "links": "<i class=\"fa fa-facebook\"></i>Facebook, https://www.facebook.com/Azuranook\n<i class=\"fa fa-instagram\"></i>Instagram, https://www.instagram.com/Azuranook\n<i class=\"fa fa-pinterest\"></i>Pinterest, https://www.pinterest.com/Azuranook\n<i class=\"fa fa-twitter\"></i>Twitter, https://twitter.com/Azuranook\n<i class=\"fa fa-play\"></i>YouTube, https://www.youtube.com/Azuranook\nLinkedIn, #\nTiktok, https://www.tiktok.com/azuranook\nWhatsapp, #\nLinkedIn, https://www.linkedin.com/in/azuranook\nPinterest, #",
-            "shownum": 5,
-            "sorting": "NONE"
-          },
-          "locked": false,
-          "blogger_type": "LinkList"
-        }
-      ]
-    },
-    {
-      "id": "footer3",
-      "name": "footer3",
-      "class": "footer3",
-      "show_add_element": false,
-      "widgets": [
-        {
-          "id": "LinkList1",
-          "kind": "link-list",
-          "title": "Services",
-          "settings": {
-            "links": "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html\nTerms and Conditions, /p/terms-and-conditions.html\nYoutube, #\nLinkedIn, #\nLinkedIn, #\nTiktok, #\nWhatsapp, #\nLinkedIn, #\nPinterest, #",
-            "shownum": 3,
-            "sorting": "NONE"
-          },
-          "locked": false,
-          "blogger_type": "LinkList"
-        }
-      ]
-    },
-    {
-      "id": "breakingnews",
-      "name": "breakingnews",
-      "class": "breakingnews",
-      "max_widgets": 5,
-      "show_add_element": true,
-      "widgets": [
-        {
-          "id": "HTML17",
-          "kind": "html",
-          "title": "Crypto",
-          "settings": {
-            "content": "<div class=\"runningtext\"><div class='spinner3'></div>\n<script>//<![CDATA[\nfunction RecentPostsScrollerv2(json){\nvar sHeadLines;\nvar sPostURL;\nvar objPost;\nvar sMoqueeHTMLStart;\nvar sMoqueeHTMLEnd;\nvar sPoweredBy;\nvar sHeadlineTerminator;\nvar sPostLinkLocation;\ntry\n{sMoqueeHTMLStart = \"\\<marquee onmouseover=\\\"this.stop();\\\" onmouseout=\\\"this.start();\\\" \";\nif( nWidth){sMoqueeHTMLStart = sMoqueeHTMLStart + \" width = \\\"\" + nWidth + \"%\\\"\";}else{sMoqueeHTMLStart = sMoqueeHTMLStart + \" width = \\\"100%\\\"\";}if( nScrollDelay){sMoqueeHTMLStart = sMoqueeHTMLStart + \" scrolldelay = \\\"\" + nScrollDelay + \"\\\"\";\n}if(sDirection){sMoqueeHTMLStart = sMoqueeHTMLStart + \" direction = \\\"\" + sDirection + \"\\\"\";\nif(sDirection == \"left\" || sDirection ==\"right\")\n{//For left and right directions seperate the headilnes by two spaces.\nsHeadlineTerminator = \"&nbsp;&nbsp;\";}else{//For down and up directions seperate headlines by new line\nsHeadlineTerminator = \"\\<br/\\>\";}}if(sOpenLinkLocation ==\"N\")\n{sPostLinkLocation = \" target= \\\"_blank\\\" \";}else{sPostLinkLocation = \" \";}\nsMoqueeHTMLEnd = \"\\</MARQUEE\\>\"\nsHeadLines = \"\";for(var nFeedCounter = 0; nFeedCounter < nMaxPosts; nFeedCounter++)\n{objPost = json.feed.entry[nFeedCounter];for (var nCounter = 0; nCounter < objPost.link.length; nCounter++){if (objPost.link[nCounter].rel == 'alternate'){sPostURL = objPost.link[nCounter].href;\nbreak;}}sHeadLines = sHeadLines + \"\\<b\\>\"+sBulletChar+\"\\</b\\> \\<a \" + sPostLinkLocation + \" href=\\\"\" + sPostURL + \"\\\">\" + objPost.title.$t + \"\\</a\\>\" + sHeadlineTerminator;\n}document.write(sMoqueeHTMLStart + sHeadLines + sMoqueeHTMLEnd )}catch(exception)\n{alert(exception);}}//]]></script>\n<script> var nMaxPosts = 10; var sBgColor; var nWidth; var nScrollDelay = 180; var sDirection=\"left\"; var sOpenLinkLocation=\"Y\"; var sBulletChar=\"\"; </script> <script src=\"/feeds/posts/default?alt=json-in-script&amp;callback=RecentPostsScrollerv2\"></script></div>"
-          },
-          "locked": false,
-          "blogger_type": "HTML"
-        }
-      ]
+     "id": "HTML99",
+     "kind": "html",
+     "title": "Add CSS",
+     "settings": {
+      "content": "/* Floating Sidebar Styling */\n.toc-sidebar {\n    position: fixed; \n    top: 100px; /* Positioning from the top of the viewport */\n    right: -300px; /* Initially off-screen */\n    width: 280px;\n    max-height: 70vh; /* Limit height to viewport height */\n    overflow-y: auto; /* Enable vertical scrolling */\n    background-color: #d3d3d3; /* Grey background color */\n    padding: 20px;\n    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);\n    transition: right 0.3s ease;\n    z-index: 1000;\n    border: 1px solid #ddd;\n    border-radius: 8px;\n}\n\n/* Show Sidebar when active */\n.toc-sidebar.active {\n    right: 0; /* Slide the sidebar into view */\n}\n\n/* TOC Toggle Button */\n.toc-toggle-btn {\n    position: fixed;\n    top: 100px; /* Align with the sidebar */\n    right: 10px;\n    background-color: #2d8bc9; /* Button color */\n    color: #fff; /* Text color */\n    padding: 10px;\n    cursor: pointer;\n    z-index: 1001;\n    border-radius: 4px;\n    font-size: 16px;\n}\n\n/* Hover effect for TOC Toggle Button */\n.toc-toggle-btn:hover {\n    background-color: #55a5d9; /* Darker shade on hover */\n}\n\n/* TOC Container and List Styling */\n.toc-container h2 {\n    font-size: 1.2em; /* Heading font size */\n    margin-bottom: 10px; /* Space below heading */\n    color: #333; /* Heading color */\n}\n\n.toc-container ul {\n    list-style-type: decimal; /* Numbered list */\n    padding-left: 20px; /* Adjust for number spacing */\n    margin: 0;\n}\n\n/* Style each TOC list item */\n.toc-container li {\n    margin-bottom: 8px; /* Space between items */\n}\n\n/* TOC link styling */\n.toc-container a {\n    color: #3498db; /* Link color */\n    text-decoration: none; /* No underline */\n    font-size: 1em; /* Link font size */\n    display: block;\n}\n\n/* Hover effect for TOC links */\n.toc-container a:hover {\n    text-decoration: underline; /* Underline on hover */\n}\n\n/* Smooth scrolling adjustment */\n.toc-sidebar.active {\n    right: 0;\n    overflow-y: auto; /* Scrolls within the sidebar */\n    scrollbar-width: thin;\n}\n\n/* Responsive Adjustment for larger screens */\n@media (min-width: 768px) {\n    .toc-sidebar, .toc-toggle-btn {\n        display: none; /* Hide ToC sidebar and button on larger screens */\n    }\n}\n\n\n\n\n/* Replace all old Twitter icons with the alphabet letter \"𝕏\" */\n[class*=\"fa-twitter\"]:before,\n[class*=\"fa-twitter\"]::before,\n.fa.fa-twitter:before,\n.fa.fa-twitter::before {\n    content: \"𝕏\";  /* Replace with the letter 𝕏 */\n    font-family: inherit;  /* Use the existing font-family */\n    font-weight: bold;  /* Make the 𝕏 bold to stand out (optional) */\n}"
+     },
+     "locked": true,
+     "blogger_type": "HTML"
     }
-  ]
+   ]
+  },
+  {
+   "id": "running-text",
+   "name": "running-text",
+   "class": "running-text",
+   "max_widgets": 1,
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "HTML77",
+     "kind": "html",
+     "title": "Notification",
+     "settings": {
+      "content": "<div id='news'>\n<div id='ltsposts'></div>\n</div>\n<script type='text/javascript'>\n//<![CDATA[\n$(document).ready(function(){numpostx=10;$.ajax({url:'/feeds/posts/default?alt=json-in-script&max-results='+numpostx+'',type:'get',dataType:\"jsonp\",success:function(data){var posturl,posttitle,skeleton='',entry=data.feed.entry;if(entry!==undefined){skeleton=\"<ul>\";for(var i=0;i<entry.length;i++){for(var j=0;j<entry[i].link.length;j++)\n{if(entry[i].link[j].rel==\"alternate\")\n{posturl=entry[i].link[j].href;break}}\nposttitle=entry[i].title.$t;skeleton+='<li><a href=\"'+posturl+'\">'+posttitle+'</a></li>'}\nskeleton+='</ul>';$('#ltsposts').html(skeleton);function tick(){$('#ltsposts li:first').slideUp(function(){$(this).appendTo($('#ltsposts ul')).slideDown()})}\nsetInterval(function(){tick()},3000)}else{$('#ltsposts').html('<span>No result!</span>')}},error:function(){$('#ltsposts').html('<strong>Error Loading Feed!</strong>')}})})\n//]]>\n</script>"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "menu-mobile",
+   "name": "menu-mobile",
+   "class": "menu-mobile",
+   "max_widgets": 1,
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "Label7",
+     "kind": "labels",
+     "title": "Label Mobile",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "Crypto,Educational,Fashion,Health & Fitness,Scholarships,Tech,Tips",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "FREQUENCY"
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    }
+   ]
+  },
+  {
+   "id": "side-mobile",
+   "name": "side-mobile",
+   "class": "side-mobile",
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "Label3",
+     "kind": "labels",
+     "title": "News Category",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "News",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "FREQUENCY"
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    },
+    {
+     "id": "LinkList2",
+     "kind": "link-list",
+     "title": "Service",
+     "settings": {
+      "links": "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html\nTerms and Conditions, /p/terms-and-conditions.html\nPhotography, /search/label/Photography\nNature, /search/label/Nature\nFood, /search/label/Food\nAdventure, /search/label/Adventure\nPinterest, #\nWhatsapp, #",
+      "shownum": 3,
+      "sorting": "NONE"
+     },
+     "locked": false,
+     "blogger_type": "LinkList"
+    }
+   ]
+  },
+  {
+   "id": "header-logo",
+   "name": "header-logo",
+   "class": "header-logo",
+   "max_widgets": 1,
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "Header1",
+     "kind": "header",
+     "title": "My Azura Nook (Header)",
+     "settings": {
+      "imagePlacement": "REPLACE",
+      "imageUrl": "/assets/images/azura-nook-header.png",
+      "logoHeight": 98,
+      "logoWidth": 550,
+      "sectionWidth": 150,
+      "shrinkToFit": false,
+      "useImage": true
+     },
+     "locked": true,
+     "blogger_type": "Header"
+    }
+   ]
+  },
+  {
+   "id": "header-ads",
+   "name": "header-ads",
+   "class": "header-ads",
+   "max_widgets": 1,
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "HTML1",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "<!-- Kode iklan samping header 728x90 di sini -->"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "navbar-first",
+   "name": "navbar-first",
+   "class": "navbar-first",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "Label2",
+     "kind": "labels",
+     "title": "Label",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "Crypto,Fashion,Tech",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "ALPHA",
+      "leadLink": "Latest Update, /"
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    }
+   ]
+  },
+  {
+   "id": "navbar-second",
+   "name": "navbar-second",
+   "class": "navbar-second",
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "Label4",
+     "kind": "labels",
+     "title": "Label",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "Tips,Crypto,Educational,Fashion,Tech",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "ALPHA",
+      "hashtag": true
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    }
+   ]
+  },
+  {
+   "id": "top-ads",
+   "name": "top-ads",
+   "class": "top-ads",
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "HTML2",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "top-ads-mobile",
+   "name": "top-ads-mobile",
+   "class": "top-ads-mobile",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML11",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": true,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "top-popular",
+   "name": "top-popular",
+   "class": "top-popular",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "PopularPosts1",
+     "kind": "popular-posts",
+     "title": "Trending",
+     "settings": {
+      "count": 5,
+      "showSnippets": true,
+      "showThumbnails": true,
+      "timeRange": "LAST_WEEK"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    }
+   ]
+  },
+  {
+   "id": "indeks",
+   "name": "indeks",
+   "class": "indeks",
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "Label5",
+     "kind": "labels",
+     "title": "News Index",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "Scholarships",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "FREQUENCY"
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    }
+   ]
+  },
+  {
+   "id": "main",
+   "name": "main",
+   "class": "main",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML32",
+     "kind": "html",
+     "title": "Slider",
+     "settings": {
+      "content": ""
+     },
+     "locked": true,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "Label8",
+     "kind": "labels",
+     "title": "Most Popular Tags",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "Crypto,Educational,Fashion,Health & Fitness,Scholarships,Tech,Tips",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "FREQUENCY"
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    },
+    {
+     "id": "Blog1",
+     "kind": "blog-posts",
+     "title": "Blog Posts",
+     "settings": {
+      "authorLabel": "By",
+      "commentLabel": "Comments",
+      "dateFormat": "MMM d, yyyy",
+      "postLabelsLabel": "Tags",
+      "postsPerAd": 1,
+      "reactionsLabel": "",
+      "showAuthor": true,
+      "showAuthorProfile": true,
+      "showBacklinks": false,
+      "showCommentLink": false,
+      "showDateHeader": true,
+      "showInlineAds": false,
+      "showLabels": true,
+      "showLocation": false,
+      "showReactions": false,
+      "showShareButtons": true,
+      "showTimestamp": true,
+      "style.layout": "1x1",
+      "style.unittype": "TextAndImage"
+     },
+     "locked": true,
+     "blogger_type": "Blog"
+    }
+   ]
+  },
+  {
+   "id": "sidebar-desk",
+   "name": "sidebar-desk",
+   "class": "sidebar-desk",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML4",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "Label1",
+     "kind": "labels",
+     "title": "Most Popular Tags",
+     "settings": {
+      "display": "LIST",
+      "selectedLabelsList": "Fashion,Crypto,Tech,Educational",
+      "showCounts": false,
+      "showType": "USER_SELECTED",
+      "sorting": "FREQUENCY"
+     },
+     "locked": false,
+     "blogger_type": "Label"
+    },
+    {
+     "id": "HTML5",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "PopularPosts2",
+     "kind": "popular-posts",
+     "title": "Trending",
+     "settings": {
+      "count": 10,
+      "showSnippets": false,
+      "showThumbnails": true,
+      "timeRange": "LAST_WEEK"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    }
+   ]
+  },
+  {
+   "id": "sidebar",
+   "name": "sidebar",
+   "class": "sidebar",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML6",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML813",
+     "kind": "html",
+     "title": "Educational",
+     "settings": {
+      "content": "Educational"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML811",
+     "kind": "html",
+     "title": "Health &amp; Fitness",
+     "settings": {
+      "content": "Health & Fitness"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML81",
+     "kind": "html",
+     "title": "Sponsored",
+     "settings": {
+      "content": "Sponsored"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML12",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML912",
+     "kind": "html",
+     "title": "Fashion",
+     "settings": {
+      "content": "Fashion"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML812",
+     "kind": "html",
+     "title": "Tech",
+     "settings": {
+      "content": "Tech"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML82",
+     "kind": "html",
+     "title": "Scholarships",
+     "settings": {
+      "content": "Scholarships"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML820",
+     "kind": "html",
+     "title": "Crypto",
+     "settings": {
+      "content": "Crypto"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML3",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "PopularPosts3",
+     "kind": "popular-posts",
+     "title": "Most Popular Updates",
+     "settings": {
+      "count": 5,
+      "showSnippets": false,
+      "showThumbnails": false,
+      "timeRange": "LAST_WEEK"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    },
+    {
+     "id": "HTML9",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "Iklan"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "sidebar-post-desk",
+   "name": "sidebar-post-desk",
+   "class": "sidebar-post-desk",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML7",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "<!-- Kode Iklan 300x250, taruh disini -->"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML91",
+     "kind": "html",
+     "title": "Sponsored",
+     "settings": {
+      "content": "Sponsored"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML10",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "<!-- Kode Iklan 300x250, taruh disini -->"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "HTML92",
+     "kind": "html",
+     "title": "Educational",
+     "settings": {
+      "content": "Educational"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "sidebar-post",
+   "name": "sidebar-post",
+   "class": "sidebar-post",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML14",
+     "kind": "html",
+     "title": "Scholarships",
+     "settings": {
+      "content": "Scholarships"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    },
+    {
+     "id": "PopularPosts4",
+     "kind": "popular-posts",
+     "title": "Most Popular Updates",
+     "settings": {
+      "count": 5,
+      "showSnippets": false,
+      "showThumbnails": true,
+      "timeRange": "LAST_WEEK"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    },
+    {
+     "id": "HTML8",
+     "kind": "html",
+     "title": "Iklan",
+     "settings": {
+      "content": "<!-- Kode Iklan 300x250, taruh disini --><a href=\"###/\" target=\"_blank\"><img src=\"###\" /></a>"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  },
+  {
+   "id": "populertab1",
+   "name": "populertab1",
+   "class": "populer",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "PopularPosts11",
+     "kind": "popular-posts",
+     "title": "Most Popular Updates",
+     "settings": {
+      "count": 10,
+      "showSnippets": false,
+      "showThumbnails": true,
+      "timeRange": "LAST_WEEK"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    }
+   ]
+  },
+  {
+   "id": "populertab2",
+   "name": "populertab2",
+   "class": "populer",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "PopularPosts12",
+     "kind": "popular-posts",
+     "title": "Popular this month",
+     "settings": {
+      "count": 10,
+      "showSnippets": true,
+      "showThumbnails": true,
+      "timeRange": "LAST_MONTH"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    }
+   ]
+  },
+  {
+   "id": "populertab3",
+   "name": "populertab3",
+   "class": "populer",
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "PopularPosts13",
+     "kind": "popular-posts",
+     "title": "Popular this year",
+     "settings": {
+      "count": 10,
+      "showSnippets": true,
+      "showThumbnails": true,
+      "timeRange": "LAST_YEAR"
+     },
+     "locked": false,
+     "blogger_type": "PopularPosts"
+    }
+   ]
+  },
+  {
+   "id": "footer1",
+   "name": "footer1",
+   "class": "footer1",
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "Image1",
+     "kind": "image",
+     "title": "Azura Nook | Eyes in the Sky",
+     "settings": {
+      "caption": "Azura Nook | Eyes in the Sky",
+      "displayHeight": 98,
+      "displayWidth": 550,
+      "imageUrl": "/assets/images/azura-nook-header.png",
+      "linkUrl": "/",
+      "sectionWidth": 150,
+      "shrinkToFit": false
+     },
+     "locked": false,
+     "blogger_type": "Image"
+    },
+    {
+     "id": "LinkList3",
+     "kind": "link-list",
+     "title": "Connect With Us",
+     "settings": {
+      "links": "<i class=\"fa fa-facebook\"></i>Facebook, https://www.facebook.com/Azuranook\n<i class=\"fa fa-instagram\"></i>Instagram, https://www.instagram.com/Azuranook\n<i class=\"fa fa-pinterest\"></i>Pinterest, https://www.pinterest.com/Azuranook\n<i class=\"fa fa-twitter\"></i>Twitter, https://twitter.com/Azuranook\n<i class=\"fa fa-play\"></i>YouTube, https://www.youtube.com/Azuranook",
+      "shownum": 5,
+      "sorting": "NONE"
+     },
+     "locked": false,
+     "blogger_type": "LinkList"
+    }
+   ]
+  },
+  {
+   "id": "footer3",
+   "name": "footer3",
+   "class": "footer3",
+   "show_add_element": false,
+   "widgets": [
+    {
+     "id": "LinkList1",
+     "kind": "link-list",
+     "title": "Services",
+     "settings": {
+      "links": "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html\nTerms and Conditions, /p/terms-and-conditions.html",
+      "shownum": 3,
+      "sorting": "NONE"
+     },
+     "locked": false,
+     "blogger_type": "LinkList"
+    }
+   ]
+  },
+  {
+   "id": "breakingnews",
+   "name": "breakingnews",
+   "class": "breakingnews",
+   "max_widgets": 5,
+   "show_add_element": true,
+   "widgets": [
+    {
+     "id": "HTML17",
+     "kind": "html",
+     "title": "Crypto",
+     "settings": {
+      "content": "<div class=\"runningtext\"><div class='spinner3'></div>\n<script>//<![CDATA[\nfunction RecentPostsScrollerv2(json){\nvar sHeadLines;\nvar sPostURL;\nvar objPost;\nvar sMoqueeHTMLStart;\nvar sMoqueeHTMLEnd;\nvar sPoweredBy;\nvar sHeadlineTerminator;\nvar sPostLinkLocation;\ntry\n{sMoqueeHTMLStart = \"\\<marquee onmouseover=\\\"this.stop();\\\" onmouseout=\\\"this.start();\\\" \";\nif( nWidth){sMoqueeHTMLStart = sMoqueeHTMLStart + \" width = \\\"\" + nWidth + \"%\\\"\";}else{sMoqueeHTMLStart = sMoqueeHTMLStart + \" width = \\\"100%\\\"\";}if( nScrollDelay){sMoqueeHTMLStart = sMoqueeHTMLStart + \" scrolldelay = \\\"\" + nScrollDelay + \"\\\"\";\n}if(sDirection){sMoqueeHTMLStart = sMoqueeHTMLStart + \" direction = \\\"\" + sDirection + \"\\\"\";\nif(sDirection == \"left\" || sDirection ==\"right\")\n{//For left and right directions seperate the headilnes by two spaces.\nsHeadlineTerminator = \"&nbsp;&nbsp;\";}else{//For down and up directions seperate headlines by new line\nsHeadlineTerminator = \"\\<br/\\>\";}}if(sOpenLinkLocation ==\"N\")\n{sPostLinkLocation = \" target= \\\"_blank\\\" \";}else{sPostLinkLocation = \" \";}\nsMoqueeHTMLEnd = \"\\</MARQUEE\\>\"\nsHeadLines = \"\";for(var nFeedCounter = 0; nFeedCounter < nMaxPosts; nFeedCounter++)\n{objPost = json.feed.entry[nFeedCounter];for (var nCounter = 0; nCounter < objPost.link.length; nCounter++){if (objPost.link[nCounter].rel == 'alternate'){sPostURL = objPost.link[nCounter].href;\nbreak;}}sHeadLines = sHeadLines + \"\\<b\\>\"+sBulletChar+\"\\</b\\> \\<a \" + sPostLinkLocation + \" href=\\\"\" + sPostURL + \"\\\">\" + objPost.title.$t + \"\\</a\\>\" + sHeadlineTerminator;\n}document.write(sMoqueeHTMLStart + sHeadLines + sMoqueeHTMLEnd )}catch(exception)\n{alert(exception);}}//]]></script>\n<script> var nMaxPosts = 10; var sBgColor; var nWidth; var nScrollDelay = 180; var sDirection=\"left\"; var sOpenLinkLocation=\"Y\"; var sBulletChar=\"\"; </script> <script src=\"/feeds/posts/default?alt=json-in-script&amp;callback=RecentPostsScrollerv2\"></script></div>"
+     },
+     "locked": false,
+     "blogger_type": "HTML"
+    }
+   ]
+  }
+ ]
 }

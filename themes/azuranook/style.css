@@ -3,11 +3,11 @@ Theme Name: Azuranook
 Theme URI: https://myazuranook.blogspot.com/
 Author: Wordless
 Author URI: https://github.com/ola1de/Wordless-CMS
-Description: Replica of the Azura Nook Blogger template (myazuranook.blogspot.com) — a Nigerian news blog in Montserrat on a grey page, deep-blue navbars, orange label chips and a fixed breaking-news ticker. Import the original XML to get the full 23-section layout; see docs/v3/11-azuranook-replica.md.
+Description: Replica of the Azura Nook Blogger template (myazuranook.blogspot.com) — a Nigerian news blog in Montserrat on a grey page, deep-blue navbars, orange label chips and an in-flow breaking-news bar. Import the original XML to get the full 23-section layout; see docs/v3/11-azuranook-replica.md.
 Requires at least: 1.0
 Tested up to: 3.0
 Requires PHP: 0
-Version: 0.2.0
+Version: 0.3.1
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 Text Domain: azuranook
@@ -109,36 +109,87 @@ h3 { font-size: 20px; }
   background-color: #fff;
   box-shadow: 0 4px 8px 0 rgba(0, 0, 0, .15);
 }
-#in-framebar { width: auto; max-width: 1080px; margin: auto; padding: 0 18px; }
+#in-framebar { width: auto; max-width: 1080px; margin: auto; padding: 0 18px; display: flex; align-items: center; gap: 10px; height: 46px; }
 .menu {
   background-color: transparent;
   cursor: pointer;
   height: 46px;
   outline: none;
   border: none;
-  float: left;
-  margin: 0 10px 0 0;
+  margin: 0;
   position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
 }
 .menu svg { display: block; width: 22px; height: 22px; }
-#Home { float: left; line-height: 46px; font-weight: 600; }
-#Home a { color: #000; }
-.tglhariini { line-height: 30px; margin: 8px 0; float: left; font-size: 12px; font-weight: 600; }
+#Home { line-height: 46px; font-weight: 700; flex: 0 0 auto; }
+#Home a { color: #d00000; display: inline-flex; align-items: center; gap: 4px; }
+#Home a svg { width: 16px; height: 16px; }
+#Home a:hover { color: #EF662F; }
+.tglhariini { line-height: 30px; font-size: 12px; font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
+/* Search toggle (checkbox hack: the renderer strips scripts, so no
+ * JS toggle is possible) + Latest / Most Popular framebar links. */
+.az-search-check { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.az-search-btn { cursor: pointer; display: flex; align-items: center; flex: 0 0 auto; color: #333; }
+.az-search-btn svg { width: 20px; height: 20px; }
+.az-search-btn:hover { color: #21409A; }
+.az-frame-links { display: flex; align-items: center; gap: 14px; margin-left: auto; flex: 0 0 auto; }
+.az-frame-links a { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #21409A; white-space: nowrap; }
+.az-frame-links a svg { width: 14px; height: 14px; }
+.az-frame-links a:hover { color: #EF662F; }
+.az-search { display: none; align-items: center; gap: 0; flex: 0 0 auto; border: 1px solid #ced4da; border-radius: 4px; overflow: hidden; background: #fff; }
+.az-search-check:checked ~ .az-search { display: flex; }
+.az-search input[type="search"] { border: none; outline: none; padding: 6px 8px; font-family: 'Montserrat', arial, sans-serif; font-size: 12px; width: 150px; }
+.az-search button[type="submit"] { border: none; background: #21409A; color: #fff; cursor: pointer; padding: 6px 8px; display: flex; align-items: center; }
+.az-search button[type="submit"] svg { width: 14px; height: 14px; }
+.az-search button[type="submit"]:hover { background: #007CBD; }
+.az-search-close { cursor: pointer; padding: 6px 8px; font-size: 16px; line-height: 1; color: #8899A6; background: #f0f0f0; }
+.az-search-close:hover { color: #d00000; }
 
-/* ---- header: logo left, 728x90 ad right ---- */
+/* ---- ticker pill at the right of the top bar ---- */
+#running-text { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
+#running-text .az-ticker-pill, #running-text .wl-running-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 300px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#running-text .az-ticker-pill a, #running-text .wl-running-text a { color: #fff; padding: 0; overflow: hidden; text-overflow: ellipsis; }
+#running-text .az-ticker-pill a:hover, #running-text .wl-running-text a:hover { color: #FFD200; }
+#running-text .az-ticker-icon { display: inline-flex; flex: 0 0 auto; color: #FFD200; }
+#running-text .az-ticker-icon svg { width: 14px; height: 14px; }
+#running-text .az-ticker-items { display: flex; gap: 12px; overflow: hidden; min-width: 0; }
+#running-text .az-ticker-items a { flex: 0 0 auto; }
+
+/* ---- header: compact white header, logo directly above the blue nav ---- */
 #header {
   background-color: #f9f9f9;
   height: 90px;
-  padding: 18px;
-  box-sizing: content-box;
+  padding: 0 18px;
+  box-sizing: border-box;
   width: auto;
   max-width: 1044px;
   margin: auto;
   line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
-#header-logo { float: left; max-width: 298px; }
-#header-logo img { max-height: 90px; width: auto; }
-#header-ads { float: right; height: 90px; width: 100%; max-width: 728px; }
+#header-logo { flex: 0 1 auto; max-width: 298px; }
+#header-logo img { max-height: 84px; width: auto; }
+#header-ads { flex: 0 1 auto; height: auto; max-height: 90px; width: 100%; max-width: 728px; }
 #header-ads h2, #top-container h2 { display: none; }
 .modedark { display: none; }
 .modedark .iconmode .openmode { display: block; }
@@ -171,9 +222,45 @@ h3 { font-size: 20px; }
 #navbar-first ul li a:hover { color: #FFD200; }
 #navbar-second span { color: #EF662F; font-weight: 700; padding: 0 10px; }
 #navbar-second ul li a { color: #000; text-transform: lowercase; }
-#navbar-second ul li a::before { content: "#"; }
 #navbar-second ul li:first-child a { color: #21409A; text-transform: none; }
-#navbar-second ul li:first-child a::before { content: ""; }
+/* Desktop icon + small red dot after the "Tips" link. The theme
+ * draws the laptop icon with the <li>'s ::before (screen) and
+ * ::after (base); the dot is the link's own ::after — the live
+ * blog's exact values (5px red circle, offset onto the icon). */
+#navbar-second ul li:first-child a::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: 12px 0 0 4px;
+  background: #d00000;
+  border-radius: 50%;
+}
+#navbar-second ul li:first-child { position: relative; padding-left: 20px; }
+#navbar-second ul li:first-child::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 14px;
+  height: 10px;
+  margin-top: -5px;
+  border: 2px solid #21409A;
+  border-bottom: none;
+  border-radius: 2px 2px 0 0;
+  box-sizing: border-box;
+}
+#navbar-second ul li:first-child::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 10px;
+  height: 3px;
+  margin-top: 3px;
+  background: #21409A;
+  border-radius: 1px;
+}
 #navbar-second ul li a:hover { color: #21409A; }
 
 /* ---- top popular: five-across trending strip ---- */
@@ -215,8 +302,9 @@ h3 { font-size: 20px; }
   font-size: 18px;
   font-weight: 700;
   color: #21409A;
-  margin: 0 0 16px 0;
+  margin: 0 0 12px 0;
 }
+.news-feed { margin: 0 0 4px 0; }
 .slider-wrapper .headline span { color: #EF662F; }
 .news-feed h3 span a { color: #EF662F; font-size: 12px; font-weight: 600; }
 
@@ -226,13 +314,42 @@ h3 { font-size: 20px; }
 .az-slider { margin: 0 0 16px 0; border-radius: 4px; overflow: hidden; }
 .az-slider-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .az-slider-track::-webkit-scrollbar { display: none; }
-.az-slide { flex: 0 0 100%; scroll-snap-align: start; position: relative; min-height: 300px; background: #15202b; }
+.az-slide { flex: 0 0 100%; scroll-snap-align: start; position: relative; background: #15202b; }
 .az-slide a { display: block; }
 .az-slide-thumb { display: block; }
 .az-slide-thumb img { width: 100%; height: 320px; object-fit: cover; display: block; }
 .az-slide-text { display: block; position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 16px 16px; background: linear-gradient(to top, rgba(0, 0, 0, .75), transparent); }
 .az-slide-label a { color: #EF662F; font-size: 12px; font-weight: 600; }
 .az-slide-title { display: block; color: #fff; font-size: 20px; font-weight: 600; line-height: 1.25; margin: 4px 0 0 0; }
+
+/* ---- hero: large photo, LATEST UPDATES badge, blue category strip,
+ * white title over the image, dots + prev/next chevrons, and the blue
+ * "More Updates" strip with bullet headlines underneath. ---- */
+.az-hero { position: relative; border-radius: 4px; overflow: hidden; margin: 0 0 16px 0; background: #15202b; }
+.az-hero-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.az-hero-track::-webkit-scrollbar { display: none; }
+.az-hero-slide { flex: 0 0 100%; scroll-snap-align: start; position: relative; margin: 0; }
+.az-hero-slide img { width: 100%; height: 380px; object-fit: cover; display: block; }
+.az-hero-slide figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 52px 16px 36px; background: linear-gradient(to top, rgba(0, 0, 0, .78), transparent); }
+.az-hero-badge { position: absolute; top: 12px; left: 12px; z-index: 2; background: #d00000; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .5px; padding: 6px 12px; border-radius: 3px; }
+.az-hero-cat { display: inline-block; background: #21409A; color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 3px; margin: 0 0 8px 0; }
+.az-hero-cat a { color: #fff; }
+.az-hero-slide figcaption h2 { font-size: 22px; line-height: 1.25; font-weight: 700; }
+.az-hero-slide figcaption h2 a { color: #fff; }
+.az-hero-slide figcaption h2 a:hover { color: #FFD200; }
+.az-hero-dots { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 2; }
+.az-hero-dots button { width: 10px; height: 10px; padding: 0; border: 1px solid #fff; border-radius: 50%; background: rgba(255, 255, 255, .35); cursor: pointer; }
+.az-hero-dots button[aria-current="true"], .az-hero-dots button.active { background: #fff; }
+.az-hero-prev, .az-hero-next { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 36px; height: 36px; border: none; border-radius: 50%; background: rgba(0, 0, 0, .45); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.az-hero-prev:hover, .az-hero-next:hover { background: rgba(33, 64, 154, .85); }
+.az-hero-prev { left: 12px; }
+.az-hero-next { right: 12px; }
+.az-more-updates { margin: 0 0 16px 0; border: 1px solid #e9ebee; border-radius: 4px; overflow: hidden; background: #fff; }
+.az-more-label { display: block; background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%); color: #fff; font-size: 13px; font-weight: 700; padding: 8px 14px; }
+.az-more-updates ul { list-style: disc inside; }
+.az-more-updates li { padding: 8px 14px; border-top: 1px solid #e9ebee; font-size: 13px; }
+.az-more-updates li a { color: #000; font-weight: 600; }
+.az-more-updates li a:hover { color: #21409A; }
 
 /* ---- post items on the home stream ---- */
 .post-outer { overflow: hidden; margin: 0 0 24px 0; padding: 0 0 24px 0; border-bottom: 1px solid #e9ebee; }
@@ -283,16 +400,16 @@ h3 { font-size: 20px; }
  * templates render wp-block-* classes instead, so the same look is
  * declared here a second time, on the classes the engine emits.
  * One look, two class spellings — the replica keeps both. */
-article.post-card { overflow: hidden; margin: 0 0 24px 0; padding: 0 0 24px 0; border-bottom: 1px solid #e9ebee; }
+article.post-card { overflow: hidden; margin: 0 0 20px 0; padding: 0 0 20px 0; border-bottom: 1px solid #e9ebee; }
 article.post-card:last-child { border-bottom: none; }
 .wp-block-post-terms { font-size: 12px; color: #EF662F; font-weight: 600; margin: 0 0 8px 0; }
 .wp-block-post-terms a { color: #EF662F; }
-.wp-block-post-title a { display: block; color: #000; font-size: 20px; font-weight: 600; }
-.wp-block-post-title a:hover { color: #21409A; }
+.wp-block-post-title a { display: block; color: #21409A; font-size: 20px; font-weight: 600; }
+.wp-block-post-title a:hover { color: #EF662F; }
 .az-single .wp-block-post-title { font-size: 28px; color: #21409A; line-height: 1.25; text-align: center; }
 .az-single .wp-block-post-terms { text-align: center; }
 .az-single .wp-block-post-meta { text-align: center; }
-.wp-block-post-date { display: block; overflow: hidden; font-size: 12px; margin: 12px 0 0 0; color: #666; }
+.wp-block-post-date { display: block; overflow: hidden; font-size: 12px; margin: 12px 0 0 0; color: #8899A6; }
 .wl-post-updated { display: block; font-size: 12px; color: #666; margin: 4px 0 0 0; }
 .wp-block-post-excerpt { color: #666; font-size: 13px; margin: 8px 0 0 0; }
 /* ---- home post cards: featured image 210x158, alternating
@@ -301,10 +418,23 @@ article.post-card .wp-block-post-featured-image { width: 210px; height: 158px; f
 article.post-card .wp-block-post-featured-image img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; transition: all 1s ease; }
 article.post-card .wp-block-post-featured-image img:hover { transform: scale(1.2); }
 article.post-card:nth-child(even) .wp-block-post-featured-image { float: right; margin: 0 0 12px 24px; }
-/* ---- single post: full-width featured artwork ---- */
-.az-single .wp-block-post-featured-image { margin: 0 0 16px 0; }
-.az-single .wp-block-post-featured-image img { width: 100%; height: auto; border-radius: 4px; }
-.wl-post-body { font-size: 14px; line-height: 1.7; color: #333; }
+/* First item featured, as the live blog shows it: large thumbnail
+ * right, large title left. The card's DOM order is label → title →
+ * date → image, so a float cannot put the title beside the image:
+ * the first card is a two-column grid instead (text left, 300x225
+ * image right, spanning the text rows). Later items keep the
+ * 210x158 thumbnail on alternating sides. No excerpt ever renders
+ * in a home post card. */
+article.post-card:first-of-type { display: grid; grid-template-columns: 1fr 300px; column-gap: 24px; }
+article.post-card:first-of-type .wp-block-post-terms { grid-column: 1; grid-row: 1; }
+article.post-card:first-of-type .wp-block-post-title { grid-column: 1; grid-row: 2; }
+article.post-card:first-of-type .wp-block-post-featured-image { grid-column: 2; grid-row: 1 / span 4; float: none; width: 300px; height: 225px; margin: 0; }
+article.post-card:first-of-type .wp-block-post-title a { font-size: 24px; }
+.az-home article.post-card .wp-block-post-excerpt { display: none; }
+/* ---- single post: LARGE full-width featured artwork ---- */
+.az-single .wp-block-post-featured-image { margin: 0 0 16px 0; display: block; }
+.az-single .wp-block-post-featured-image img { width: 100%; height: auto; display: block; border-radius: 4px; }
+.wl-post-body { font-size: 14px; line-height: 1.65; color: #333; }
 .wl-post-body p { margin: 0 0 16px 0; }
 .wl-post-body h2 { font-size: 20px; margin: 24px 0 12px 0; }
 .wl-post-body h3 { font-size: 18px; margin: 20px 0 10px 0; }
@@ -329,8 +459,53 @@ nav.pagination a:last-child { float: right; }
 .wl-share--compact li { list-style: none; display: inline-block; margin: 0 16px 0 0; }
 .wl-share--compact a { font-weight: 600; font-size: 13px; }
 .wl-share--compact a svg { width: 16px; height: 16px; vertical-align: middle; margin: 0 4px 0 0; }
-.az-comment-pill { display: inline-block; background: #21409A; color: #fff; font-weight: 600; font-size: 13px; padding: 8px 20px; border-radius: 999px; }
-.az-comment-pill:hover { background: #007CBD; color: #fff; }
+.az-comment-pill { display: inline-flex; align-items: center; gap: 6px; background: #e9ebee; color: #333; font-weight: 600; font-size: 13px; padding: 8px 20px; border-radius: 999px; }
+.az-comment-pill svg { width: 14px; height: 14px; }
+.az-comment-pill:hover { background: #dfe3e6; color: #000; }
+.az-share-label, .az-share-heading { font-weight: 700; font-size: 13px; letter-spacing: 1px; color: #333; }
+#top-share .az-share, #bagikan .az-share { display: inline-flex; align-items: center; gap: 12px; }
+/* SHARE rows: icon-only circles (the link text is clipped; the
+ * aria-label keeps the accessible name). */
+#top-share .wl-share--compact ul, #bagikan .wl-share--compact ul { display: inline-flex; align-items: center; }
+#top-share .wl-share--compact li, #bagikan .wl-share--compact li { margin: 0 8px 0 0; }
+#top-share .wl-share--compact a, #bagikan .wl-share--compact a { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 0; margin: 0; }
+#top-share .wl-share--compact a svg, #bagikan .wl-share--compact a svg { width: 16px; height: 16px; margin: 0; }
+#top-share .wl-share--compact a.wl-share-facebook, #bagikan .wl-share--compact a.wl-share-facebook { background: #3b5998; }
+#top-share .wl-share--compact a.wl-share-x, #bagikan .wl-share--compact a.wl-share-x { background: #0f0f0f; }
+#top-share .wl-share--compact a.wl-share-whatsapp, #bagikan .wl-share--compact a.wl-share-whatsapp { background: #25d366; }
+#top-share .wl-share--compact a:hover, #bagikan .wl-share--compact a:hover { opacity: .8; }
+#bagikan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#bagikan .wl-share { margin: 0; padding: 0; border-top: none; }
+/* Floating "Latest updates — UPDATE" card over the title area.
+ * Dismiss is a CSS checkbox toggle (no JS in rendered output). */
+.az-notif-check { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.az-notif-check:checked + .az-float-notif { display: none; }
+.az-float-notif { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border: 1px solid #e9ebee; border-left: 3px solid #d00000; border-radius: 4px; padding: 10px 14px; margin: 0 0 16px 0; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); font-size: 13px; font-weight: 600; color: #333; }
+.az-float-notif label { cursor: pointer; font-size: 18px; line-height: 1; color: #8899A6; padding: 0 2px; }
+.az-float-notif label:hover { color: #d00000; }
+/* Breadcrumb: small, left-aligned, home icon inline. */
+.breadcrumbs svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+.breadcrumbs .wp-block-post-terms { display: inline; font-size: 12px; margin: 0; }
+.breadcrumbs .wp-block-post-terms a { color: #21409A; }
+/* Byline: orange author, grey meta. The long-format byline is a
+ * centred "Admin + weekday date | short date" line with person and
+ * verified-check icons. */
+.az-single .wp-block-post-meta { color: #8899A6; }
+.az-single .az-byline { color: #8899A6; }
+.az-byline-admin { color: #EF662F; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+.az-byline-admin svg { flex: 0 0 auto; }
+.wl-meta-byline .wl-byline-author { color: #EF662F; font-weight: 700; }
+/* Drop cap on the first body paragraph. */
+.az-single .az-first-para::first-letter, .az-single .wl-post-body > p:first-of-type::first-letter { font-size: 52px; line-height: .9; float: left; padding: 4px 8px 0 0; color: #21409A; font-weight: 700; }
+/* Related Updates: 6 thumbnail items in a 3-across grid. */
+#related-updates { margin: 0 0 24px 0; }
+#related-updates h2, .wl-related h2 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
+#related-updates ul, .wl-related ul { overflow: hidden; margin: 0 -9px; list-style: none; }
+#related-updates ul li, .wl-related ul li { float: left; width: 33.333%; padding: 0 9px; list-style: none; margin: 0 0 16px 0; }
+#related-updates ul li h3, .wl-related ul li h3 { font-size: 13px; font-weight: 600; line-height: 1.35; }
+#related-updates ul li h3 a, .wl-related ul li h3 a { color: #000; }
+#related-updates ul li h3 a:hover, .wl-related ul li h3 a:hover { color: #21409A; }
+#related-updates ul li time, .wl-related ul li time { font-size: 12px; color: #8899A6; }
 
 /* ---- running text ticker (rendered from the latest posts) ---- */
 .wl-running-text { font-size: 12px; font-weight: 600; overflow-x: auto; white-space: nowrap; padding: 8px 18px; background: #f9f9f9; }
@@ -340,7 +515,7 @@ nav.pagination a:last-child { float: right; }
 
 /* ---- widget headings ---- */
 #populer .widget h2 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
-#footer1 .widget h2 { color: #333; font-size: 12px; font-weight: 600; margin: 0 0 10px 0; }
+#footer1 .widget h2 { display: none; }
 #PopularPosts3 .item-title a { font-size: 15px; }
 
 .wl-post-nav { overflow: hidden; margin: 24px 0; }
@@ -416,7 +591,7 @@ nav.pagination a:last-child { float: right; }
 
 /* ---- sidebar widgets: blue headings, orange counters ---- */
 .widget { margin: 0; padding: 0; }
-.widget-content { margin: 0 0 24px 0; }
+.widget-content { margin: 0 0 20px 0; }
 .widget h2, #Label1 h2, #PopularPosts2 h2, #PopularPosts3 h2, #PopularPosts4 h2,
 #HTML81 h2, #HTML82 h2, #HTML91 h2, #HTML92 h2, #HTML811 h2, #HTML812 h2,
 #HTML813 h2, #HTML820 h2, #HTML912 h2, #related-posts h6 {
@@ -515,90 +690,126 @@ nav.pagination a:last-child { float: right; }
 .index-topik a:hover, .index-topik1 a:hover { color: #000; }
 .adsbygoogle { width: auto; max-width: 100%; }
 
+/* ---- sidebar category sections: heading + up to 5 posts with
+ * thumbnails + an orange "Go to X" link ---- */
+.az-cat-section { text-align: left; border-top: 1px solid #e9ebee; padding: 16px 0 0 0; margin: 0 0 24px 0; }
+.az-cat-section h2 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
+.az-cat-posts { list-style: none; }
+.az-cat-posts li { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 12px 0; }
+.az-cat-posts .az-cat-thumb { flex: 0 0 72px; width: 72px; height: 72px; border-radius: 4px; overflow: hidden; }
+.az-cat-posts .az-cat-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.az-cat-posts a { font-size: 13px; font-weight: 600; color: #000; }
+.az-cat-posts a:hover { color: #21409A; }
+.az-cat-more, .az-cat-more-inline { color: #EF662F; font-size: 12px; font-weight: 600; }
+.az-cat-more:hover, .az-cat-more-inline:hover { color: #000; }
+/* `.az-cat-posts a` above (0,1,1) would beat bare `.az-cat-more-inline`
+ * (0,1,0) and turn the inline "More →" black — pin it orange here. */
+.az-cat-posts a.az-cat-more-inline { color: #EF662F; font-size: 12px; font-weight: 600; }
+.az-cat-posts a.az-cat-more-inline:hover { color: #000; }
+/* ---- Most Popular Tags: one tight horizontal row, "#" in the
+ * link text colour, no large gaps ---- */
+.az-tag-list { display: flex; flex-wrap: wrap; gap: 2px 14px; list-style: none; }
+.az-tag-list li { list-style: none; }
+.az-tag-list a { color: #21409A; font-size: 14px; font-weight: 600; text-transform: lowercase; }
+.az-tag-list a:hover { color: #EF662F; }
+#Label1 ul { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+#Label1 li a { display: inline-block; font-size: 14px; padding: 2px 0; }
+#Label1 li a::before { color: inherit; margin: -1px 2px 0 0; font-size: 14px; }
+/* ---- popular lists: numbered items, thumbnails, orange stars ---- */
+.az-popular { counter-reset: azpop; list-style: none; }
+.az-popular li { counter-increment: azpop; list-style: none; position: relative; padding: 0 0 0 32px; margin: 0 0 16px 0; overflow: hidden; }
+.az-popular li::before { content: counter(azpop); position: absolute; left: 0; top: 0; font-size: 20px; font-weight: 700; color: #EF662F; }
+.az-popular .item-thumbnail { float: right; width: 100px; height: 75px; margin: 0 0 0 12px; overflow: hidden; border-radius: 4px; }
+.az-popular .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.az-popular .item-title a { font-size: 13px; font-weight: 600; color: #000; }
+.az-popular .item-title a:hover { color: #21409A; }
+.az-popular .az-stars, .az-stars { color: #EF662F; font-size: 12px; letter-spacing: 2px; }
+
 /* ---- multitab popular (week / month / year) ---- */
 #populer { overflow: hidden; margin: 0 0 24px 0; }
 #populer .multitab-section { overflow: hidden; }
 #populer .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: 4px; }
+#populer .item-snippet { display: none; }
 #populer .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
 #populer ul { overflow: hidden; margin: 0 -9px; }
 #populer ul li { float: left; width: 20%; padding: 0 9px; list-style: none; }
 
-/* ---- footer ---- */
-#footer { overflow: hidden; width: auto; max-width: 1044px; margin: auto; padding: 32px 0; border-bottom: 1px solid #e0e0e0; }
+/* ---- footer: dark navy, logo + caption, 5 coloured social
+ * circles, Services with bullets, literal copyright line ---- */
+.az-footer { background: #15202b; color: #e9ebee; }
+#footer { overflow: hidden; width: auto; max-width: 1044px; margin: auto; padding: 32px 0; border-bottom: 1px solid #253341; }
 #footer1 { width: 25%; float: left; padding: 0 13px 0 0; text-align: center; }
 #footer1 img { object-fit: cover; height: auto; max-height: 36px; }
-#footer1 h3 { color: #333; font-size: 12px; font-weight: 600; margin: 0 0 10px 0; }
-#footer1 #LinkList3 ul li { list-style: none; width: 32px; height: 32px; overflow: hidden; display: inline-block; }
-#footer1 #LinkList3 ul li a { color: #fff; }
+#footer1 h3 { color: #e9ebee; font-size: 12px; font-weight: 600; margin: 0 0 10px 0; }
+#footer1 #LinkList3 ul li { list-style: none; width: 32px; height: 32px; overflow: hidden; display: inline-block; margin: 0 2px; }
+#footer1 #LinkList3 ul li a { color: #fff; font-size: 0; }
 #footer1 #LinkList3 ul li a:hover { opacity: .8; }
 #footer1 #LinkList3 ul li a .fa {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
   background-color: #aaa;
-  line-height: 32px;
   font-size: 20px;
   border-radius: 50%;
 }
+#footer1 #LinkList3 ul li a .fa svg { width: 16px; height: 16px; }
 #footer1 #LinkList3 ul li a .fa.fa-facebook { background-color: #3b5998; }
+#footer1 #LinkList3 ul li a .fa.fa-instagram { background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888); }
 #footer1 #LinkList3 ul li a .fa.fa-pinterest { background-color: #e60023; }
-#footer1 #LinkList3 ul li a .fa.fa-twitter { background-color: #0f0f0f; }
-#footer1 #LinkList3 ul li a .fa.fa-play { background-color: #d00000; padding: 0 0 0 4px; font-size: 18px; }
+#footer1 #LinkList3 ul li a .fa.fa-twitter, #footer1 #LinkList3 ul li a .fa.fa-x { background-color: #0f0f0f; }
+#footer1 #LinkList3 ul li a .fa.fa-play, #footer1 #LinkList3 ul li a .fa.fa-youtube { background-color: #d00000; }
 #footer2 { width: 60%; float: left; padding: 0 13px; }
-#footer2 h2, #footer3 h2 { font-weight: 700; color: #000; margin: 0 0 8px 0; }
+#footer2 h2, #footer3 h2 { font-weight: 700; color: #fff; margin: 0 0 8px 0; }
 #footer2 ul, #footer3 ul { overflow: hidden; }
 #footer2 ul li { list-style: none; float: left; width: 25%; }
-#footer2 ul li a, #footer3 ul li a { display: block; font-size: 12px; font-weight: 600; color: #333; padding: 4px 8px 4px 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-#footer2 ul li a:hover, #footer3 ul li a:hover { color: #21409A; }
+#footer2 ul li a, #footer3 ul li a { display: block; font-size: 12px; font-weight: 600; color: #c9d4e0; padding: 4px 8px 4px 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#footer2 ul li a:hover, #footer3 ul li a:hover { color: #FFD200; }
 #footer3 { width: 15%; float: right; padding: 0 0 0 13px; }
-#footer3 ul li { display: inline-block; }
-#footer3 ul li a { font-weight: 400; padding: 0 4px; }
-.copy-right { text-align: center; font-size: 12px; color: #666; border-top: 1px solid #fff; width: auto; max-width: 1054px; margin: 0 auto; padding: 16px 0; }
+#footer3 ul li { display: block; list-style: none; }
+#footer3 ul li::before { content: "\2022"; color: #8899A6; margin-right: 4px; }
+#footer3 ul li a { display: inline; font-weight: 400; padding: 0; }
+.copy-right { text-align: center; font-size: 12px; color: #8899A6; border-top: 1px solid #253341; width: auto; max-width: 1054px; margin: 0 auto; padding: 16px 0; }
 
-/* ---- running text / breaking news: fixed blue ticker ---- */
-.runningtext {
+/* ---- running text / breaking news: a normal in-flow bar ----
+ * Nothing here is fixed to the viewport: the breaking-news bar sits
+ * in the footer flow, and the header ticker is the pill in the top
+ * bar (see #running-text above). The old fixed-bottom bar and its
+ * red dot are gone. */
+.runningtext, .az-breaking {
   display: block;
   font-size: 12px;
   padding: 11px 18px 7px;
   background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%);
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  z-index: 10;
+  position: static;
   line-height: 14px;
   overflow: hidden;
-  right: 0;
   font-weight: 600;
   white-space: nowrap;
 }
-.runningtext a { padding: 0 5px; color: #fff; }
-.runningtext a:hover { color: #FFD200; }
-.spinner3 {
-  background-color: red;
-  border-radius: 50%;
-  height: 9px;
-  width: 9px;
-  z-index: 11;
-  position: fixed;
-  left: 4.5px;
-  bottom: 13px;
-}
+.runningtext a, .az-breaking a { padding: 0 5px; color: #fff; }
+.runningtext a:hover, .az-breaking a:hover { color: #FFD200; }
 #breakingnews { display: block; }
+#breakingnews .wl-running-text { font-size: 12px; font-weight: 600; overflow-x: auto; white-space: nowrap; padding: 11px 18px 7px; background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%); }
+#breakingnews .wl-running-text a { color: #fff; padding: 0 5px; }
+#breakingnews .wl-running-text a:hover { color: #FFD200; }
 
 /* ---- back to top ---- */
-.back-top { position: fixed; right: 16px; bottom: 48px; z-index: 10; }
+.back-top { position: fixed; right: 16px; bottom: 16px; z-index: 10; }
 .back-top a {
-  display: block;
-  width: 36px;
-  height: 36px;
-  line-height: 36px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   background: #21409A;
+  opacity: .85;
   color: #fff;
   border-radius: 50%;
 }
-.back-top a:hover { background: #007CBD; }
-.back-top svg { width: 18px; height: 18px; vertical-align: middle; }
+.back-top a:hover { background: #007CBD; opacity: 1; }
+.back-top svg { width: 16px; height: 16px; }
 
 /* ---- floating table-of-contents sidebar (the template's own "Add CSS" gadget) ---- */
 .toc-sidebar {
@@ -698,7 +909,7 @@ nav.pagination a:last-child { float: right; }
 #top-ads-mobile { display: none; }
 @media (max-width: 768px) {
   body, #header { background-color: #fff; }
-  #framebar { height: 88px; padding: 8px 18px 0 18px; }
+  #framebar { height: 88px; padding: 8px 18px 0 18px; box-sizing: border-box; }
   #header-logo { float: none; position: fixed; top: 19px; z-index: 9; left: 54px; max-width: 140px; }
   #header-logo img { max-height: 24px; }
   .tglhariini {
@@ -713,16 +924,28 @@ nav.pagination a:last-child { float: right; }
     margin: 14px 0;
     letter-spacing: -1px;
   }
-  #top-popular, #header-ads, #Home, #navbar-first, #navbar-second, #top-ads { display: none; }
+  #top-popular, #header-ads, #Home, #navbar-first, #navbar-second, #menu-mobile h2, #top-ads { display: none; }
   /* On mobile the logo is position:fixed, so #header renders as an
    * empty white block under the framebar: collapse it. The fixed
    * logo is unaffected. */
   #header { height: 0; padding: 0; overflow: hidden; }
   #menu-mobile { display: block; margin: 5px 0 0 0; }
-  #menu-mobile ul { position: relative; overflow-x: auto; white-space: nowrap; margin: 0 -10px; }
+  #menu-mobile ul { position: relative; overflow-x: auto; white-space: nowrap; margin: 0; }
   #menu-mobile ul li { display: inline-block; padding: 0; list-style: none; }
   #menu-mobile ul li a { display: block; font-weight: 700; color: #000; padding: 0 10px; }
   #menu-mobile ul li a:hover { color: #21409A; }
+  #in-framebar { height: 88px; gap: 8px; }
+  .az-frame-links, .az-search-btn, .az-search, #running-text { display: none; }
+  .tglhariini { margin-left: auto; }
+  .az-hero-slide img { height: 220px; }
+  .az-hero-slide figcaption { padding: 40px 12px 30px; }
+  .az-hero-slide figcaption h2 { font-size: 16px; }
+  .az-hero-prev, .az-hero-next { width: 30px; height: 30px; font-size: 16px; }
+  .az-more-updates li { font-size: 12px; }
+  article.post-card:first-of-type { display: block; }
+  article.post-card:first-of-type .wp-block-post-featured-image { width: 100%; height: auto; float: none; margin: 0 0 12px 0; }
+  article.post-card:first-of-type .wp-block-post-title a { font-size: 20px; }
+  .az-single .wp-block-post-title { font-size: 24px; }
   #content-wrapper { padding: 12px; }
   #main { width: auto; float: none; }
   #sidebar-outer { width: auto; float: none; text-align: left; }
@@ -737,6 +960,6 @@ nav.pagination a:last-child { float: right; }
   .toc-sidebar, .toc-toggle-btn { display: none; }
 }
 @media (max-width: 480px) {
-  #PopularPosts1 ul li, #populer ul li, #related-posts ul li { width: 100%; }
+  #PopularPosts1 ul li, #populer ul li, #related-posts ul li, .wl-related ul li { width: 100%; box-sizing: border-box; }
   .post-title.entry-title a { font-size: 18px; }
 }

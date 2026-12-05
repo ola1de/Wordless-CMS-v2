@@ -114,11 +114,30 @@ fallback is needed while this theme is active.
 - The home page's hero slider is WORDLESS-native (first 5 latest
   featured posts, CSS scroll-snap, no script) — derived from the
   live blog's behaviour, not the source file, whose "Slider" gadget
-  is an empty ad comment. The multitab popular area shows the
-  "Popular this week" tab; month/year stay in the layout document.
+  is an empty ad comment. The hero is a large photo with a red
+  "LATEST UPDATES" badge, a blue category strip, a white title over
+  the image, dots and prev/next chevrons, plus a blue "More Updates"
+  strip with bullet headlines underneath; the home stream shows
+  label + title + date only, never an excerpt.
 - The dark (Night) mode switch is a checkbox styled by CSS
   (`body:has(#modedark:checked)`); the original's JavaScript is
-  stripped by the renderer, so there is no script behind it.
+  stripped by the renderer, so there is no script behind it. The
+  search box and the single-post "Latest updates — UPDATE" card
+  dismiss the same way (CSS checkbox toggles).
 - The running-text and breaking-news tickers are server-rendered
   recent-post lists, not the original's jQuery/Blogger-feed
-  marquee — same bar, same headlines, no script.
+  marquee — same bar, same headlines, no script. The header ticker
+  is a blue-gradient pill at the right of the top bar; the
+  breaking-news bar is a normal in-flow bar in the footer, never
+  fixed to the bottom of the viewport.
+- The seeded navbar lists are curated from the live blog, not the
+  template file: navbar-first is "Latest Update, Crypto, Fashion,
+  Tech" and navbar-second is "Tips, #crypto, #educational, #fashion,
+  #tech" (the file's Label2/Label4 lists carry Health & Fitness,
+  Scholarships and News-era labels the live blog no longer shows).
+  Likewise "Most Popular Tags" is Fashion, Crypto, Tech,
+  Educational in the live blog's order, and the footer link lists
+  hold exactly the 5 social links and the 3 Services links (the
+  file's LinkedIn/TikTok/WhatsApp `#` duplicates are dropped;
+  the renderer does not honour `shownum`, so the layout cleanup
+  alone stops the duplication).

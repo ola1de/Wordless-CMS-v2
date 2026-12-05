@@ -43,9 +43,9 @@ use crate::blocks::{escape_html, plain_text_excerpt, render_content};
 use crate::document::{is_v3_document, render_document};
 use crate::feeds::site_url;
 use crate::templates::{
-    render_mobile_drawer_html, render_nav_flat_html, render_nav_html, render_template_file,
-    themed_document, RenderedTemplate, TemplateContext, TemplateFeatured, TemplateKind,
-    TemplateLink, TemplateMega, TemplatePostData, TemplateTerm,
+    first_image_in_html, render_mobile_drawer_html, render_nav_flat_html, render_nav_html,
+    render_template_file, short_excerpt, themed_document, RenderedTemplate, TemplateContext,
+    TemplateFeatured, TemplateKind, TemplateLink, TemplateMega, TemplatePostData, TemplateTerm,
 };
 // Layouts (Package B, docs/v3/05-layout-contract.md): the layout
 // contract as code — resolution, diagram, CSS, region flagging,
@@ -464,6 +464,14 @@ pub async fn get_post_by_slug(db: &dyn Db, site_id: i64, slug: &str) -> Result<O
         .filter(|p| p.status != "trash"))
 }
 
+/// Drop repeated post ids, keeping first-seen order (defensive:
+/// the queries below should not return duplicates, but a list must
+/// never show the same post twice — Azuranook §4).
+fn dedupe_posts(posts: &mut Vec<Post>) {
+    let mut seen = std::collections::HashSet::new();
+    posts.retain(|p| seen.insert(p.id));
+}
+
 pub async fn list_posts(
     db: &dyn Db,
     site_id: i64,
@@ -505,8 +513,10 @@ pub async fn list_posts(
         .all::<Row>()
         .await
         .map_err(WordlessError::from)?;
+    let mut posts: Vec<Post> = rows.iter().map(row_to_post).collect();
+    dedupe_posts(&mut posts);
     Ok(PostListResult {
-        posts: rows.iter().map(row_to_post).collect(),
+        posts,
         total,
         page,
         per_page,
@@ -553,8 +563,10 @@ pub async fn list_posts_by_term(
         .all::<Row>()
         .await
         .map_err(WordlessError::from)?;
+    let mut posts: Vec<Post> = rows.iter().map(row_to_post).collect();
+    dedupe_posts(&mut posts);
     Ok(PostListResult {
-        posts: rows.iter().map(row_to_post).collect(),
+        posts,
         total,
         page,
         per_page,
@@ -1783,11 +1795,13 @@ async fn to_template_post(
 /// A post's featured image: the `_thumbnail_id` postmeta (the
 /// WordPress-standard key, written by the CMS create/update paths)
 /// resolved through the media service to its public `/media/<key>`
-/// URL, plus the attachment's alt text. `None` when no featured
-/// image is assigned, the id is stale, or the attachment is gone —
-/// the `post-featured-image` block renders nothing then, never a
-/// broken image. Best-effort: a media lookup failure never fails
-/// the page.
+/// URL, plus the attachment's alt text. When no featured image is
+/// assigned (or the id is stale, or the attachment is gone), the
+/// fallback is the first `<img>` in the post's own content — so a
+/// post whose only image lives in its body still shows one in its
+/// card, its hero slide and its category section, never a
+/// broken-image glyph. `None` only when the post has no image at
+/// all. Best-effort: a media lookup failure never fails the page.
 pub async fn featured_image(
     db: &dyn Db,
     site_id: i64,
@@ -1805,16 +1819,33 @@ pub async fn featured_image(
         .await
         .ok()
         .flatten();
-    let Some(row) = row else {
-        return (None, String::new());
-    };
-    let id: i64 = match row_text(&row, "meta_value").trim().parse() {
-        Ok(n) if n >= 1 => n,
-        _ => return (None, String::new()),
-    };
-    match wordless_media::get_media_record(db, site_id, id).await {
-        Ok(Some(record)) if !record.url.is_empty() => (Some(record.url), record.alt),
-        _ => (None, String::new()),
+    if let Some(row) = row {
+        if let Ok(id) = row_text(&row, "meta_value").trim().parse::<i64>() {
+            if id >= 1 {
+                if let Ok(Some(record)) =
+                    wordless_media::get_media_record(db, site_id, id).await
+                {
+                    if !record.url.is_empty() {
+                        return (Some(record.url), record.alt);
+                    }
+                }
+            }
+        }
+    }
+    // Fallback: the first <img> in the post's stored content.
+    let content_row: Option<Row> = db
+        .prepare("SELECT post_content FROM wp_posts WHERE ID = ? AND site_id = ? LIMIT 1")
+        .bind(vec![Param::Integer(post_id), Param::Integer(site_id)])
+        .first::<Row>()
+        .await
+        .ok()
+        .flatten();
+    match content_row {
+        Some(row) => match first_image_in_html(&row_text(&row, "post_content")) {
+            Some((src, alt)) => (Some(src), alt),
+            None => (None, String::new()),
+        },
+        None => (None, String::new()),
     }
 }
 
@@ -2659,10 +2690,11 @@ async fn post_list_html(db: &dyn Db, site_id: i64, posts: &[Post]) -> Result<Str
     let mut items: Vec<String> = Vec::new();
     for post in posts {
         let url = post_url(db, site_id, post).await?;
-        let excerpt = if post.excerpt.is_empty() {
+        let short = short_excerpt(&post.excerpt);
+        let excerpt = if short.is_empty() {
             String::new()
         } else {
-            format!("<p>{}</p>", escape_html(&post.excerpt))
+            format!("<p>{}</p>", escape_html(&short))
         };
         items.push(format!(
             "<li><h2><a href=\"{}\">{}</a></h2>\n<div class=\"meta\">{}</div>\n{excerpt}</li>",
@@ -2770,7 +2802,7 @@ pub fn nest_comments(flat: Vec<Comment>) -> Vec<Comment> {
 async fn comments_html(db: &dyn Db, site_id: i64, post: &Post) -> Result<String, WordlessError> {
     let comments = list_approved_threaded(db, site_id, post.id).await?;
     let list = if comments.is_empty() {
-        "<p>No comments yet.</p>".to_string()
+        "<p>There are no comments posted yet. Be the first one!</p>".to_string()
     } else {
         format!(
             "<ol>{}</ol>",
@@ -2783,7 +2815,7 @@ async fn comments_html(db: &dyn Db, site_id: i64, post: &Post) -> Result<String,
     };
     let form = if post.comment_status == "open" {
         format!(
-            "<h3>Leave a reply</h3>\n<form class=\"comment-form\" method=\"post\" action=\"/{}/comments\">\n  <label for=\"comment-author\">Name</label>\n  <input id=\"comment-author\" name=\"author\" required maxlength=\"100\">\n  <label for=\"comment-email\">Email (not published)</label>\n  <input id=\"comment-email\" name=\"author_email\" type=\"email\" maxlength=\"100\">\n  <label for=\"comment-content\">Comment</label>\n  <textarea id=\"comment-content\" name=\"content\" rows=\"5\" required maxlength=\"10000\"></textarea>\n  <input type=\"text\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\" style=\"display:none\" aria-hidden=\"true\">\n  <button type=\"submit\">Post comment</button>\n</form>\n<p><small>Comments are moderated before they appear.</small></p>",
+            "<h3>Post a new comment</h3>\n<form class=\"comment-form\" method=\"post\" action=\"/{}/comments\">\n  <label for=\"comment-content\">Comment</label>\n  <textarea id=\"comment-content\" name=\"content\" rows=\"5\" required maxlength=\"10000\"></textarea>\n  <label for=\"comment-author\">Name</label>\n  <input id=\"comment-author\" name=\"author\" required maxlength=\"100\">\n  <label for=\"comment-email\">Email (not published)</label>\n  <input id=\"comment-email\" name=\"author_email\" type=\"email\" maxlength=\"100\">\n  <input type=\"text\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\" style=\"display:none\" aria-hidden=\"true\">\n  <button type=\"submit\">Submit Comment</button>\n</form>\n<p><small>Comments are moderated before they appear.</small></p>",
             escape_html(&post.slug)
         )
     } else {
@@ -2868,15 +2900,15 @@ pub async fn render_single(
     };
     let mut post_data = to_template_post(db, site_id, post, true, opts.converter.as_deref()).await?;
     // Keep reading: the newest posts sharing this post's first
-    // category (three at most, never this post itself). No category
+    // category (six at most, never this post itself). No category
     // means no related list — the block renders nothing.
     if let Ok(terms) = get_post_terms(db, site_id, post.id).await {
         if let Some(category) = terms.iter().find(|t| t.taxonomy == "category") {
             if let Ok(list) =
-                list_posts_by_term(db, site_id, category.term_taxonomy_id, 1, 4).await
+                list_posts_by_term(db, site_id, category.term_taxonomy_id, 1, 7).await
             {
                 let mut related = Vec::new();
-                for other in list.posts.iter().filter(|p| p.id != post.id).take(3) {
+                for other in list.posts.iter().filter(|p| p.id != post.id).take(6) {
                     if let Ok(data) =
                         to_template_post(db, site_id, other, false, opts.converter.as_deref())
                             .await
@@ -3619,7 +3651,113 @@ mod tests {
                 page.html
             );
             // The slider uses the same featured image.
-            assert!(page.html.contains("class=\"az-slider\""), "{}", page.html);
+            assert!(page.html.contains("class=\"az-hero\""), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn azuranook_home_featured_image_falls_back_to_content_image() {
+        // (2) end to end: a post with no `_thumbnail_id` whose only
+        // image lives in its body still shows that image in its home
+        // card and in the hero slide — never a broken-image glyph,
+        // never an empty slide.
+        let db = seeded_db();
+        block_on(async {
+            db.insert_post(
+                "Osimhen Scores",
+                "<p>Victor Osimhen scored. <img src=\"/media/osimhen.jpg\" alt=\"Osimhen\"></p>",
+                "Osimhen scores again.",
+                "publish",
+                "osimhen-scores",
+                "post",
+                "2024-08-13T05:35:00-07:00",
+                1,
+            )
+            .await;
+            let page = render_home(&db, 1, 1, &azuranook_opts(None)).await.unwrap();
+            assert_eq!(page.status, 200);
+            assert!(
+                page.html.contains("<figure class=\"wp-block-post-featured-image\"><img src=\"/media/osimhen.jpg\" alt=\"Osimhen\" loading=\"lazy\">"),
+                "{}",
+                page.html
+            );
+            assert!(
+                page.html.contains("class=\"az-hero-slide\""),
+                "{}",
+                page.html
+            );
+            assert!(
+                page.html.contains("<img src=\"/media/osimhen.jpg\" alt=\"Osimhen\""),
+                "{}",
+                page.html
+            );
+            assert!(!page.html.contains("<img src=\"\""), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn azuranook_home_hero_slides_and_more_updates() {
+        // (3) end to end: seven posts, the first five with images
+        // (mixed assigned / in-content) become five slides; the two
+        // imageless posts become the More Updates headlines, never
+        // repeating a slide.
+        let db = seeded_db();
+        block_on(async {
+            for n in 1..=7 {
+                let content = if n <= 5 {
+                    format!("<p>Body <img src=\"/media/hero{n}.jpg\" alt=\"Hero {n}\"></p>")
+                } else {
+                    "Body".to_string()
+                };
+                db.insert_post(
+                    &format!("Hero Post {n}"),
+                    &content,
+                    "",
+                    "publish",
+                    &format!("hero-post-{n}"),
+                    "post",
+                    &format!("2024-08-{n:02}T05:35:00-07:00"),
+                    1,
+                )
+                .await;
+            }
+            let page = render_home(&db, 1, 1, &azuranook_opts(None)).await.unwrap();
+            assert_eq!(page.status, 200);
+            assert_eq!(
+                page.html.matches("class=\"az-hero-slide\"").count(),
+                5,
+                "{}",
+                page.html
+            );
+            assert_eq!(
+                page.html.matches("<button type=\"button\" aria-label=\"Go to slide").count(),
+                5,
+                "{}",
+                page.html
+            );
+            assert!(page.html.contains("class=\"az-more-updates\""), "{}", page.html);
+            assert!(
+                page.html.contains("<li><a href=\"/hero-post-6\">Hero Post 6</a></li>"),
+                "{}",
+                page.html
+            );
+            assert!(
+                page.html.contains("<li><a href=\"/hero-post-7\">Hero Post 7</a></li>"),
+                "{}",
+                page.html
+            );
+            // Slides are the five imaged posts (5, 4, 3, 2, 1 in
+            // newest-first order — 7 and 6 have no image): no slide
+            // headline repeats in the More Updates strip.
+            for n in 1..=5 {
+                assert!(
+                    !page.html.contains(&format!(
+                        "<li><a href=\"/hero-post-{n}\">Hero Post {n}</a></li>"
+                    )),
+                    "{}",
+                    page.html
+                );
+            }
         });
     }
 
@@ -3658,9 +3796,10 @@ mod tests {
             // Navbar label links.
             assert!(html.contains("href=\"/search/label/Crypto\""), "{html}");
             assert!(html.contains("href=\"/search/label/Tech\""), "{html}");
-            // Running-text ticker carries the latest post title.
+            // Running-text ticker pill carries the latest post title.
+            assert!(html.contains("class=\"az-ticker-pill\""), "{html}");
             assert!(
-                html.contains("<div class=\"wl-running-text\"><a href=\"/eksu-anthem\">Eksu Anthem</a>"),
+                html.contains("<div class=\"az-ticker-items\"><a href=\"/eksu-anthem\">Eksu Anthem</a>"),
                 "{html}"
             );
             // Sidebar gadgets.
@@ -3669,6 +3808,125 @@ mod tests {
             // Footer social links.
             assert!(html.contains("facebook.com/Azuranook"), "{html}");
             assert!(html.contains("Connect With Us"), "{html}");
+        });
+    }
+
+    /// Live-seed visual verification (docs/v3/11-azuranook-replica-verify.md):
+    /// seeds the DB with the live blog's latest posts (fixture
+    /// `tests/fixtures/azuranook-live-seed.json`, fetched from the
+    /// Blogger feed 5 Dec 2026 — real titles, dates, labels and
+    /// featured images via `_thumbnail_id`), renders home + the
+    /// 1 Aug 2024 single post through the real `render_home` /
+    /// `render_single` paths with the shipped default layout, and —
+    /// when `AZURANOOK_VERIFY_OUT` names a directory — writes the
+    /// two pages out for screenshot comparison. The assertions here
+    /// are the load-bearing ones; the full 16-item visual checklist
+    /// lives in the verify doc, not in this test.
+    #[test]
+    fn azuranook_live_seed_renders_home_and_single() {
+        let seed: serde_json::Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/azuranook-live-seed.json"
+        ))
+        .expect("live seed fixture parses");
+        let db = seeded_db();
+        block_on(async {
+            // The live blog's own name, so the rendered <title> and
+            // logo alt read "Azura Nook", not the harness default.
+            db.set_option_raw("blogname", "\"Azura Nook\"").await;
+            // Terms: first label is the category, the rest are tags.
+            let mut term_ids: std::collections::HashMap<String, i64> =
+                std::collections::HashMap::new();
+            let mut single_id = 0i64;
+            let single_slug = seed["single_slug"].as_str().unwrap();
+            for p in seed["posts"].as_array().unwrap() {
+                let title = p["title"].as_str().unwrap();
+                let slug = p["slug"].as_str().unwrap();
+                let date = p["published"].as_str().unwrap();
+                let mut attachment = 0i64;
+                if let Some(file) = p["featured_file"].as_str() {
+                    attachment = db
+                        .insert_post(file, "", "", "inherit", file, "attachment", date, 1)
+                        .await;
+                    db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_wp_attached_file', ?, 1)")
+                        .bind(vec![Param::Integer(attachment), Param::Text(format!("az/{file}"))]).run().await.unwrap();
+                    db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_wp_attachment_metadata', ?, 1)")
+                        .bind(vec![Param::Integer(attachment), Param::Text(format!("{{\"filename\":\"{file}\",\"size\":1000,\"alt\":\"{}\",\"decorative\":false}}", title.replace('"', "")))]).run().await.unwrap();
+                }
+                let id = db
+                    .insert_post(
+                        title,
+                        p["content_html"].as_str().unwrap(),
+                        p["excerpt"].as_str().unwrap(),
+                        "publish",
+                        slug,
+                        "post",
+                        date,
+                        1,
+                    )
+                    .await;
+                if slug == single_slug {
+                    single_id = id;
+                }
+                if attachment != 0 {
+                    db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_thumbnail_id', ?, 1)")
+                        .bind(vec![Param::Integer(id), Param::Text(attachment.to_string())]).run().await.unwrap();
+                }
+                // The seed carries the feed's updated stamp.
+                db.prepare("UPDATE wp_posts SET post_modified = ?, post_modified_gmt = ? WHERE ID = ?")
+                    .bind(vec![Param::Text(p["updated"].as_str().unwrap().to_string()), Param::Text(p["updated"].as_str().unwrap().to_string()), Param::Integer(id)]).run().await.unwrap();
+                for (i, label) in p["labels"].as_array().unwrap().iter().enumerate() {
+                    let name = label.as_str().unwrap().to_string();
+                    let taxonomy = if i == 0 { "category" } else { "post_tag" };
+                    let key = format!("{taxonomy}:{name}");
+                    let tt_id = match term_ids.get(&key) {
+                        Some(v) => *v,
+                        None => {
+                            let slug = name
+                                .to_lowercase()
+                                .replace('&', "and")
+                                .replace(' ', "-");
+                            let term = db.prepare("INSERT INTO wp_terms (name, slug, term_group) VALUES (?, ?, 0)")
+                                .bind(vec![Param::Text(name.clone()), Param::Text(slug)]).run().await.unwrap();
+                            let term_id = term.last_row_id.unwrap();
+                            let tt = db.prepare("INSERT INTO wp_term_taxonomy (term_id, taxonomy, description, parent, count) VALUES (?, ?, '', 0, 1)")
+                                .bind(vec![Param::Integer(term_id), Param::Text(taxonomy.to_string())]).run().await.unwrap();
+                            let tt_id = tt.last_row_id.unwrap();
+                            term_ids.insert(key, tt_id);
+                            tt_id
+                        }
+                    };
+                    db.prepare("INSERT INTO wp_term_relationships (object_id, term_taxonomy_id, term_order) VALUES (?, ?, 0)")
+                        .bind(vec![Param::Integer(id), Param::Integer(tt_id)]).run().await.unwrap();
+                }
+            }
+            assert!(single_id > 0, "single post not seeded");
+            let doc = wordless_layouts::LayoutDocument::from_json(
+                wordless_themes::AZURANOOK_DEFAULT_LAYOUT_JSON,
+            )
+            .unwrap();
+            let home = render_home(&db, 1, 1, &azuranook_opts(Some(doc.clone())))
+                .await
+                .unwrap();
+            assert_eq!(home.status, 200);
+            let post = get_post_by_id(&db, 1, single_id).await.unwrap().unwrap();
+            let single = render_single(&db, 1, &post, &azuranook_opts(Some(doc)))
+                .await
+                .unwrap();
+            assert_eq!(single.status, 200);
+            // Load-bearing assertions: the single is the 1 Aug 2024
+            // Entertainment post with the long-format byline.
+            assert!(single.html.contains("Thursday, August 1, 2024"), "{}", single.html);
+            assert!(single.html.contains("Related Updates"), "{}", single.html);
+            assert!(
+                !single.html.contains("class=\"az-hero\""),
+                "single must not contain the hero"
+            );
+            assert!(home.html.contains("class=\"az-hero\""), "{}", home.html);
+            if let Ok(out) = std::env::var("AZURANOOK_VERIFY_OUT") {
+                std::fs::create_dir_all(&out).unwrap();
+                std::fs::write(format!("{out}/home.html"), &home.html).unwrap();
+                std::fs::write(format!("{out}/single.html"), &single.html).unwrap();
+            }
         });
     }
 
@@ -3758,7 +4016,7 @@ mod tests {
             assert!(html.contains("twitter.com/intent/tweet"), "{html}");
             assert!(html.contains("<h2>Written by <a href=\"/author/ada\">Ada Lovelace</a></h2>"), "{html}");
             assert!(html.contains("Writes about computing."), "{html}");
-            assert!(html.contains("<h2>Keep reading</h2>"), "{html}");
+            assert!(html.contains("<h3>Keep reading</h3>"), "{html}");
             assert!(html.contains("<a href=\"/older-post\">Older post</a>"), "{html}");
             assert!(html.contains("<a href=\"/newer-post\">Newer post</a>"), "{html}");
             assert!(html.contains("<span class=\"wl-post-nav-label\">Older post</span>"), "{html}");

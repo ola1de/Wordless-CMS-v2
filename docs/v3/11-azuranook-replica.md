@@ -442,10 +442,10 @@ fetched external asset in any of them.
 | `wordless-blogger` azuranook integration | 4 | real file: parse, import (incl. self-hosting assertions), templates, export round-trip |
 | `wordless-blogger` import/export | 7 | |
 | `wordless-themes` lib | 83 | incl. Azuranook parse + self-hosted-asset tests + default-layout test; the parallel de-genericise work's version expectations now pass too |
-| `wordless-render` lib | 52 | incl. Azuranook home+single render + self-hosting audit, home label-chip / featured-image / seeded-widget regression tests, label-archive resolution |
+| `wordless-render` lib | 68 | incl. Azuranook home+single render + self-hosting audit, home label-chip / featured-image / seeded-widget regression tests, label-archive resolution, and the §10 fix-pass tests (excerpt truncation, featured-image fallback, hero + More Updates, category sections, numbered popular + stars, lead-photo dedupe, live-seed render) |
 | `wordless-render` templates | 8 | (counted inside the 52 above) incl. Azuranook home+single render + self-hosting audit |
 | admin vitest `bloggerXml.test.ts` | 10 | incl. Azuranook-shaped file + logo rewrite tests |
-| `cargo test --workspace --lib` | **1012 passed, 0 failed** | Baseline 1008; +4 from the verification-pass fixes (render home label-chip / featured-image / seeded-widget / label-archive tests, themes default-layout test) and the Rubik removal (blogger counts adjusted) |
+| `cargo test --workspace --lib` | **1028 passed, 0 failed** | Baseline 1008; +4 from the verification-pass fixes (render home label-chip / featured-image / seeded-widget / label-archive tests, themes default-layout test) and the Rubik removal (blogger counts adjusted); +16 from the §10 fix pass (render 52 → 68) |
 | golden (`tests/golden/run.mjs`) | **337 passed, 0 failed** (5 golden sites) | Baseline 308; Azuranook deliberately not in `SHIPPED_THEMES` |
 | admin vitest (full) | **171 passed, 0 failed** (19 files) | Baseline 165 |
 
@@ -531,3 +531,147 @@ is switchable in the preview data (seeded built-in; activate
 `azuranook` and the preview token renders it). With the theme
 active, confirm the fonts arrive from `/assets/fonts/…` with 200s
 and no request leaves the site's own origin.
+
+## 10. Fix pass — 16 findings from the live comparison (5 Dec 2026, evening)
+
+The user activated Azuranook on staging and judged it disorganised
+and unlike the live blog. A live visual comparison (desktop 1920px,
+~22:00 WAT, real blog vs staging) produced 16 itemised findings;
+all were fixed locally the same evening (theme agent + engine agent
+in parallel, then a verification pass). Nothing in this section was
+pushed yet — the push needs the user's approval.
+
+### What changed
+
+- **Home list:** no excerpt/body anywhere on the homepage
+  (excerpt block removed from `home.html`; engine truncates any
+  excerpt to max 25 words / 160 chars everywhere else).
+- **Featured image:** `post-featured-image` falls back to the first
+  `<img>` in the post body when no `_thumbnail_id` exists, and the
+  figure is never empty; a duplicate lead photo is stripped from
+  the body (see below).
+- **Hero:** rebuilt — `<section class="az-hero">` with red/white
+  `LATEST UPDATES` badge, blue category strip, white title over the
+  photo, 5 dots, prev/next chevrons, and a blue `More Updates`
+  strip with bullet headlines; slides are the first 5 posts *with*
+  an image, never an empty track.
+- **Tickers:** header ticker is a blue-gradient pill with a yellow
+  bell icon; breaking-news is an in-flow bar — the fixed blue bar
+  pinned to the bottom of the viewport is gone.
+- **Navbars (curated, not from the file):** navbar-first is
+  `leadLink "Latest Update, /"` + `Crypto,Fashion,Tech`; the
+  second bar is `Tips` + `#crypto #educational #fashion #tech`
+  (`hashtag: true`). The live blog's lists differ from the template
+  file's Label2/Label4 lists — curation wins; recorded in the
+  theme README. Engine added `leadLink` and `hashtag` support to
+  the labels widget.
+- **Header:** exactly 90px, logo directly above the blue nav.
+  Top bar rebuilt: hamburger, search button, red bold HOME with
+  home icon, date, bell "Latest" + star "Most Popular" links,
+  search box (`/search`, "Search Box" placeholder, × close).
+- **Headings:** exactly one "Latest Update — View More" heading,
+  below the hero; no heading above the hero, no stray text-only
+  title.
+- **Latest list:** thumbnails on every item (first item featured:
+  large title left, 300×225 thumb right; rest 210×158 left),
+  orange label above title, grey `Category | date (relative)` meta.
+- **Sidebar:** an HTML widget whose plain-word content names an
+  existing category now renders that category's posts (up to 5,
+  thumbnails, `Go to X →`; `More →` on the first Fashion/Tech/
+  Crypto item) — never another category's posts. "Iklan" slot
+  headings restored (plain-word content on the ad widgets).
+- **Tags:** exactly 4 — `Fashion,Crypto,Tech,Educational` — one
+  tight horizontal row.
+- **Popular:** numbered `<ol class="az-popular">` items with
+  thumbnails and `★★★★★`; "Popular this week" renamed to
+  "Most Popular Updates" (the extra section is gone).
+- **Icons:** all inline SVG, no emoji, no font CDN — home, bell,
+  star, magnifiers, ×, ticker bell, Tips icon + 5px red dot, hero
+  dots/arrows/badge, → links, stars, person + verified check next
+  to "Admin", comment icon in the grey pill, `SHARE` heading with
+  icon-only circular share buttons, drop cap (`az-first-para`),
+  chevron back-to-top, `•` before footer Services links, floating
+  dismissible "Latest updates — UPDATE ×" card over the single
+  title.
+- **Footer:** LinkList3 cut to exactly 5 social links, LinkList1
+  to exactly 3 Services links; all `wp:site-title` fallbacks
+  removed from header and footer; copy line is the literal
+  `Copyright ©2026 My Azura Nook`; dark-navy footer, 5 coloured
+  social circles, bulleted Services; no "Wordless" branding
+  anywhere.
+- **Single:** breadcrumb home icon + first category only
+  (`post-terms limit="1"`); long byline (`post-meta
+  format="long"`: orange "Admin" + icons, `Thursday, August 1,
+  2024 | August 01, 2024`); share rows with `SHARE` heading;
+  author box removed; second `post-related` block ("Related
+  Updates", up to 6 with thumbnails — `render_single` now supplies
+  7 / `take(6)`); comments form reordered in both the themed block
+  and the unthemed `comments_html` fallback (textarea first, then
+  Name/Email, "Submit Comment"); M2 fallback lists also use
+  `short_excerpt()`.
+- **Lead-photo dedupe:** when `post-featured-image` renders, the
+  same image is stripped from the post body — matched by exact
+  src, size-segment-free URL, or filename after a Blogger size
+  segment (`…/s2048/photo.jpg` ≡ `…/w400-h225-p-k-no-nu/photo.jpg`
+  ≡ `…/photo.jpg`); only the first body image, only on a match,
+  empty wrappers go with it. Stateful (`RenderState` records the
+  emitted figure) so themes that render `post-content` alone keep
+  their lead image. Regression test
+  `post_featured_image_not_duplicated_in_body` covers both the
+  `_thumbnail_id` path and the fallback path.
+- **Version:** 0.2.0 → 0.3.0 (fix pass) → 0.3.1 (verification
+  touch-ups: double-hash `::before` removed, Tips made a real
+  link with the live blog's exact red-dot values, footer "Connect
+  With Us" h2 hidden, mobile overflow fixed — framebar
+  `box-sizing`, menu margin, related-item `box-sizing` — mobile
+  "Label Mobile" heading hidden, first-card 2-column grid).
+
+### Verification (seeded render)
+
+Local worker seeded with **29 real posts from the live Blogger
+feed**, rendered at 1920px desktop and true-390px mobile (CDP
+emulation). Full evidence:
+`docs/v3/11-azuranook-replica-verify.md`. Result: **14 of 16
+checklist items pass**; mobile scroll width exactly 390 (was 426);
+zero third-party requests on home + single. Tests at the time:
+`cargo test --workspace --lib` **1028 passed, 0 failed** (render
+68, themes 83); golden **337 passed, 0 failed**.
+
+The two non-passes:
+
+- **Item 2 (fixed after the check):** the duplicate lead photo —
+  fixed by the dedupe above and covered by its regression test, so
+  the checklist is effectively 15/16 with the dedupe in.
+- **Item 10 (correct behaviour, not a bug):** Scholarships and
+  Health & Fitness render heading-only because no such posts exist
+  in the live feed, and the renderer deliberately never leaks
+  another category's posts (pinned by
+  `category_sections_filter_and_never_leak`). They fill once posts
+  in those categories exist.
+
+### Still open — stated plainly
+
+- **Saved layout on staging will NOT pick up the new
+  `layout.json` seed.** `load_layout_document`
+  (`crates/wordless-worker/src/routes.rs`) returns the saved
+  `wl_layout_document` verbatim whenever it parses; the theme
+  default applies only when no saved document exists, and the
+  theme-row version refresh updates `theme_json`/stylesheet only.
+  `LayoutDocument` has no version/theme stamp. Remedy on staging:
+  delete/reset the saved layout option so the shipped default
+  applies (or add stamping + refresh — a schema + worker change
+  needing a decision). Until that happens, the nav curation, the
+  4-tag list and the footer cleanup will NOT show on staging even
+  after this push deploys.
+- `shownum` is not honoured by the engine (no `shownum` read in
+  `widgets.rs`) — the footer de-duplication works only because
+  `layout.json` was cleaned.
+- The ticker pill has no marquee animation (CSS-only; no JS in
+  rendered output) — it shows the first headlines with ellipsis.
+- `format="long"` byline renders author + date only; the relative
+  age, "Last Updated" and comment count are dropped from the
+  byline (home cards still show Last Updated via post-date).
+- Category sections show heading-only until matching
+  categories/posts exist in the DB (see item 10 above).
+- Search toggle and notification dismiss are CSS checkbox
+  toggles (no JS in rendered output).

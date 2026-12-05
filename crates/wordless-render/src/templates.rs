@@ -16,13 +16,16 @@
 //! comment count), post-author (author box), post-share (share links
 //! with SVG marks), post-related (same-category keep-reading list),
 //! post-navigation (older/newer), post-comments (the pre-rendered
-//! comments section), sidebar (the resolved layout's sidebar),
+//! comments section, re-shaped to the live blog's form order),
+//! sidebar (the resolved layout's sidebar),
 //! hero-slider (the home page's featured-image slider, built from
 //! the site's own latest posts).
 //! `post-featured-image` renders the post's assigned featured image
-//! (`_thumbnail_id` → `/media/…`); with none assigned it renders
-//! nothing and records one warning. Unknown blocks render their inner
-//! HTML unchanged, same policy as M2.
+//! (`_thumbnail_id` → `/media/…`); with none assigned it falls back
+//! to the first `<img>` in the post's content HTML, and only renders
+//! nothing (one warning) when the post has no image at all.
+//! `post-excerpt` never emits a full body: it truncates to a short
+//! snippet (25 words / 160 chars, word-boundary, ellipsis).
 //!
 //! The theme's files are supplied as a `BTreeMap<path, content>`
 //! (relative paths like `templates/home.html`, `parts/header.html`,
@@ -664,6 +667,14 @@ struct RenderState<'a> {
     warnings: Vec<String>,
     active_patterns: HashSet<String>,
     asset_uri_warned: bool,
+    /// `(post url, src)` of the featured image this render has
+    /// actually emitted via `post-featured-image`. `post-content`
+    /// strips the first body image only when it matches this —
+    /// the lead photo must not render twice on a single post, but
+    /// a template with no featured-image block must keep its
+    /// body image. Scoped to the post url so a query loop never
+    /// lets one post's figure strip another post's body.
+    featured_image_rendered: Option<(String, String)>,
 }
 
 fn to_content_block(block: &TemplateBlock) -> Block {
@@ -734,12 +745,16 @@ fn share_icon(label: &str) -> &'static str {
 /// the post's relative URL is used as-is. `networks` keeps only the
 /// named targets, in the order listed (`facebook`, `x`, `whatsapp`,
 /// `telegram`); empty means all four, in the default order.
-/// `compact` drops the "Share this post" heading (the top share row).
+/// `compact` drops the "Share this post" heading (the top share row)
+/// and renders icon-only circular buttons; `heading` (e.g. `"SHARE"`)
+/// renders that word as a `<span class="az-share-heading">` before
+/// the same icon-only buttons.
 fn post_share_html(
     post: &TemplatePostData,
     site_url: &str,
     networks: &[&str],
     compact: bool,
+    heading: &str,
 ) -> String {
     let page_url = if site_url.is_empty() {
         post.url.clone()
@@ -786,21 +801,38 @@ fn post_share_html(
         };
         all.sort_by_key(|(label, _)| order(label));
     }
+    let icon_only = compact || !heading.is_empty();
     let links = all
         .into_iter()
         .filter(|(label, _)| wanted(label))
         .map(|(label, url)| {
-            format!(
-                "<li><a class=\"wl-share-link wl-share-{}\" href=\"{}\" target=\"_blank\" rel=\"noreferrer\">{}{}</a></li>",
-                label.to_ascii_lowercase(),
-                escape_html(&url),
-                share_icon(&label),
-                escape_html(&label)
-            )
+            if icon_only {
+                format!(
+                    "<li><a class=\"wl-share-link wl-share-{}\" href=\"{}\" target=\"_blank\" rel=\"noreferrer\" aria-label=\"{}\">{}</a></li>",
+                    label.to_ascii_lowercase(),
+                    escape_html(&url),
+                    escape_html(&label),
+                    share_icon(&label)
+                )
+            } else {
+                format!(
+                    "<li><a class=\"wl-share-link wl-share-{}\" href=\"{}\" target=\"_blank\" rel=\"noreferrer\">{}{}</a></li>",
+                    label.to_ascii_lowercase(),
+                    escape_html(&url),
+                    share_icon(&label),
+                    escape_html(&label)
+                )
+            }
         })
         .collect::<Vec<_>>()
         .join("");
-    if compact {
+    if !heading.is_empty() {
+        format!(
+            "<div class=\"wl-share wl-share--compact az-share\" data-wl-region=\"after-content\" aria-label=\"{}\"><span class=\"az-share-heading\">{}</span><ul>{links}</ul></div>",
+            escape_html(heading),
+            escape_html(heading)
+        )
+    } else if compact {
         format!(
             "<div class=\"wl-share wl-share--compact\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><ul>{links}</ul></div>"
         )
@@ -829,6 +861,489 @@ fn updated_line(post: &TemplatePostData) -> String {
     )
 }
 
+/// A genuinely short snippet for a post excerpt: at most 25 words
+/// and 160 characters, cut at a word boundary, with an ellipsis when
+/// anything was cut. A seed post whose `post_excerpt` IS its full
+/// body used to print the whole body on the home page; the excerpt
+/// block now never emits more than this. An empty excerpt stays
+/// empty (the caller renders nothing), and a short excerpt comes
+/// back unchanged (no ellipsis added).
+pub(crate) fn short_excerpt(excerpt: &str) -> String {
+    let text = excerpt.trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() <= 25 && text.chars().count() <= 160 {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for (i, word) in words.iter().enumerate() {
+        if i >= 25 {
+            break;
+        }
+        let add = out.chars().count() + if out.is_empty() { 0 } else { 1 } + word.chars().count();
+        if add > 160 {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    if out.is_empty() {
+        // One very long first word: cut it at the char limit.
+        out = text.chars().take(160).collect();
+    }
+    out.push('…');
+    out
+}
+
+/// One attribute's value from a single HTML tag (`<img …>`):
+/// double-quoted, single-quoted or bare. Case-insensitive name.
+fn html_attr(tag: &str, name: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while i < bytes.len()
+            && (bytes[i].is_ascii_whitespace() || bytes[i] == b'<' || bytes[i] == b'/')
+        {
+            i += 1;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && (bytes[i].is_ascii_alphanumeric()
+                || bytes[i] == b'-'
+                || bytes[i] == b'_'
+                || bytes[i] == b':')
+        {
+            i += 1;
+        }
+        if i == name_start {
+            // A stray char (e.g. `=`); skip it and keep scanning.
+            i += 1;
+            continue;
+        }
+        let attr_name = &tag[name_start..i];
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            return None;
+        }
+        let value = if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let quote = bytes[i];
+            i += 1;
+            let value_start = i;
+            while i < bytes.len() && bytes[i] != quote {
+                i += 1;
+            }
+            let value = tag[value_start..i].to_string();
+            i += 1;
+            value
+        } else {
+            let value_start = i;
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                i += 1;
+            }
+            tag[value_start..i].to_string()
+        };
+        if attr_name.eq_ignore_ascii_case(name) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// The first `<img>` in rendered HTML, as `(src, alt)`: the
+/// featured-image fallback — a post with no `_thumbnail_id` still
+/// shows the first image from its body, never a broken-image glyph
+/// or an empty slide. `None` when the HTML holds no image with a
+/// non-empty `src`.
+pub fn first_image_in_html(html: &str) -> Option<(String, String)> {
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    while i + 4 <= bytes.len() {
+        if bytes[i] == b'<'
+            && html[i + 1..i + 4].eq_ignore_ascii_case("img")
+            && matches!(
+                bytes.get(i + 4),
+                Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r') | Some(b'/') | Some(b'>')
+            )
+        {
+            let after = &html[i..];
+            let Some(end) = after.find('>') else {
+                return None;
+            };
+            let tag = &after[..end];
+            if let Some(src) = html_attr(tag, "src") {
+                if !src.trim().is_empty() {
+                    let alt = html_attr(tag, "alt").unwrap_or_default();
+                    return Some((src, alt));
+                }
+            }
+            i += 4;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// A Blogger image-size path segment: `s2048`, `s1536`, or a
+/// `w400-h225-p-k-no-nu` resize spec — `s`/`w`, digits first, then
+/// only ASCII alphanumerics and `-`. A real directory name never
+/// matches (it does not start `s`/`w` + digit).
+fn is_blogger_size_segment(seg: &str) -> bool {
+    let bytes = seg.as_bytes();
+    bytes.len() >= 2
+        && (bytes[0] == b's' || bytes[0] == b'w')
+        && bytes[1].is_ascii_digit()
+        && bytes
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+}
+
+/// An image URL with Blogger size segments removed and any query /
+/// fragment dropped, so `.../s2048/photo.jpg` and
+/// `.../w400-h225-p-k-no-nu/photo.jpg` compare equal to each other
+/// and to the size-less `.../photo.jpg`.
+fn normalised_image_url(url: &str) -> String {
+    let url = url.trim().split(['?', '#']).next().unwrap_or("");
+    url.split('/')
+        .filter(|seg| !is_blogger_size_segment(seg))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// The same image? Exact match first, then the size-segment-free
+/// form, then — only when at least one URL carries a Blogger size
+/// segment — the filename after that segment: the local
+/// `/media/az/img01_0.jpg` copy and the googleusercontent original
+/// `.../s2048/img01_0.jpg` differ only there. The filename must
+/// carry an extension, so a bare directory name never matches.
+fn same_image_url(a: &str, b: &str) -> bool {
+    let a = a.trim();
+    let b = b.trim();
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    if normalised_image_url(a) == normalised_image_url(b) {
+        return true;
+    }
+    let sized = a.split('/').any(is_blogger_size_segment)
+        || b.split('/').any(is_blogger_size_segment);
+    if !sized {
+        return false;
+    }
+    let filename = |u: &str| {
+        u.trim()
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    let (fa, fb) = (filename(a), filename(b));
+    !fa.is_empty() && fa.contains('.') && fa == fb
+}
+
+/// Byte range of the first `<img ...>` tag in `html`, plus its
+/// `src`. `None` when there is no image with a non-empty `src`.
+fn first_img_tag(html: &str) -> Option<(usize, usize, String)> {
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    while i + 4 <= bytes.len() {
+        if html.is_char_boundary(i)
+            && bytes[i] == b'<'
+            && html[i + 1..i + 4].eq_ignore_ascii_case("img")
+            && matches!(
+                bytes.get(i + 4),
+                Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r') | Some(b'/') | Some(b'>')
+            )
+        {
+            let after = &html[i..];
+            let Some(end) = after.find('>') else {
+                return None;
+            };
+            let tag = &after[..end];
+            if let Some(src) = html_attr(tag, "src") {
+                if !src.trim().is_empty() {
+                    return Some((i, i + end + 1, src));
+                }
+            }
+            i += 4;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// Remove the FIRST `<img>` in `html`, but only when its `src` is
+/// the same image as `featured_src` (see `same_image_url`). A
+/// non-matching first image — or no image at all — leaves the body
+/// untouched, and only the first image is ever touched. When the
+/// image is the sole content of a wrapper (`<div class="separator">`,
+/// `<a>`, `<p>`, `<figure>`, nested in that order), the empty
+/// wrapper goes with it, so no hollow separator div is left behind;
+/// a wrapper holding anything else keeps the image's tag removed
+/// only. Returns the body unchanged when there is no featured
+/// image to match against.
+fn strip_first_matching_image(html: &str, featured_src: &str) -> String {
+    let Some((mut start, mut end, src)) = first_img_tag(html) else {
+        return html.to_string();
+    };
+    if !same_image_url(&src, featured_src) {
+        return html.to_string();
+    }
+    // Expand outwards over wrappers that contain only this image.
+    loop {
+        let mut j = start;
+        while j > 0 && html.as_bytes()[j - 1].is_ascii_whitespace() {
+            j -= 1;
+        }
+        if j == 0 || html.as_bytes()[j - 1] != b'>' {
+            break;
+        }
+        let Some(lt) = html[..j - 1].rfind('<') else {
+            break;
+        };
+        let tag = &html[lt + 1..j - 1];
+        if tag.starts_with('/') || tag.ends_with('/') {
+            break;
+        }
+        let name = tag
+            .split(|c: char| c.is_ascii_whitespace() || c == '/')
+            .next()
+            .unwrap_or("");
+        if !matches!(
+            name.to_ascii_lowercase().as_str(),
+            "a" | "div" | "p" | "figure"
+        ) {
+            break;
+        }
+        let mut k = end;
+        while k < html.len() && html.as_bytes()[k].is_ascii_whitespace() {
+            k += 1;
+        }
+        let close = format!("</{name}>");
+        if html[k..].len() < close.len()
+            || !html[k..k + close.len()].eq_ignore_ascii_case(&close)
+        {
+            break;
+        }
+        start = lt;
+        end = k + close.len();
+    }
+    let mut out = String::with_capacity(html.len() - (end - start));
+    out.push_str(&html[..start]);
+    out.push_str(&html[end..]);
+    out
+}
+
+/// A post's display image: its assigned featured image first, else
+/// the first `<img>` in its rendered content. `(url, alt)` — the alt
+/// falls back to the post title when neither source names one.
+fn post_image(post: &TemplatePostData) -> Option<(String, String)> {
+    if let Some(url) = &post.featured_image_url {
+        let alt = if post.featured_image_alt.trim().is_empty() {
+            post.title.clone()
+        } else {
+            post.featured_image_alt.clone()
+        };
+        return Some((url.clone(), alt));
+    }
+    first_image_in_html(&post.content_html).map(|(src, alt)| {
+        let alt = if alt.trim().is_empty() {
+            post.title.clone()
+        } else {
+            alt
+        };
+        (src, alt)
+    })
+}
+
+/// Days from civil (Howard Hinnant's algorithm, as in
+/// `pages::days_from_civil` — kept local because that one is
+/// private): the day count for a `(year, month, day)`.
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = if month > 2 { month - 3 } else { month + 9 } as i64;
+    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Weekday name for a stored ISO date ("Thursday").
+/// 1970-01-01 was a Thursday, so the weekday is `(days + 4) % 7`
+/// with 0 = Sunday. `None` when the date does not parse.
+fn weekday_name(iso: &str) -> Option<&'static str> {
+    let (year, month, day) = crate::pages::parse_iso_date(iso)?;
+    let days = days_from_civil(year, month, day);
+    Some(
+        [
+            "Sunday",
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ][((days + 4).rem_euclid(7)) as usize],
+    )
+}
+
+/// "Thursday, August 1, 2024" for an ISO date; `None` when the date
+/// does not parse.
+fn long_weekday_date(iso: &str) -> Option<String> {
+    let weekday = weekday_name(iso)?;
+    Some(format!("{weekday}, {}", format_date(iso)))
+}
+
+/// "August 01, 2024": month name, zero-padded day, year.
+fn short_padded_date(iso: &str) -> Option<String> {
+    let (year, month, day) = crate::pages::parse_iso_date(iso)?;
+    Some(format!(
+        "{} {:02}, {}",
+        crate::pages::month_name(month),
+        day,
+        year
+    ))
+}
+
+/// Add class `az-first-para` to the FIRST `<p>` of a rendered body
+/// (the theme styles its `::first-letter` as the large blue drop
+/// cap). A `<p>` that already has a class keeps it, with
+/// `az-first-para` appended; any other attributes are untouched. A
+/// body with no `<p>` comes back unchanged.
+fn add_first_para_class(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let Some(at) = lower.find("<p") else {
+        return html.to_string();
+    };
+    let after = &html[at..];
+    let next = after.chars().nth(2);
+    if !matches!(
+        next,
+        Some(' ') | Some('\t') | Some('\n') | Some('\r') | Some('>') | Some('/')
+    ) {
+        return html.to_string();
+    }
+    let Some(end) = after.find('>') else {
+        return html.to_string();
+    };
+    let tag = &after[..end];
+    let tag_lower = tag.to_ascii_lowercase();
+    if let Some(class_at) = tag_lower.find("class=") {
+        // The char before `class` must be whitespace, so a
+        // `data-class` attribute never matches.
+        let boundary = class_at == 0
+            || tag.as_bytes()[class_at - 1].is_ascii_whitespace();
+        if boundary {
+            let quote_pos = class_at + "class=".len();
+            let quote = tag.as_bytes().get(quote_pos).copied();
+            if quote == Some(b'"') || quote == Some(b'\'') {
+                let value_start = quote_pos + 1;
+                let value_end = tag[value_start..]
+                    .find(quote.unwrap() as char)
+                    .map(|e| value_start + e);
+                if let Some(value_end) = value_end {
+                    let existing = &tag[value_start..value_end];
+                    if existing.split_whitespace().any(|c| c == "az-first-para") {
+                        return html.to_string();
+                    }
+                    // Insert before the closing quote: everything up
+                    // to the value end, the new class, then the rest.
+                    let mut out = String::with_capacity(html.len() + 14);
+                    out.push_str(&html[..at]);
+                    out.push_str(&tag[..value_end]);
+                    out.push_str(" az-first-para");
+                    out.push_str(&tag[value_end..]);
+                    out.push_str(&html[at + end..]);
+                    return out;
+                }
+            }
+        }
+    }
+    // No class attribute: add one right after `<p`.
+    let mut out = String::with_capacity(html.len() + 22);
+    out.push_str(&html[..at]);
+    out.push_str("<p class=\"az-first-para\"");
+    out.push_str(&html[at + 2..]);
+    out
+}
+
+/// Re-shape a pre-rendered comments section into the real blog's
+/// form: heading "Comments", empty state "There are no comments
+/// posted yet. Be the first one!", form heading "Post a new
+/// comment", textarea FIRST then Name then Email, submit "Submit
+/// Comment". `pages::comments_html` now emits this shape directly;
+/// this stays as a safety net for older stored HTML. The comment
+/// list itself is untouched. Anything that does not match the known
+/// shape passes through unchanged, so a future `comments_html`
+/// change degrades to the old form rather than a broken one.
+fn restyle_comments_html(html: &str) -> String {
+    let mut out = html.to_string();
+    // Heading: `<h2>Comments (N)</h2>` -> `<h2>Comments</h2>`.
+    if let Some(start) = out.find("<h2>Comments") {
+        if let Some(end) = out[start..].find("</h2>") {
+            out.replace_range(start..start + end + "</h2>".len(), "<h2>Comments</h2>");
+        }
+    }
+    out = out.replace(
+        "<p>No comments yet.</p>",
+        "<p>There are no comments posted yet. Be the first one!</p>",
+    );
+    out = out.replace("<h3>Leave a reply</h3>", "<h3>Post a new comment</h3>");
+    out = out.replace(">Post comment</button>", ">Submit Comment</button>");
+    // Field order inside the form: Name, Email, Comment ->
+    // Comment, Name, Email. The three chunks are cut at their
+    // labels; the honeypot + submit stay at the end.
+    if let Some(form_start) = out.find("<form") {
+        if let Some(form_end_rel) = out[form_start..].find("</form>") {
+            let form_end = form_start + form_end_rel;
+            let form = &out[form_start..form_end];
+            let author = form.find("<label for=\"comment-author\">");
+            let email = form.find("<label for=\"comment-email\">");
+            let comment = form.find("<label for=\"comment-content\">");
+            if let (Some(a), Some(e), Some(c)) = (author, email, comment) {
+                if a < e && e < c {
+                    if let Some(c_end) = form[c..]
+                        .find("</textarea>")
+                        .map(|x| c + x + "</textarea>".len())
+                    {
+                        let new_form = format!(
+                            "{}{}{}{}{}",
+                            &form[..a],
+                            &form[c..c_end],
+                            &form[a..e],
+                            &form[e..c],
+                            &form[c_end..]
+                        );
+                        out.replace_range(form_start..form_end, &new_form);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The byline + reading meta for one post. Only the parts the post
 /// actually has are shown: author (linked when there is an author
 /// archive), publish date (human, "August 13, 2024"), reading time,
@@ -840,8 +1355,54 @@ fn updated_line(post: &TemplatePostData) -> String {
 /// Azuranook single uses `author,date,updated,comments` so its
 /// byline is the live "Admin + date" line, no reading time. The
 /// separator is a middot in the markup, styled by the theme.
-fn post_meta_html(post: &TemplatePostData, relative: bool, fields: &[&str]) -> String {
+///
+/// `format="long"` renders the Azuranook single's centred byline
+/// instead: the author name (orange via the theme, "Admin" when the
+/// post has no author) with an inline SVG person icon + verified
+/// check, then the date as `Thursday, August 1, 2024 | August 01,
+/// 2024` (weekday long date, pipe, zero-padded short date), wrapped
+/// in `<p class="wp-block-post-meta az-byline">`. Any other format
+/// (including empty) renders the default byline above.
+fn post_meta_html(
+    post: &TemplatePostData,
+    relative: bool,
+    fields: &[&str],
+    format: &str,
+) -> String {
     let show = |field: &str| fields.is_empty() || fields.contains(&field);
+    if format == "long" {
+        let mut parts: Vec<String> = Vec::new();
+        if show("author") {
+            let name = if post.author.is_empty() {
+                "Admin".to_string()
+            } else {
+                post.author.clone()
+            };
+            parts.push(format!(
+                "<span class=\"az-byline-admin\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2c-3 0-7.5 1.5-7.5 4.5V20h15v-1.5C19.5 15.5 15 14 12 14Z\"/></svg>{}<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm-1.5 14.5-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4Z\"/></svg></span>",
+                escape_html(&name)
+            ));
+        }
+        if show("date") && !post.date.is_empty() {
+            let long = long_weekday_date(&post.date)
+                .unwrap_or_else(|| format_date(&post.date));
+            let short = short_padded_date(&post.date)
+                .unwrap_or_else(|| format_date(&post.date));
+            parts.push(format!(
+                "<time class=\"wl-meta-date\" datetime=\"{}\">{} | {}</time>",
+                escape_html(&post.date),
+                escape_html(&long),
+                escape_html(&short)
+            ));
+        }
+        if parts.is_empty() {
+            return String::new();
+        }
+        return format!(
+            "<p class=\"wp-block-post-meta az-byline\">{}</p>",
+            parts.join(" ")
+        );
+    }
     let mut parts: Vec<String> = Vec::new();
     if show("author") && !post.author.is_empty() {
         let name = escape_html(&post.author);
@@ -934,47 +1495,69 @@ fn post_author_html(post: &TemplatePostData) -> String {
     )
 }
 
-/// The keep-reading list: same-category posts, newest first. The
-/// heading comes from the block's `heading` attr when set, else
-/// "Keep reading".
+/// The keep-reading list: same-category posts, newest first, at
+/// most 6, never the current post and never the same post twice.
+/// The heading comes from the block's `heading` attr when set, else
+/// "Keep reading" — rendered exactly as passed, as an `<h3>`. Each
+/// item carries a thumbnail when the post has an image (assigned
+/// featured image, else the first image in its content), its title,
+/// date and a short snippet (never a full body).
 fn post_related_html(post: &TemplatePostData, heading: &str) -> String {
-    if post.related.is_empty() {
-        return String::new();
-    }
     let heading = if heading.is_empty() {
         "Keep reading"
     } else {
         heading
     };
-    let items = post
-        .related
-        .iter()
-        .map(|r| {
-            let date = if r.date.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "<time datetime=\"{}\">{}</time>",
-                    escape_html(&r.date),
-                    escape_html(&format_date(&r.date))
-                )
-            };
-            let excerpt = if r.excerpt.is_empty() {
-                String::new()
-            } else {
-                format!("<p>{}</p>", escape_html(&r.excerpt))
-            };
-            format!(
-                "<li><h3><a href=\"{}\">{}</a></h3>{date}{excerpt}</li>",
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut items: Vec<String> = Vec::new();
+    for r in &post.related {
+        if r.url.is_empty() || r.url == post.url || !seen.insert(r.url.as_str()) {
+            continue;
+        }
+        if items.len() >= 6 {
+            break;
+        }
+        let thumb = match post_image(r) {
+            Some((src, alt)) => format!(
+                "<div class=\"item-thumbnail\"><a href=\"{}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></a></div>",
                 escape_html(&r.url),
-                escape_html(if r.title.is_empty() { "(untitled)" } else { &r.title })
+                escape_html(&src),
+                escape_html(&alt),
+            ),
+            None => String::new(),
+        };
+        let date = if r.date.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<time datetime=\"{}\">{}</time>",
+                escape_html(&r.date),
+                escape_html(&format_date(&r.date))
             )
-        })
-        .collect::<Vec<_>>()
-        .join("");
+        };
+        let excerpt = if r.excerpt.is_empty() {
+            String::new()
+        } else {
+            let short = short_excerpt(&r.excerpt);
+            if short.is_empty() {
+                String::new()
+            } else {
+                format!("<p>{}</p>", escape_html(&short))
+            }
+        };
+        items.push(format!(
+            "<li>{thumb}<h3><a href=\"{}\">{}</a></h3>{date}{excerpt}</li>",
+            escape_html(&r.url),
+            escape_html(if r.title.is_empty() { "(untitled)" } else { &r.title })
+        ));
+    }
+    if items.is_empty() {
+        return String::new();
+    }
     format!(
-        "<section class=\"wl-related\" data-wl-region=\"after-content\" aria-label=\"Related posts\"><h2>{}</h2><ul>{items}</ul></section>",
-        escape_html(heading)
+        "<section class=\"wl-related\" data-wl-region=\"after-content\" aria-label=\"Related posts\"><h3>{}</h3><ul>{}</ul></section>",
+        escape_html(heading),
+        items.join("")
     )
 }
 
@@ -1311,13 +1894,34 @@ fn render_template_block(
             };
             format!("<h{level} class=\"wp-block-post-title\">{inner}</h{level}>")
         }
-        "post-content" => match ctx.post.as_ref().map(|p| p.content_html.clone()).unwrap_or_default() {
-            html if html.is_empty() => String::new(),
+        "post-content" => {
+            let Some(post) = &ctx.post else {
+                return String::new();
+            };
+            let html = post.content_html.clone();
+            if html.is_empty() {
+                return String::new();
+            }
             // The body wrapper is the hook themes style for measure
             // and line-height; without it every theme's body rules
-            // target a class the renderer never emitted.
-            html => format!("<div class=\"wl-post-body\">{html}</div>"),
-        },
+            // target a class the renderer never emitted. The first
+            // paragraph also carries `az-first-para` for the
+            // Azuranook drop cap. When this render already emitted
+            // the featured image for this post, the same photo is
+            // stripped from the body first, so it renders once —
+            // never twice. A template with no featured-image block
+            // (every other theme's single) keeps its body image.
+            let html = match &state.featured_image_rendered {
+                Some((url, src)) if *url == post.url => {
+                    strip_first_matching_image(&html, src)
+                }
+                _ => html,
+            };
+            format!(
+                "<div class=\"wl-post-body\">{}</div>",
+                add_first_para_class(&html)
+            )
+        }
         // Editorial furniture for the post page. Each renders nothing
         // when the post has nothing to show for it, so a theme can
         // list them all and a bare post still renders cleanly.
@@ -1325,7 +1929,9 @@ fn render_template_block(
             Some(post) => {
                 // `{"relative":true}` adds "(2 years ago)" after the
                 // date; `{"fields":"author,date,updated,comments"}`
-                // keeps only those parts of the byline.
+                // keeps only those parts of the byline;
+                // `{"format":"long"}` renders the Azuranook single's
+                // centred "Admin + weekday date | short date" byline.
                 let fields: Vec<&str> = attr_str("fields")
                     .split(',')
                     .map(str::trim)
@@ -1335,6 +1941,7 @@ fn render_template_block(
                     post,
                     attrs.get("relative").and_then(|v| v.as_bool()) == Some(true),
                     &fields,
+                    attr_str("format"),
                 )
             }
             None => String::new(),
@@ -1349,7 +1956,10 @@ fn render_template_block(
                 // those share targets, in that order (the Azuranook
                 // single drops Telegram); `{"compact":true}` drops
                 // the "Share this post" heading for the top share
-                // row. No attrs means all four networks, headed.
+                // row and renders icon-only circles;
+                // `{"heading":"SHARE"}` renders that word before the
+                // icon-only buttons. No attrs means all four
+                // networks, headed, with text labels.
                 let networks: Vec<&str> = attr_str("networks")
                     .split(',')
                     .map(str::trim)
@@ -1357,7 +1967,7 @@ fn render_template_block(
                     .collect();
                 let compact =
                     attrs.get("compact").and_then(|v| v.as_bool()) == Some(true);
-                post_share_html(post, &ctx.site_url, &networks, compact)
+                post_share_html(post, &ctx.site_url, &networks, compact, attr_str("heading"))
             }
             None => String::new(),
         },
@@ -1373,7 +1983,16 @@ fn render_template_block(
             ),
             None => String::new(),
         },
-        "post-comments" => ctx.comments_html.clone().unwrap_or_default(),
+        // The pre-rendered comments section, re-shaped to the live
+        // blog's form (textarea first, "Post a new comment",
+        // "Submit Comment") — see `restyle_comments_html`. A page
+        // with no comments HTML renders nothing here; `finish_page`
+        // appends the section after the template instead.
+        "post-comments" => ctx
+            .comments_html
+            .as_deref()
+            .map(restyle_comments_html)
+            .unwrap_or_default(),
         // The resolved layout's sidebar, when it declares one. The
         // content is the fallback shell's sidebar sections (menu,
         // recent posts, categories); `None` renders nothing.
@@ -1391,8 +2010,13 @@ fn render_template_block(
             _ => String::new(),
         },
         "post-excerpt" => match &ctx.post {
-            Some(post) if !post.excerpt.is_empty() => {
-                format!("<p class=\"wp-block-post-excerpt\">{}</p>", escape_html(&post.excerpt))
+            Some(post) if !post.excerpt.trim().is_empty() => {
+                // Never a full body: a short snippet at most
+                // (25 words / 160 chars, ellipsis when cut).
+                format!(
+                    "<p class=\"wp-block-post-excerpt\">{}</p>",
+                    escape_html(&short_excerpt(&post.excerpt))
+                )
             }
             _ => String::new(),
         },
@@ -1402,10 +2026,20 @@ fn render_template_block(
                 // the "Last Updated" line when the post was modified
                 // on a different day than it was published, as the
                 // live blog shows under each home card.
+                // `{"relative":true}` also appends the relative age
+                // ("August 13, 2024 (2 years ago)"), as `post-meta`
+                // does; without it the plain human date renders.
+                let mut text = format_date(&post.date);
+                if attrs.get("relative").and_then(|v| v.as_bool()) == Some(true) {
+                    let rel = format_relative_date(&post.date);
+                    if !rel.is_empty() {
+                        text = format!("{text} ({rel})");
+                    }
+                }
                 let date = format!(
                     "<time class=\"wp-block-post-date\" datetime=\"{}\">{}</time>",
                     escape_html(&post.date),
-                    escape_html(&format_date(&post.date))
+                    escape_html(&text)
                 );
                 format!("{date}{}", updated_line(post))
             }
@@ -1421,8 +2055,17 @@ fn render_template_block(
             } else {
                 ", "
             };
+            let limit: Option<usize> = match attrs.get("limit") {
+                Some(Value::Number(n)) => n.as_u64().map(|v| v as usize),
+                Some(Value::String(s)) => s.trim().parse().ok(),
+                _ => None,
+            };
             let terms: Vec<&TemplateTerm> =
                 post.terms.iter().filter(|t| t.taxonomy == taxonomy).collect();
+            let terms: Vec<&TemplateTerm> = match limit {
+                Some(n) => terms.into_iter().take(n).collect(),
+                None => terms,
+            };
             if terms.is_empty() {
                 return String::new();
             }
@@ -1445,22 +2088,21 @@ fn render_template_block(
             format!("<div class=\"{class}\">{joined}</div>")
         }
         "post-featured-image" => match &ctx.post {
-            Some(post) => match &post.featured_image_url {
-                Some(url) => {
-                    let alt = if post.featured_image_alt.trim().is_empty() {
-                        post.title.clone()
-                    } else {
-                        post.featured_image_alt.clone()
-                    };
+            Some(post) => match post_image(post) {
+                Some((url, alt)) => {
+                    // Record the emitted figure so `post-content`
+                    // can strip this same photo from the body.
+                    state.featured_image_rendered =
+                        Some((post.url.clone(), url.clone()));
                     format!(
                         "<figure class=\"wp-block-post-featured-image\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></figure>",
-                        escape_html(url),
+                        escape_html(&url),
                         escape_html(&alt),
                     )
                 }
                 None => {
                     state.warnings.push(
-                        "post-featured-image renders nothing: featured images are not assigned yet."
+                        "post-featured-image renders nothing: the post has no image (no featured image assigned, none in its content)."
                             .to_string(),
                     );
                     String::new()
@@ -1469,51 +2111,59 @@ fn render_template_block(
             None => String::new(),
         },
         // The home page's hero slider: the site's own latest posts
-        // (five at most), each a slide with its featured image,
-        // label chip and title. WORDLESS-native — no third-party
+        // with an image (assigned featured image, else the first
+        // image in the post's content — a slide always carries an
+        // `<img>`, never an empty dark box), five slides at most,
+        // then a "More Updates" strip of up to five further
+        // headlines — posts after the slider ones, distinct, never
+        // repeating a slide. WORDLESS-native — no third-party
         // script, no carousel library: the track scroll-snaps and
         // the theme styles it. The source XML's "Slider" gadget is
         // an empty ad comment, so this is derived from the live
-        // blog's behaviour, not the file (see 11 §3).
+        // blog's behaviour, not the file (see 11 §3). Fewer than
+        // two posts still render the hero with what exists; no
+        // posts, or no post with any image, renders nothing — never
+        // an empty track.
         "hero-slider" => {
             let posts = ctx.posts.clone().unwrap_or_default();
-            if posts.is_empty() {
+            let mut slides: Vec<(&TemplatePostData, String, String)> = Vec::new();
+            let mut slide_urls: HashSet<&str> = HashSet::new();
+            for post in &posts {
+                if slides.len() >= 5 {
+                    break;
+                }
+                if post.url.is_empty() || slide_urls.contains(post.url.as_str()) {
+                    continue;
+                }
+                // A post with no image at all is not a slide — but
+                // it stays eligible for the More Updates headlines
+                // below, which need no image.
+                if let Some((src, alt)) = post_image(post) {
+                    slide_urls.insert(post.url.as_str());
+                    slides.push((post, src, alt));
+                }
+            }
+            if slides.is_empty() {
                 return String::new();
             }
-            let slides = posts
+            let slides_html = slides
                 .iter()
-                .take(5)
-                .map(|post| {
-                    let label = post
+                .map(|(post, src, alt)| {
+                    let cat = post
                         .terms
                         .iter()
                         .find(|t| t.taxonomy == "category")
                         .map(|t| {
                             format!(
-                                "<span class=\"az-slide-label\"><a href=\"{}\">{}</a></span>",
-                                escape_html(&t.url),
+                                "<span class=\"az-hero-cat\">{}</span>",
                                 escape_html(&t.name)
                             )
                         })
                         .unwrap_or_default();
-                    let thumb = match &post.featured_image_url {
-                        Some(url) => format!(
-                            "<span class=\"az-slide-thumb\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></span>",
-                            escape_html(url),
-                            escape_html(if post.featured_image_alt.is_empty() {
-                                if post.title.is_empty() {
-                                    "(untitled)"
-                                } else {
-                                    &post.title
-                                }
-                            } else {
-                                &post.featured_image_alt
-                            }),
-                        ),
-                        None => String::new(),
-                    };
                     format!(
-                        "<article class=\"az-slide\"><a href=\"{}\">{thumb}<span class=\"az-slide-text\">{label}<span class=\"az-slide-title\">{}</span></span></a></article>",
+                        "<figure class=\"az-hero-slide\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"><figcaption>{cat}<h2><a href=\"{}\">{}</a></h2></figcaption></figure>",
+                        escape_html(src),
+                        escape_html(alt),
                         escape_html(&post.url),
                         escape_html(if post.title.is_empty() {
                             "(untitled)"
@@ -1524,8 +2174,43 @@ fn render_template_block(
                 })
                 .collect::<Vec<_>>()
                 .join("");
+            let dots = (1..=slides.len())
+                .map(|n| {
+                    format!(
+                        "<button type=\"button\" aria-label=\"Go to slide {n}\"></button>"
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("");
+            let more: Vec<&TemplatePostData> = posts
+                .iter()
+                .filter(|p| !p.url.is_empty() && !slide_urls.contains(p.url.as_str()))
+                .take(5)
+                .collect();
+            let more_html = if more.is_empty() {
+                String::new()
+            } else {
+                let items = more
+                    .iter()
+                    .map(|p| {
+                        format!(
+                            "<li><a href=\"{}\">{}</a></li>",
+                            escape_html(&p.url),
+                            escape_html(if p.title.is_empty() {
+                                "(untitled)"
+                            } else {
+                                &p.title
+                            }),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("");
+                format!(
+                    "<div class=\"az-more-updates\"><span class=\"az-more-label\">More Updates</span><ul>{items}</ul></div>"
+                )
+            };
             format!(
-                "<div class=\"az-slider\" data-wl-region=\"hero-slider\"><div class=\"az-slider-track\">{slides}</div></div>"
+                "<section class=\"az-hero\"><div class=\"az-hero-badge\">LATEST UPDATES</div><div class=\"az-hero-track\">{slides_html}</div><div class=\"az-hero-dots\">{dots}</div><button type=\"button\" class=\"az-hero-prev\" aria-label=\"Previous slide\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 18l-6-6 6-6\"/></svg></button><button type=\"button\" class=\"az-hero-next\" aria-label=\"Next slide\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 6l6 6-6 6\"/></svg></button></section>{more_html}"
             )
         }
         "query-title" => {
@@ -1718,6 +2403,7 @@ pub fn render_template_file(
         warnings: Vec::new(),
         active_patterns: HashSet::new(),
         asset_uri_warned: false,
+        featured_image_rendered: None,
     };
     let blocks = parse_template_blocks(source);
     let html = render_blocks(&blocks, ctx, &mut state);
@@ -1942,14 +2628,16 @@ mod tests {
     fn renders_azuranook_home_and_single_templates() {
         // The Azuranook replica theme's own files, rendered end to
         // end: the home stream shows the label chip, title, human
-        // date, Last Updated line, featured image and the hero
-        // slider in the template's order, and the single post shows
-        // label, title, byline (author + human date + relative age),
-        // top share row + Comment pill, featured image, body, author
-        // box below the body, category labels, share, Next Article,
-        // See also and comments — the Blogger `post` includable's
-        // structure as the live blog shows it, rendered by the
-        // WORDLESS blocks.
+        // date, Last Updated line and featured image in the
+        // template's order — and no excerpt anywhere (the live blog
+        // shows label + title + date only) — and the single post
+        // shows label, title, byline (author + human date + relative
+        // age), top share row + Comment pill, featured image, body,
+        // category labels, share, Next Article, See also, a second
+        // SHARE row, Related Updates and comments — the Blogger
+        // `post` includable's structure as the live blog shows it,
+        // rendered by the WORDLESS blocks. No author box: the live
+        // blog has none here.
         let mut files: BTreeMap<String, String> = BTreeMap::new();
         for (path, content) in wordless_themes::AZURANOOK_THEME_FILES {
             files.insert(path.to_string(), content.to_string());
@@ -1978,7 +2666,11 @@ mod tests {
         // The fixture post has a featured image, so nothing in the
         // replica's home template warns.
         assert!(home.warnings.is_empty(), "{:?}", home.warnings);
-        assert!(home.html.contains("Latest <span>Updates</span>"), "{}", home.html);
+        // No "Latest Updates" headline above the hero (the badge on
+        // the hero photo replaces it); the one "Latest Update"
+        // heading left is the feed heading below the hero.
+        assert!(!home.html.contains("Latest <span>Updates</span>"), "{}", home.html);
+        assert!(home.html.contains("Latest Update"), "{}", home.html);
         assert!(
             home.html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/search/label/Entertainment\">Entertainment</a></div>"),
             "{}",
@@ -1996,8 +2688,10 @@ mod tests {
             "{}",
             home.html
         );
+        // No excerpt on the home stream: the live blog shows label +
+        // title + date only.
         assert!(
-            home.html.contains("<p class=\"wp-block-post-excerpt\">Olawande decides to stoke up the new month.</p>"),
+            !home.html.contains("<p class=\"wp-block-post-excerpt\">"),
             "{}",
             home.html
         );
@@ -2006,9 +2700,43 @@ mod tests {
         assert!(home.html.contains("framebar"), "{}", home.html);
         assert!(home.html.contains("navbar-first"), "{}", home.html);
         // The hero slider (11 §2): the post's own featured image,
-        // label chip and title, one slide per featured post.
-        assert!(home.html.contains("class=\"az-slider\""), "{}", home.html);
-        assert!(home.html.contains("class=\"az-slide-title\""), "{}", home.html);
+        // category and title as one slide — the new `az-hero`
+        // contract (badge, track, dots, prev/next chevrons) with a
+        // "More Updates" strip only when further posts exist (one
+        // post here, so no strip, and never an empty track).
+        assert!(home.html.contains("class=\"az-hero\""), "{}", home.html);
+        assert!(
+            home.html.contains("<div class=\"az-hero-badge\">LATEST UPDATES</div>"),
+            "{}",
+            home.html
+        );
+        assert!(home.html.contains("class=\"az-hero-slide\""), "{}", home.html);
+        assert!(
+            home.html.contains("<span class=\"az-hero-cat\">Entertainment</span>"),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html.contains("<h2><a href=\"/2024/08/music-olawande-ft-scarlex-swiss-x.html\">Olawande Ft Scarlex Swiss X BlaqPelz - Eksu Anthem</a></h2>"),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html.contains("<button type=\"button\" aria-label=\"Go to slide 1\"></button>"),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html.contains("class=\"az-hero-prev\" aria-label=\"Previous slide\""),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html.contains("class=\"az-hero-next\" aria-label=\"Next slide\""),
+            "{}",
+            home.html
+        );
+        assert!(!home.html.contains("az-more-updates"), "{}", home.html);
         assert!(
             home.html.contains("<img src=\"/media/eksu-anthem.jpg\" alt=\"Eksu Anthem artwork\""),
             "{}",
@@ -2042,27 +2770,27 @@ mod tests {
         );
         assert!(single.html.contains("2024-08-13"), "{}", single.html);
         assert!(single.html.contains("August 13, 2024"), "{}", single.html);
-        assert!(single.html.contains("(2 years ago)"), "{}", single.html);
+        // Long-format byline: orange Admin (person + verified-check
+        // icons) + weekday date | short date. The long format renders
+        // author + date only: no relative age, no "By …" prefix and
+        // no Last Updated line in the byline itself (the home cards
+        // still carry Last Updated via post-date).
         assert!(
-            single.html.contains("<span class=\"wl-meta-updated\">Last Updated <time datetime=\"2024-08-19T08:27:33Z\">August 19, 2024</time></span>"),
+            single.html.contains("Tuesday, August 13, 2024 | August 13, 2024"),
             "{}",
             single.html
         );
-        // Byline is the live "Admin + date" line; the author box
-        // stays as a separate element below the body.
         assert!(
-            single.html.contains("By <span class=\"wl-byline-author\">Azura Nook</span>"),
+            single.html.contains("class=\"wp-block-post-meta az-byline\""),
             "{}",
             single.html
         );
-        assert!(single.html.contains("Written by Azura Nook"), "{}", single.html);
-        assert!(
-            single.html.find("<div class=\"wl-post-body\">").unwrap()
-                < single.html.find("Written by Azura Nook").unwrap(),
-            "{}",
-            single.html
-        );
-        assert!(single.html.contains("<div class=\"wl-post-body\"><p>Olawande decides to stoke up the new month.</p></div>"), "{}", single.html);
+        assert!(single.html.contains("az-byline-admin"), "{}", single.html);
+        assert!(!single.html.contains("(2 years ago)"), "{}", single.html);
+        // Byline is the live "Admin + date" line; there is no author
+        // box (the live blog has none here).
+        assert!(!single.html.contains("Written by"), "{}", single.html);
+        assert!(single.html.contains("<div class=\"wl-post-body\"><p class=\"az-first-para\">Olawande decides to stoke up the new month.</p></div>"), "{}", single.html);
         // Featured image, top share row (Facebook/X/WhatsApp only)
         // with the Comment pill, live navigation wording, See also.
         assert!(
@@ -2071,13 +2799,16 @@ mod tests {
             single.html
         );
         assert!(single.html.contains("class=\"az-comment-pill\""), "{}", single.html);
-        assert!(single.html.contains("Share this post"), "{}", single.html);
+        // Both share rows say SHARE, never "Share this post".
+        assert!(!single.html.contains("Share this post"), "{}", single.html);
+        assert!(single.html.contains("SHARE"), "{}", single.html);
         assert!(!single.html.contains("t.me"), "{}", single.html);
         assert!(single.html.contains("Next Article"), "{}", single.html);
         assert!(single.html.contains("Previous Article"), "{}", single.html);
         assert!(!single.html.contains("Older post"), "{}", single.html);
         assert!(!single.html.contains("Newer post"), "{}", single.html);
         assert!(single.html.contains("See also"), "{}", single.html);
+        assert!(single.html.contains("Related Updates"), "{}", single.html);
         assert!(single.html.contains("Older story"), "{}", single.html);
         assert!(single.html.contains("Newer story"), "{}", single.html);
         assert!(single.html.contains("Related story"), "{}", single.html);
@@ -2219,8 +2950,8 @@ mod tests {
         assert!(html.contains("4 min read"), "{html}");
         assert!(html.contains("Last Updated <time datetime=\"2026-11-20T00:00:00.000Z\">November 20, 2026</time>"), "{html}");
         assert!(html.contains("<a class=\"wl-meta-comments\" href=\"#comments\">3 comments</a>"), "{html}");
-        // Body wrapper + chips class.
-        assert!(html.contains("<div class=\"wl-post-body\"><p>Body</p></div>"), "{html}");
+        // Body wrapper + first-paragraph drop-cap class + chips class.
+        assert!(html.contains("<div class=\"wl-post-body\"><p class=\"az-first-para\">Body</p></div>"), "{html}");
         assert!(html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/category/news\">News</a></div>"), "{html}");
         // Share row: SVG marks, absolute URLs, no emoji.
         assert!(html.contains("https://twitter.com/intent/tweet?text=A%20long%20read&amp;url=https%3A%2F%2Fexample.com%2Fa-long-read"), "{html}");
@@ -2229,7 +2960,7 @@ mod tests {
         // Author box, related list, older/newer nav, comments, sidebar.
         assert!(html.contains("<h2>Written by <a href=\"/author/ada\">Ada Lovelace</a></h2>"), "{html}");
         assert!(html.contains("Writes about computing."), "{html}");
-        assert!(html.contains("<h2>Keep reading</h2>"), "{html}");
+        assert!(html.contains("<h3>Keep reading</h3>"), "{html}");
         assert!(html.contains("<a href=\"/second-post\">Second post</a>"), "{html}");
         assert!(html.contains("<span class=\"wl-post-nav-label\">Older post</span>"), "{html}");
         assert!(html.contains("<a class=\"wl-post-nav-older\" href=\"/first-post\""), "{html}");
@@ -2291,6 +3022,489 @@ mod tests {
         );
         let rendered = render_template_file("single.html", &files, &ctx);
         assert!(rendered.html.contains("wa.me"), "{}", rendered.html);
+    }
+
+    fn render_one(template: &str, ctx: &TemplateContext) -> RenderedTemplate {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert("templates/index.html".to_string(), template.to_string());
+        render_template_file("index.html", &files, ctx)
+    }
+
+    fn sample_post(title: &str, url: &str) -> TemplatePostData {
+        TemplatePostData {
+            title: title.to_string(),
+            url: url.to_string(),
+            date: "2024-08-13T05:35:00-07:00".to_string(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn excerpt_never_emits_a_full_body() {
+        // (1): a seed post whose excerpt IS its full body used to
+        // print the whole body on the home page. The excerpt block
+        // now truncates to a short snippet; a short excerpt is
+        // unchanged, and an empty one renders nothing.
+        let long = "word ".repeat(40);
+        let mut ctx = ctx_home();
+        ctx.post = Some(TemplatePostData {
+            excerpt: long.trim().to_string(),
+            ..sample_post("Long", "/long")
+        });
+        let html = render_one("<!-- wp:post-excerpt /-->", &ctx).html;
+        assert!(!html.contains(&"word ".repeat(40)), "{html}");
+        assert!(html.contains('…'), "{html}");
+        let snippet = html
+            .trim_start_matches("<p class=\"wp-block-post-excerpt\">")
+            .trim_end_matches("</p>");
+        assert!(snippet.split_whitespace().count() <= 25, "{html}");
+        // Short excerpt: unchanged, no ellipsis.
+        ctx.post = Some(TemplatePostData {
+            excerpt: "Intro.".to_string(),
+            ..sample_post("Short", "/short")
+        });
+        assert_eq!(
+            render_one("<!-- wp:post-excerpt /-->", &ctx).html,
+            "<p class=\"wp-block-post-excerpt\">Intro.</p>"
+        );
+        // Empty excerpt: nothing.
+        ctx.post = Some(sample_post("Empty", "/empty"));
+        assert_eq!(render_one("<!-- wp:post-excerpt /-->", &ctx).html, "");
+        // The 160-char cap bites before the 25-word cap for long words.
+        let chunky = vec!["abcdefghij"; 20].join(" ");
+        assert_eq!(short_excerpt(&chunky).chars().count() <= 161, true);
+        assert!(short_excerpt(&chunky).ends_with('…'));
+    }
+
+    #[test]
+    fn featured_image_falls_back_to_first_content_image() {
+        // (2): no `_thumbnail_id`, but the body carries images — the
+        // first one renders in the figure, at the block's position.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.post = Some(TemplatePostData {
+            content_html: "<p>Intro</p><p><img src=\"/media/inline.jpg\" alt=\"Inline shot\"></p><img src=\"/media/second.jpg\">".to_string(),
+            ..sample_post("With image", "/with-image")
+        });
+        let rendered = render_one("<!-- wp:post-featured-image /-->", &ctx);
+        assert!(rendered.html.contains("<figure class=\"wp-block-post-featured-image\"><img src=\"/media/inline.jpg\" alt=\"Inline shot\" loading=\"lazy\">"), "{}", rendered.html);
+        // An assigned featured image still wins over the body image.
+        ctx.post = Some(TemplatePostData {
+            featured_image_url: Some("/media/assigned.jpg".to_string()),
+            featured_image_alt: "Assigned".to_string(),
+            content_html: "<p><img src=\"/media/inline.jpg\"></p>".to_string(),
+            ..sample_post("Assigned", "/assigned")
+        });
+        let rendered = render_one("<!-- wp:post-featured-image /-->", &ctx);
+        assert!(rendered.html.contains("src=\"/media/assigned.jpg\""), "{}", rendered.html);
+        assert!(!rendered.html.contains("inline.jpg"), "{}", rendered.html);
+        // No image anywhere: nothing, with a warning.
+        ctx.post = Some(TemplatePostData {
+            content_html: "<p>No images here.</p>".to_string(),
+            ..sample_post("Imageless", "/imageless")
+        });
+        let rendered = render_one("<!-- wp:post-featured-image /-->", &ctx);
+        assert_eq!(rendered.html, "");
+        assert!(
+            rendered.warnings.iter().any(|w| w.contains("no image")),
+            "{:?}",
+            rendered.warnings
+        );
+        // `first_image_in_html`: single quotes, bare src, and a
+        // `data-src` must never match as `src`.
+        assert_eq!(
+            first_image_in_html("<p><img data-src=\"/media/lazy.jpg\" src='/media/real.jpg' alt='Real'></p>"),
+            Some(("/media/real.jpg".to_string(), "Real".to_string()))
+        );
+        assert_eq!(
+            first_image_in_html("<p><img src=/media/bare.jpg></p>"),
+            Some(("/media/bare.jpg".to_string(), String::new()))
+        );
+        assert_eq!(first_image_in_html("<p>Nothing here.</p>"), None);
+    }
+
+    #[test]
+    fn post_featured_image_not_duplicated_in_body() {
+        // Checklist item 2: on a single post the featured image
+        // rendered once, at the top — the same photo must not repeat
+        // as the first image of the body. The template below is the
+        // Azuranook single's order: featured figure, then body.
+        let single_template = "<!-- wp:post-featured-image /-->\n<!-- wp:post-content /-->";
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        // (a) `_thumbnail_id` path: assigned featured image, body
+        // starts with the same photo inside Blogger's separator
+        // wrapper. The figure keeps it, the body loses the whole
+        // wrapper, the drop cap still lands on the first paragraph.
+        ctx.post = Some(TemplatePostData {
+            featured_image_url: Some("/media/lead.jpg".to_string()),
+            featured_image_alt: "Lead".to_string(),
+            content_html: "<div class=\"separator\" style=\"clear: both; text-align: center;\"><a href=\"https://example.com/full.jpg\"><img src=\"/media/lead.jpg\"></a></div><p>First para.</p><p>Second.</p>".to_string(),
+            ..sample_post("Assigned", "/assigned")
+        });
+        let html = render_one(single_template, &ctx).html;
+        assert_eq!(html.matches("lead.jpg").count(), 1, "{html}");
+        assert!(
+            html.contains("<figure class=\"wp-block-post-featured-image\"><img src=\"/media/lead.jpg\""),
+            "{html}"
+        );
+        assert!(!html.contains("separator"), "{html}");
+        assert!(
+            html.contains("<div class=\"wl-post-body\"><p class=\"az-first-para\">First para.</p>"),
+            "{html}"
+        );
+        // (b) First-image-in-content fallback path: no featured
+        // image assigned, so the figure IS the body's first image —
+        // it must still appear exactly once, and a different second
+        // image in the body stays.
+        ctx.post = Some(TemplatePostData {
+            content_html: "<p><img src=\"/media/first.jpg\" alt=\"First\"></p><p>Text.</p><img src=\"/media/second.jpg\">".to_string(),
+            ..sample_post("Fallback", "/fallback")
+        });
+        let html = render_one(single_template, &ctx).html;
+        assert_eq!(html.matches("first.jpg").count(), 1, "{html}");
+        assert!(html.contains("src=\"/media/second.jpg\""), "{html}");
+        assert!(
+            html.contains("<p class=\"az-first-para\">Text.</p>"),
+            "{html}"
+        );
+        // (c) A DIFFERENT first body image is never removed.
+        ctx.post = Some(TemplatePostData {
+            featured_image_url: Some("/media/assigned.jpg".to_string()),
+            featured_image_alt: "Assigned".to_string(),
+            content_html: "<p><img src=\"/media/other.jpg\"></p><p>Text.</p>".to_string(),
+            ..sample_post("Different", "/different")
+        });
+        let html = render_one(single_template, &ctx).html;
+        assert!(html.contains("src=\"/media/other.jpg\""), "{html}");
+        assert_eq!(html.matches("assigned.jpg").count(), 1, "{html}");
+        // (d) Blogger size variant: the body image differs from the
+        // featured URL only by a size segment, so it is the same
+        // photo and goes; the filename after the segment matches.
+        ctx.post = Some(TemplatePostData {
+            featured_image_url: Some(
+                "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsE/s2048/photo.jpg"
+                    .to_string(),
+            ),
+            featured_image_alt: "Photo".to_string(),
+            content_html: "<img src=\"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsE/w400-h225-p-k-no-nu/photo.jpg\"><p>Text.</p>".to_string(),
+            ..sample_post("Sized", "/sized")
+        });
+        let html = render_one(single_template, &ctx).html;
+        assert_eq!(html.matches("photo.jpg").count(), 1, "{html}");
+        // (e) No featured-image block in the template: the body
+        // keeps its lead image — nothing is stripped blindly.
+        ctx.post = Some(TemplatePostData {
+            featured_image_url: Some("/media/lead.jpg".to_string()),
+            featured_image_alt: "Lead".to_string(),
+            content_html: "<p><img src=\"/media/lead.jpg\"></p><p>Text.</p>".to_string(),
+            ..sample_post("No figure", "/no-figure")
+        });
+        let html = render_one("<!-- wp:post-content /-->", &ctx).html;
+        assert!(html.contains("src=\"/media/lead.jpg\""), "{html}");
+        // (f) No featured image assigned and no `_thumbnail_id`:
+        // the fallback figure still renders the body's first image
+        // once, so the body copy goes — the photo is not lost, it
+        // is in the figure.
+        ctx.post = Some(TemplatePostData {
+            content_html: "<p><img src=\"/media/only.jpg\"></p><p>Text.</p>".to_string(),
+            ..sample_post("Imageless featured", "/imageless-featured")
+        });
+        let html = render_one(single_template, &ctx).html;
+        assert_eq!(html.matches("only.jpg").count(), 1, "{html}");
+        assert!(
+            html.contains("<figure class=\"wp-block-post-featured-image\"><img src=\"/media/only.jpg\""),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn hero_slider_uses_content_images_and_more_updates() {
+        // (3): slides come from the first 5 posts WITH an image
+        // (featured or first-in-content); imageless posts skip the
+        // slides but stay eligible for the More Updates strip, which
+        // lists posts after the slider ones, never repeating a slide.
+        let mut posts = vec![
+            sample_post("Post One", "/one"),
+            sample_post("Post Two", "/two"),
+            sample_post("Post Three", "/three"),
+            sample_post("Post Four", "/four"),
+            sample_post("Post Five", "/five"),
+            sample_post("Post Six", "/six"),
+            sample_post("Post Seven", "/seven"),
+        ];
+        posts[0].featured_image_url = Some("/media/one.jpg".to_string());
+        posts[1].content_html = "<p><img src=\"/media/two.jpg\" alt=\"Two\"></p>".to_string();
+        posts[3].content_html = "<p><img src=\"/media/four.jpg\"></p>".to_string();
+        posts[4].featured_image_url = Some("/media/five.jpg".to_string());
+        posts[6].content_html = "<p><img src=\"/media/seven.jpg\"></p>".to_string();
+        let mut ctx = ctx_home();
+        ctx.posts = Some(posts);
+        let html = render_one("<!-- wp:hero-slider /-->", &ctx).html;
+        assert_eq!(html.matches("class=\"az-hero-slide\"").count(), 5, "{html}");
+        // Every slide carries a real <img>; no empty dark box.
+        assert_eq!(html.matches("<img src=\"/media/").count(), 5, "{html}");
+        assert!(!html.contains("<img src=\"\""), "{html}");
+        assert!(!html.contains("class=\"az-slider\""), "{html}");
+        for n in 1..=5 {
+            assert!(
+                html.contains(&format!("aria-label=\"Go to slide {n}\"")),
+                "{html}"
+            );
+        }
+        assert!(html.contains("az-hero-prev"), "{html}");
+        assert!(html.contains("az-hero-next"), "{html}");
+        // More Updates: the two imageless posts, and only those.
+        // (Slide titles also appear as image alt text when no alt
+        // was supplied, so the no-repeat check uses the exact
+        // headline markup, not a bare substring count.)
+        assert!(html.contains("class=\"az-more-updates\""), "{html}");
+        assert!(html.contains("<li><a href=\"/three\">Post Three</a></li>"), "{html}");
+        assert!(html.contains("<li><a href=\"/six\">Post Six</a></li>"), "{html}");
+        for (slug, title) in [
+            ("one", "Post One"),
+            ("two", "Post Two"),
+            ("four", "Post Four"),
+            ("five", "Post Five"),
+            ("seven", "Post Seven"),
+        ] {
+            assert_eq!(
+                html.matches(&format!("<h2><a href=\"/{slug}\">{title}</a></h2>"))
+                    .count(),
+                1,
+                "{title} in {html}"
+            );
+            assert!(
+                !html.contains(&format!("<li><a href=\"/{slug}\">{title}</a></li>")),
+                "{title} repeated in More Updates: {html}"
+            );
+        }
+        // One post: the hero still renders, with one slide and no strip.
+        let mut ctx = ctx_home();
+        ctx.posts = Some(vec![{
+            let mut p = sample_post("Only", "/only");
+            p.content_html = "<p><img src=\"/media/only.jpg\"></p>".to_string();
+            p
+        }]);
+        let html = render_one("<!-- wp:hero-slider /-->", &ctx).html;
+        assert_eq!(html.matches("class=\"az-hero-slide\"").count(), 1, "{html}");
+        assert!(!html.contains("az-more-updates"), "{html}");
+        // No posts, or no post with any image: nothing, never an
+        // empty track.
+        let mut ctx = ctx_home();
+        ctx.posts = Some(vec![]);
+        assert_eq!(render_one("<!-- wp:hero-slider /-->", &ctx).html, "");
+        let mut ctx = ctx_home();
+        ctx.posts = Some(vec![sample_post("Imageless", "/imageless")]);
+        assert_eq!(render_one("<!-- wp:hero-slider /-->", &ctx).html, "");
+    }
+
+    #[test]
+    fn post_date_relative_attr_and_post_meta_long_format() {
+        // (9): `post-date {"relative":true}` appends the relative
+        // age after the human date; without it the plain date renders.
+        let mut ctx = ctx_home();
+        ctx.post = Some(sample_post("Dated", "/dated"));
+        let html = render_one("<!-- wp:post-date {\"relative\":true} /-->", &ctx).html;
+        assert!(
+            html.contains("August 13, 2024 (2 years ago)"),
+            "{html}"
+        );
+        let html = render_one("<!-- wp:post-date /-->", &ctx).html;
+        assert!(html.contains("August 13, 2024"), "{html}");
+        assert!(!html.contains("years ago"), "{html}");
+        // (13a): `post-meta {"format":"long"}` is the centred
+        // Azuranook byline: Admin + person/verified SVGs, then the
+        // weekday long date, pipe, zero-padded short date.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.post = Some(TemplatePostData {
+            author: "Admin".to_string(),
+            date: "2024-08-01T05:35:00-07:00".to_string(),
+            ..sample_post("Byline", "/byline")
+        });
+        let html = render_one("<!-- wp:post-meta {\"format\":\"long\"} /-->", &ctx).html;
+        assert!(html.contains("class=\"wp-block-post-meta az-byline\""), "{html}");
+        assert!(html.contains("Admin"), "{html}");
+        assert!(html.contains("<svg"), "{html}");
+        assert!(
+            html.contains("Thursday, August 1, 2024 | August 01, 2024"),
+            "{html}"
+        );
+        // Default format is unchanged by the new attribute.
+        let html = render_one("<!-- wp:post-meta /-->", &ctx).html;
+        assert!(!html.contains("az-byline"), "{html}");
+        assert!(html.contains("August 1, 2024"), "{html}");
+    }
+
+    #[test]
+    fn post_share_heading_share_renders_icon_only_buttons() {
+        // (13b): `heading="SHARE"` puts the SHARE word before
+        // icon-only circular buttons; `compact` alone is icon-only
+        // too; the default share row keeps its text labels.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.site_url = "https://example.com".to_string();
+        ctx.post = Some(sample_post("Shared", "/shared"));
+        let html = render_one(
+            "<!-- wp:post-share {\"networks\":\"facebook,x,whatsapp\",\"compact\":true,\"heading\":\"SHARE\"} /-->",
+            &ctx,
+        )
+        .html;
+        assert!(
+            html.contains("<span class=\"az-share-heading\">SHARE</span>"),
+            "{html}"
+        );
+        assert!(html.contains("aria-label=\"Facebook\""), "{html}");
+        assert!(!html.contains(">Facebook<"), "{html}");
+        assert!(!html.contains(">X<"), "{html}");
+        assert!(!html.contains("<h2>Share this post</h2>"), "{html}");
+        let html = render_one(
+            "<!-- wp:post-share {\"networks\":\"facebook,x,whatsapp\",\"compact\":true} /-->",
+            &ctx,
+        )
+        .html;
+        assert!(!html.contains(">Facebook<"), "{html}");
+        assert!(html.contains("aria-label=\"WhatsApp\""), "{html}");
+        let html = render_one("<!-- wp:post-share /-->", &ctx).html;
+        assert!(html.contains("<h2>Share this post</h2>"), "{html}");
+        assert!(html.contains(">Facebook<"), "{html}");
+    }
+
+    #[test]
+    fn post_terms_limit_and_first_para_class() {
+        // (15d): `limit="1"` renders only the first category (the
+        // theme's breadcrumb); (13c): the first `<p>` of the body
+        // carries `az-first-para`, and only the first.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.post = Some(TemplatePostData {
+            terms: vec![
+                TemplateTerm { name: "Sports".to_string(), url: "/category/sports".to_string(), taxonomy: "category".to_string() },
+                TemplateTerm { name: "News".to_string(), url: "/category/news".to_string(), taxonomy: "category".to_string() },
+            ],
+            content_html: "<p class=\"intro\">One</p><p>Two</p>".to_string(),
+            ..sample_post("Limited", "/limited")
+        });
+        let html = render_one(
+            "<!-- wp:post-terms {\"term\":\"category\",\"limit\":1} /-->",
+            &ctx,
+        )
+        .html;
+        assert!(html.contains(">Sports</a>"), "{html}");
+        assert!(!html.contains(">News</a>"), "{html}");
+        let html = render_one("<!-- wp:post-content /-->", &ctx).html;
+        assert!(
+            html.contains("<p class=\"intro az-first-para\">One</p><p>Two</p>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn post_related_renders_six_at_most_with_thumbnails() {
+        // (15a): up to 6 same-category posts, distinct, never the
+        // current post, heading exactly as passed (`<h3>`), thumbnail
+        // from the featured image or the first content image, and no
+        // full-body snippet.
+        let mut related: Vec<TemplatePostData> = (1..=7)
+            .map(|n| sample_post(&format!("Related {n}"), &format!("/related-{n}")))
+            .collect();
+        related[0].featured_image_url = Some("/media/r1.jpg".to_string());
+        related[1].content_html =
+            "<p><img src=\"/media/r2.jpg\"></p>".to_string();
+        related[2].excerpt = "word ".repeat(40).trim().to_string();
+        related[3] = sample_post("Related 2", "/related-2"); // duplicate URL
+        related[4] = sample_post("Current post", "/current"); // the current post
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.post = Some(TemplatePostData {
+            related,
+            ..sample_post("Current post", "/current")
+        });
+        let html = render_one(
+            "<!-- wp:post-related {\"heading\":\"See also\"} /-->",
+            &ctx,
+        )
+        .html;
+        assert!(html.contains("<h3>See also</h3>"), "{html}");
+        assert!(!html.contains("<h2>See also</h2>"), "{html}");
+        assert_eq!(html.matches("<li>").count(), 5, "{html}");
+        // "Related 2" also appears as the thumbnail alt text, so
+        // the no-repeat check uses the exact title-link markup.
+        assert_eq!(
+            html.matches("<a href=\"/related-2\">Related 2</a>").count(),
+            1,
+            "{html}"
+        );
+        assert!(!html.contains(">Current post</a>"), "{html}");
+        assert!(html.contains("src=\"/media/r1.jpg\""), "{html}");
+        assert!(html.contains("src=\"/media/r2.jpg\""), "{html}");
+        assert!(!html.contains(&"word ".repeat(40)), "{html}");
+        assert!(html.contains('…'), "{html}");
+    }
+
+    #[test]
+    fn post_comments_restyle_matches_the_live_blog_form() {
+        // (15c): the pre-rendered comments section comes back with
+        // the live blog's order — textarea first, then Name, then
+        // Email — heading "Comments", empty state "There are no
+        // comments posted yet. Be the first one!", form heading
+        // "Post a new comment", submit "Submit Comment". The comment
+        // list itself is untouched.
+        let comments_html = "<section class=\"comments\" id=\"comments\">\n<h2>Comments (0)</h2>\n<p>No comments yet.</p>\n<h3>Leave a reply</h3>\n<form class=\"comment-form\" method=\"post\" action=\"/talk/comments\">\n  <label for=\"comment-author\">Name</label>\n  <input id=\"comment-author\" name=\"author\" required maxlength=\"100\">\n  <label for=\"comment-email\">Email (not published)</label>\n  <input id=\"comment-email\" name=\"author_email\" type=\"email\" maxlength=\"100\">\n  <label for=\"comment-content\">Comment</label>\n  <textarea id=\"comment-content\" name=\"content\" rows=\"5\" required maxlength=\"10000\"></textarea>\n  <input type=\"text\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\" style=\"display:none\" aria-hidden=\"true\">\n  <button type=\"submit\">Post comment</button>\n</form>\n<p><small>Comments are moderated before they appear.</small></p>\n</section>";
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.comments_html = Some(comments_html.to_string());
+        let html = render_one("<!-- wp:post-comments /-->", &ctx).html;
+        assert!(html.contains("<h2>Comments</h2>"), "{html}");
+        assert!(!html.contains("Comments (0)"), "{html}");
+        assert!(
+            html.contains("There are no comments posted yet. Be the first one!"),
+            "{html}"
+        );
+        assert!(html.contains("<h3>Post a new comment</h3>"), "{html}");
+        assert!(html.contains(">Submit Comment</button>"), "{html}");
+        let textarea = html.find("comment-content").unwrap();
+        let name = html.find("comment-author").unwrap();
+        let email = html.find("comment-email").unwrap();
+        assert!(textarea < name && name < email, "{html}");
+        // With an existing comment, the list survives the restyle.
+        let with_comment = comments_html.replace(
+            "<p>No comments yet.</p>",
+            "<ol><li><div class=\"comment-meta\"><strong>Ada</strong></div><p>First!</p></li></ol>",
+        );
+        ctx.comments_html = Some(with_comment);
+        let html = render_one("<!-- wp:post-comments /-->", &ctx).html;
+        assert!(html.contains("First!"), "{html}");
+        assert!(!html.contains("There are no comments posted yet"), "{html}");
     }
 
     #[test]

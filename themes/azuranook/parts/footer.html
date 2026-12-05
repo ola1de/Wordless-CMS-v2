@@ -1,19 +1,20 @@
 <!--
   Azuranook footer (parts/footer.html). Mirrors the original
-  template's page bottom: the footer image + "Connect With Us"
-  social links, the Services links, the breaking-news ticker and
-  the copyright line. All three link/image slots are widget areas
-  the Layout editor fills — the social links come from the
-  Connect With Us link list, the services from the Services link
-  list, the ticker from the breaking-news HTML gadget.
+  template's page bottom: dark-navy footer, the footer logo +
+  "Azura Nook | Eyes in the Sky" caption (from the Image1 widget
+  in the footer1 area), the "Connect With Us" social circles and
+  the Services links (from the footer link lists in layout.json),
+  the in-flow breaking-news bar and the copyright line. No
+  site-title/site-tagline fallback anywhere here: it used to render
+  the staging site name as a footer heading and again
+  in the copyright line. The copyright is the literal text the
+  live blog shows, as this theme is a replica of that blog.
+  The breaking-news bar is a normal in-flow bar, never fixed to
+  the bottom of the viewport.
 -->
 <footer class="az-footer">
 <div id="footer">
 <div id="footer1" data-wl-widget-area="footer1">
-<div class="wl-footer-col" data-wl-widget-area="footer-about">
-<!-- wp:site-title /-->
-<!-- wp:site-tagline /-->
-</div>
 </div>
 <div id="footer2" data-wl-widget-area="footer2"></div>
 <div id="footer3" data-wl-widget-area="footer3">
@@ -21,6 +22,6 @@
 </div>
 </div>
 <div id="breakingnews" data-wl-widget-area="breakingnews"></div>
-<div class="copy-right">Copyright &copy; <!-- wp:site-title /--></div>
-<div class="back-top"><a aria-label="Back to top" class="backtotop" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l7 7-1.4 1.4L13 8.8V19h-2V8.8l-4.6 4.6L5 12z" fill="currentColor"/></svg></a></div>
+<div class="copy-right">Copyright &copy;2026 My Azura Nook</div>
+<div class="back-top"><a aria-label="Back to top" class="backtotop" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a></div>
 </footer>

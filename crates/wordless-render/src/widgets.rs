@@ -15,21 +15,33 @@
 //!   `/assets/…` by the import), else the site name as text.
 //! - `labels` — the widget's `selectedLabelsList`, as links to the
 //!   Blogger-style label archive `/search/label/<label>` (resolved
-//!   by `resolve_path` to the matching category).
+//!   by `resolve_path` to the matching category). `leadLink`
+//!   ("Text, /url") renders that link first; `hashtag: true`
+//!   renders each label lowercase with a `#` prefix, with a leading
+//!   plain `Tips` word left unlinked. A widget titled "Most Popular
+//!   Tags" gets `<ul class="az-tag-list">` for the theme's
+//!   horizontal row.
 //! - `popular-posts` / `recent-posts` — the newest posts (the
 //!   WORDLESS-native stand-in for "most read": there is no view
 //!   count in the render path without the Analytics plugin), with
-//!   thumbnails when assigned and `showThumbnails` is on, snippets
-//!   when `showSnippets` is on.
+//!   thumbnails when assigned (else the first image in the post's
+//!   content) and `showThumbnails` is on, short snippets when
+//!   `showSnippets` is on (never a full body). Popular-posts lists
+//!   render as a numbered `<ol class="az-popular">` with a 5-star
+//!   rating per item; `showThumbnails: false` is honoured (numbering
+//!   + stars still render). No post ever appears twice in one widget.
 //! - `link-list` — the editor `links` value ("title, url" per line).
 //!   Font Awesome `<i class="fa fa-…">` marks in a title become
 //!   inline SVG marks (Font Awesome itself is replaced, §7).
-//! - `html` — a plain-text content renders as a section heading
-//!   ("Educational", "Sponsored"); the two ticker gadgets
-//!   (running-text, breaking-news) render as server-side recent-post
-//!   lists in the same bars; anything else (ad placeholders, the
-//!   Add-CSS gadget, script-bearing gadgets) renders nothing —
-//!   scripts and raw CSS are never emitted into the page.
+//! - `html` — a plain-text content that names an existing category
+//!   renders a full category section (up to 5 posts in that
+//!   category, thumbnails, "Go to <label> →" link); any other
+//!   plain-text content renders as a section heading ("Sponsored");
+//!   the two ticker gadgets (running-text, breaking-news) render as
+//!   server-side recent-post lists in the same bars; anything else
+//!   (ad placeholders, the Add-CSS gadget, script-bearing gadgets)
+//!   renders nothing — scripts and raw CSS are never emitted into
+//!   the page.
 //! - `image` — the image, linked, with its caption as a heading.
 //! - `text` — the text as a paragraph.
 //! - `blog-posts` — skipped: the main post loop renders it.
@@ -45,16 +57,138 @@
 //! does. The framebar's date slot (`today-date`) has no widget in
 //! the file, so it is filled with today's date server-side.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 use wordless_layouts::{LayoutDocument, WidgetInstance, WidgetKind};
 
 use crate::blocks::escape_html;
-use crate::pages::{featured_image, list_posts, post_url};
-use crate::templates::encode_uri_component;
-use wordless_db::Db;
+use crate::pages::{
+    featured_image, list_posts, list_posts_by_term, post_url, row_to_term, Term,
+};
+use crate::templates::{encode_uri_component, short_excerpt};
+use wordless_db::{Db, Param, Row};
 use wordless_kernel::error::WordlessError;
+
+/// Split a `leadLink` setting ("Text, /url") at the last ", ".
+/// `None` when the setting is empty or has no usable pair.
+fn parse_lead_link(raw: &str) -> Option<(String, String)> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let at = raw.rfind(", ")?;
+    let text = raw[..at].trim();
+    let url = raw[at + 2..].trim();
+    if text.is_empty() || url.is_empty() {
+        None
+    } else {
+        Some((text.to_string(), url.to_string()))
+    }
+}
+
+/// The category whose name (or slug) matches `label`
+/// (case-insensitive), for the Html-widget category sections.
+/// `None` when no such category exists — the widget then renders
+/// its plain heading, never another category's posts.
+async fn find_category_by_label(
+    db: &dyn Db,
+    site_id: i64,
+    label: &str,
+) -> Result<Option<Term>, WordlessError> {
+    let rows: Vec<Row> = db
+        .prepare(
+            "SELECT t.term_id, tt.term_taxonomy_id, t.name, t.slug, tt.taxonomy, tt.description, tt.parent, tt.count \
+             FROM wp_terms t JOIN wp_term_taxonomy tt ON tt.term_id = t.term_id \
+             WHERE tt.taxonomy = 'category' AND tt.site_id = ?",
+        )
+        .bind(vec![Param::Integer(site_id)])
+        .all::<Row>()
+        .await
+        .map_err(WordlessError::from)?;
+    let want = label.trim().to_lowercase();
+    for row in &rows {
+        let term = row_to_term(row);
+        if term.name.to_lowercase() == want || term.slug.to_lowercase() == want {
+            return Ok(Some(term));
+        }
+    }
+    Ok(None)
+}
+
+/// A full category section for an Html widget whose content is a
+/// plain word naming an existing category: heading, up to 5 posts
+/// in THAT category (distinct, thumbnail when available), and a
+/// "Go to <label> →" link. For Fashion, Tech and Crypto only, the
+/// first post item additionally carries an inline "More →" link.
+/// `None` when the word names no category (the caller keeps the
+/// heading-only rendering). A category with no posts renders just
+/// the heading — never another category's posts.
+async fn render_category_section(
+    db: &dyn Db,
+    site_id: i64,
+    widget: &WidgetInstance,
+    label: &str,
+) -> Result<Option<String>, WordlessError> {
+    let term = match find_category_by_label(db, site_id, label).await? {
+        Some(term) => term,
+        None => return Ok(None),
+    };
+    let cat_url = format!("/search/label/{}", encode_uri_component(&term.name));
+    let head = format!(
+        "<div id=\"{}\" class=\"widget widget-html az-cat-section\"><h2>{}</h2>",
+        escape_html(&widget.id),
+        escape_html(&term.name),
+    );
+    let list = list_posts_by_term(db, site_id, term.term_taxonomy_id, 1, 5).await?;
+    let mut seen: HashSet<i64> = HashSet::new();
+    let mut items = String::new();
+    let mut first = true;
+    for post in &list.posts {
+        if !seen.insert(post.id) {
+            continue;
+        }
+        let url = post_url(db, site_id, post).await?;
+        let (image, alt) = featured_image(db, site_id, post.id).await;
+        let thumb = match image {
+            Some(src) => format!(
+                "<div class=\"item-thumbnail az-cat-thumb\"><a href=\"{}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></a></div>",
+                escape_html(&url),
+                escape_html(&src),
+                escape_html(&alt),
+            ),
+            None => String::new(),
+        };
+        let inline_more = if first
+            && matches!(
+                term.name.to_ascii_lowercase().as_str(),
+                "fashion" | "tech" | "crypto"
+            ) {
+            format!(
+                "<a class=\"az-cat-more-inline\" href=\"{cat_url}\">More →</a>"
+            )
+        } else {
+            String::new()
+        };
+        first = false;
+        items.push_str(&format!(
+            "<li>{thumb}<div class=\"item-title\"><a href=\"{}\">{}</a></div>{inline_more}</li>",
+            escape_html(&url),
+            escape_html(if post.title.is_empty() {
+                "(untitled)"
+            } else {
+                &post.title
+            }),
+        ));
+    }
+    if items.is_empty() {
+        return Ok(Some(format!("{head}</div>")));
+    }
+    Ok(Some(format!(
+        "{head}<ul class=\"az-cat-posts\">{items}</ul><a class=\"az-cat-more\" href=\"{cat_url}\">Go to {} →</a></div>",
+        escape_html(&term.name)
+    )))
+}
 
 /// Render every section of a layout document to its area HTML:
 /// section id → the section's widgets rendered in order. Sections
@@ -261,21 +395,54 @@ async fn render_widget(
                 .map(str::trim)
                 .filter(|l| !l.is_empty())
                 .collect();
-            if labels.is_empty() {
-                return Ok(String::new());
+            // `leadLink` ("Text, /url") renders first; `hashtag`
+            // renders each label lowercase with a `#` prefix, with
+            // a leading `Tips` link in its original case and no `#`
+            // — the live blog links Tips to its label page, with a
+            // laptop icon before it and a red dot after it (the
+            // theme's CSS draws both). Without either setting the
+            // list renders exactly as before.
+            let hashtag = setting_bool(settings, "hashtag", false);
+            let mut items = String::new();
+            if let Some((text, url)) = parse_lead_link(&setting_str(settings, "leadLink")) {
+                items.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a></li>",
+                    escape_html(&url),
+                    escape_html(&text)
+                ));
             }
-            let items = labels
-                .iter()
-                .map(|label| {
-                    format!(
+            for (i, label) in labels.iter().enumerate() {
+                if hashtag && i == 0 && label.eq_ignore_ascii_case("tips") {
+                    items.push_str(&format!(
                         "<li><a href=\"/search/label/{}\">{}</a></li>",
                         encode_uri_component(label),
                         escape_html(label)
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("");
-            format!("{heading}<ul>{items}</ul>")
+                    ));
+                } else if hashtag {
+                    items.push_str(&format!(
+                        "<li><a href=\"/search/label/{}\">#{}</a></li>",
+                        encode_uri_component(label),
+                        escape_html(&label.to_lowercase())
+                    ));
+                } else {
+                    items.push_str(&format!(
+                        "<li><a href=\"/search/label/{}\">{}</a></li>",
+                        encode_uri_component(label),
+                        escape_html(label)
+                    ));
+                }
+            }
+            if items.is_empty() {
+                return Ok(String::new());
+            }
+            // "Most Popular Tags" lays out as one tight horizontal
+            // row (the theme styles `.az-tag-list`).
+            let ul_class = if title == "Most Popular Tags" {
+                " class=\"az-tag-list\""
+            } else {
+                ""
+            };
+            format!("{heading}<ul{ul_class}>{items}</ul>")
         }
         WidgetKind::PopularPosts | WidgetKind::RecentPosts => {
             let count = setting_usize(settings, "count", 5).clamp(1, 20);
@@ -285,8 +452,17 @@ async fn render_widget(
             if posts.posts.is_empty() {
                 return Ok(String::new());
             }
+            // Popular-posts lists are numbered with a 5-star rating
+            // per item; recent-posts lists keep the plain `<ul>`.
+            // Either way a post never appears twice in one widget,
+            // and a snippet is never a full body.
+            let numbered = widget.kind == WidgetKind::PopularPosts;
+            let mut seen: HashSet<i64> = HashSet::new();
             let mut items = String::new();
             for post in &posts.posts {
+                if !seen.insert(post.id) {
+                    continue;
+                }
                 let url = post_url(db, site_id, post).await?;
                 let (image, alt) = if show_thumbs {
                     featured_image(db, site_id, post.id).await
@@ -302,16 +478,27 @@ async fn render_widget(
                     ),
                     None => String::new(),
                 };
-                let snippet = if show_snippets && !post.excerpt.is_empty() {
-                    format!(
-                        "<div class=\"item-snippet\">{}</div>",
-                        escape_html(&post.excerpt)
-                    )
+                let snippet = if show_snippets && !post.excerpt.trim().is_empty() {
+                    let short = short_excerpt(&post.excerpt);
+                    if short.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "<div class=\"item-snippet\">{}</div>",
+                            escape_html(&short)
+                        )
+                    }
+                } else {
+                    String::new()
+                };
+                let stars = if numbered {
+                    "<span class=\"az-stars\" aria-label=\"Rated 5 out of 5\">★★★★★</span>"
+                        .to_string()
                 } else {
                     String::new()
                 };
                 items.push_str(&format!(
-                    "<li>{thumb}<div class=\"item-title\"><a href=\"{}\">{}</a></div>{snippet}</li>",
+                    "<li>{thumb}<div class=\"item-title\"><a href=\"{}\">{}</a></div>{stars}{snippet}</li>",
                     escape_html(&url),
                     escape_html(if post.title.is_empty() {
                         "(untitled)"
@@ -320,7 +507,14 @@ async fn render_widget(
                     }),
                 ));
             }
-            format!("{heading}<ul>{items}</ul>")
+            if items.is_empty() {
+                return Ok(String::new());
+            }
+            if numbered {
+                format!("{heading}<ol class=\"az-popular\">{items}</ol>")
+            } else {
+                format!("{heading}<ul>{items}</ul>")
+            }
         }
         WidgetKind::LinkList => {
             let links = setting_str(settings, "links");
@@ -376,9 +570,17 @@ async fn render_widget(
                 return Ok(render_ticker(db, site_id, widget, section_id).await?);
             }
             if !trimmed.contains('<') {
-                // A plain word ("Educational", "Sponsored") is a
-                // section heading, as the skin's `#HTML… h2` rules
-                // expect.
+                // A plain word (or short phrase) naming an existing
+                // category renders the full category section; any
+                // other plain word ("Sponsored") is a section
+                // heading, as the skin's `#HTML… h2` rules expect.
+                if trimmed.chars().count() <= 50 && !trimmed.contains('\n') {
+                    if let Some(section) =
+                        render_category_section(db, site_id, widget, trimmed).await?
+                    {
+                        return Ok(section);
+                    }
+                }
                 return Ok(wrap(format!("<h2>{}</h2>", escape_html(trimmed))));
             }
             // Anything else (the Add-CSS gadget, script-bearing
@@ -441,10 +643,12 @@ async fn render_widget(
 }
 
 /// The ticker bar for one section: the latest post titles as links,
-/// newest first (10 at most). `running-text` is the header's
-/// notification bar; `breakingnews` is the fixed blue bar at the
-/// bottom of the page, so it keeps the original `.runningtext` class
-/// the skin pins there.
+/// newest first, distinct posts only (10 at most). `running-text` is
+/// the header's notification bar, rendered as a blue-gradient pill
+/// with a bell icon; `breakingnews` is a normal in-flow bar
+/// (`az-breaking`) in the footer flow — never fixed to the viewport:
+/// the old `runningtext` class, which the skin pinned as a fixed blue
+/// bar at the bottom of the page, is gone from engine output.
 async fn render_ticker(
     db: &dyn Db,
     site_id: i64,
@@ -452,11 +656,12 @@ async fn render_ticker(
     section_id: &str,
 ) -> Result<String, WordlessError> {
     let posts = list_posts(db, site_id, "publish", "post", 1, 10).await?;
-    if posts.posts.is_empty() {
-        return Ok(String::new());
-    }
+    let mut seen: HashSet<i64> = HashSet::new();
     let mut links = Vec::new();
     for post in &posts.posts {
+        if !seen.insert(post.id) {
+            continue;
+        }
         let url = post_url(db, site_id, post).await?;
         links.push(format!(
             "<a href=\"{}\">{}</a>",
@@ -468,15 +673,19 @@ async fn render_ticker(
             }),
         ));
     }
-    let joined = links.join("<span class=\"wl-ticker-sep\" aria-hidden=\"true\"> · </span>");
+    if links.is_empty() {
+        return Ok(String::new());
+    }
     if section_id == "breakingnews" {
+        let joined = links.join("<span class=\"az-ticker-sep\" aria-hidden=\"true\"> · </span>");
         Ok(format!(
-            "<div id=\"{}\" class=\"widget widget-html\"><div class=\"runningtext\">{joined}</div></div>",
+            "<div id=\"{}\" class=\"widget widget-html\"><div class=\"az-breaking\">{joined}</div></div>",
             escape_html(&widget.id),
         ))
     } else {
+        let joined = links.join("<span class=\"az-ticker-sep\" aria-hidden=\"true\"> · </span>");
         Ok(format!(
-            "<div id=\"{}\" class=\"widget widget-html\"><div class=\"wl-running-text\">{joined}</div></div>",
+            "<div id=\"{}\" class=\"widget widget-html\"><div class=\"az-ticker-pill\"><span class=\"az-ticker-icon\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5v-6a7 7 0 0 0-5-6.7V4a2 2 0 1 0-4 0v.3A7 7 0 0 0 5 11v6l-2 2v1h18v-1l-2-2Z\"/></svg></span><div class=\"az-ticker-items\">{joined}</div></div></div>",
             escape_html(&widget.id),
         ))
     }
@@ -582,3 +791,512 @@ fn lettermark(text: &str) -> String {
     )
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::SqliteDb;
+    use futures_executor::block_on;
+    use serde_json::json;
+    use wordless_layouts::WidgetSection;
+
+    fn doc(section_id: &str, widgets: Vec<WidgetInstance>) -> LayoutDocument {
+        LayoutDocument {
+            sections: vec![WidgetSection {
+                id: section_id.to_string(),
+                name: section_id.to_string(),
+                class: None,
+                max_widgets: None,
+                show_add_element: true,
+                widgets,
+            }],
+        }
+    }
+
+    fn widget(id: &str, kind: WidgetKind, title: &str, settings: Value) -> WidgetInstance {
+        let mut w = WidgetInstance::new(id, kind);
+        w.title = title.to_string();
+        w.settings = settings;
+        w
+    }
+
+    async fn add_category(db: &SqliteDb, name: &str, slug: &str) -> i64 {
+        let term = db
+            .prepare("INSERT INTO wp_terms (name, slug, term_group) VALUES (?, ?, 0)")
+            .bind(vec![Param::Text(name.to_string()), Param::Text(slug.to_string())])
+            .run()
+            .await
+            .unwrap();
+        let term_id = term.last_row_id.unwrap();
+        let tt = db
+            .prepare("INSERT INTO wp_term_taxonomy (term_id, taxonomy, description, parent, count) VALUES (?, 'category', '', 0, 0)")
+            .bind(vec![Param::Integer(term_id)])
+            .run()
+            .await
+            .unwrap();
+        tt.last_row_id.unwrap()
+    }
+
+    async fn categorise(db: &SqliteDb, post_id: i64, tt_id: i64) {
+        db.prepare("INSERT INTO wp_term_relationships (object_id, term_taxonomy_id, term_order) VALUES (?, ?, 0)")
+            .bind(vec![Param::Integer(post_id), Param::Integer(tt_id)])
+            .run()
+            .await
+            .unwrap();
+    }
+
+    #[test]
+    fn labels_lead_link_hashtag_and_tag_list() {
+        // (6): `leadLink` renders first; `hashtag: true` renders
+        // lowercase `#`-prefixed links with a leading `Tips` link
+        // (original case, no `#` — the live blog links it); (11):
+        // "Most Popular Tags" gets `.az-tag-list`.
+        // Defaults are unchanged.
+        let db = SqliteDb::new();
+        block_on(async {
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "navbar-first",
+                    vec![widget(
+                        "Label2",
+                        WidgetKind::Labels,
+                        "Label",
+                        json!({"selectedLabelsList": "Crypto,Fashion,Tech", "leadLink": "Latest Update, /"}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["navbar-first"];
+            assert!(
+                html.contains("<li><a href=\"/\">Latest Update</a></li>"),
+                "{html}"
+            );
+            assert!(
+                html.find("Latest Update").unwrap() < html.find("Crypto").unwrap(),
+                "{html}"
+            );
+            assert!(!html.contains('#'), "{html}");
+
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "navbar-second",
+                    vec![widget(
+                        "Label4",
+                        WidgetKind::Labels,
+                        "Label",
+                        json!({"selectedLabelsList": "Tips,Crypto,Educational", "hashtag": true}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["navbar-second"];
+            assert!(
+                html.contains("<li><a href=\"/search/label/Tips\">Tips</a></li>"),
+                "{html}"
+            );
+            assert!(
+                html.contains("<li><a href=\"/search/label/Crypto\">#crypto</a></li>"),
+                "{html}"
+            );
+            assert!(
+                html.contains("<li><a href=\"/search/label/Educational\">#educational</a></li>"),
+                "{html}"
+            );
+            assert!(
+                html.find("<li><a href=\"/search/label/Tips\">Tips</a></li>")
+                    .unwrap()
+                    < html.find("#crypto").unwrap(),
+                "{html}"
+            );
+
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "sidebar-desk",
+                    vec![widget(
+                        "Label1",
+                        WidgetKind::Labels,
+                        "Most Popular Tags",
+                        json!({"selectedLabelsList": "Fashion,Crypto,Tech,Educational"}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["sidebar-desk"];
+            assert!(html.contains("<ul class=\"az-tag-list\">"), "{html}");
+            assert!(html.contains("<h2>Most Popular Tags</h2>"), "{html}");
+
+            // No settings: the plain list, exactly as before.
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "menu-mobile",
+                    vec![widget(
+                        "Label7",
+                        WidgetKind::Labels,
+                        "Label Mobile",
+                        json!({"selectedLabelsList": "Crypto,Tech"}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["menu-mobile"];
+            assert!(html.contains("<ul><li><a href=\"/search/label/Crypto\">Crypto</a></li>"), "{html}");
+        });
+    }
+
+    #[test]
+    fn popular_posts_numbered_stars_thumbnails_and_no_repeats() {
+        // (12): numbered `<ol class="az-popular">` with thumbnails
+        // (first content image when no featured image is assigned)
+        // and a 5-star rating; (1): snippets are short, never a full
+        // body; (4): no post repeats in one widget.
+        // `showThumbnails: false` keeps numbering + stars, drops the
+        // thumbnails.
+        let db = SqliteDb::new();
+        block_on(async {
+            let long_excerpt = "word ".repeat(40);
+            db.insert_post(
+                "Post A",
+                "<p>Body <img src=\"/media/a.jpg\" alt=\"A shot\"></p>",
+                long_excerpt.trim(),
+                "publish",
+                "post-a",
+                "post",
+                "2024-08-13T05:35:00-07:00",
+                1,
+            )
+            .await;
+            db.insert_post(
+                "Post B",
+                "Body",
+                "Short.",
+                "publish",
+                "post-b",
+                "post",
+                "2024-08-12T05:35:00-07:00",
+                1,
+            )
+            .await;
+            db.insert_post(
+                "Post C",
+                "Body",
+                "",
+                "publish",
+                "post-c",
+                "post",
+                "2024-08-11T05:35:00-07:00",
+                1,
+            )
+            .await;
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "sidebar",
+                    vec![widget(
+                        "PopularPosts2",
+                        WidgetKind::PopularPosts,
+                        "Trending",
+                        json!({"count": 5, "showSnippets": true, "showThumbnails": true}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["sidebar"];
+            assert!(html.contains("<ol class=\"az-popular\">"), "{html}");
+            assert_eq!(
+                html.matches("<span class=\"az-stars\" aria-label=\"Rated 5 out of 5\">★★★★★</span>")
+                    .count(),
+                3,
+                "{html}"
+            );
+            assert!(html.contains("<img src=\"/media/a.jpg\" alt=\"A shot\""), "{html}");
+            assert!(!html.contains(&"word ".repeat(40)), "{html}");
+            assert!(html.contains('…'), "{html}");
+            assert!(html.contains("<div class=\"item-snippet\">Short.</div>"), "{html}");
+            for title in ["Post A", "Post B", "Post C"] {
+                assert_eq!(
+                    html.matches(&format!(">{title}</a>")).count(),
+                    1,
+                    "{title} in {html}"
+                );
+            }
+
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "sidebar",
+                    vec![widget(
+                        "PopularPosts3",
+                        WidgetKind::PopularPosts,
+                        "Most Popular Updates",
+                        json!({"count": 5, "showSnippets": false, "showThumbnails": false}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["sidebar"];
+            assert!(html.contains("<ol class=\"az-popular\">"), "{html}");
+            assert!(html.contains("★★★★★"), "{html}");
+            assert!(!html.contains("<img"), "{html}");
+
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "sidebar",
+                    vec![widget(
+                        "Recent1",
+                        WidgetKind::RecentPosts,
+                        "Recent",
+                        json!({"count": 5}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["sidebar"];
+            assert!(html.contains("<ul>"), "{html}");
+            assert!(!html.contains("az-popular"), "{html}");
+            assert!(!html.contains("az-stars"), "{html}");
+        });
+    }
+
+    #[test]
+    fn category_sections_filter_and_never_leak() {
+        // (10): an Html widget naming a category renders that
+        // category's posts only; an empty category renders just its
+        // heading; a non-category word keeps the heading-only
+        // rendering; "Iklan" ad placeholders stay empty. Fashion /
+        // Tech / Crypto get the inline "More →" on the first item.
+        let db = SqliteDb::new();
+        block_on(async {
+            let edu = add_category(&db, "Educational", "educational").await;
+            let sports = add_category(&db, "Sports", "sports").await;
+            let tech = add_category(&db, "Tech", "tech").await;
+            add_category(&db, "Scholarships", "scholarships").await;
+            let edu1 = db
+                .insert_post(
+                    "Edu One",
+                    "<p><img src=\"/media/edu1.jpg\" alt=\"Edu\"></p>",
+                    "",
+                    "publish",
+                    "edu-one",
+                    "post",
+                    "2024-08-13T05:35:00-07:00",
+                    1,
+                )
+                .await;
+            let edu2 = db
+                .insert_post(
+                    "Edu Two",
+                    "Body",
+                    "",
+                    "publish",
+                    "edu-two",
+                    "post",
+                    "2024-08-12T05:35:00-07:00",
+                    1,
+                )
+                .await;
+            let sport1 = db
+                .insert_post(
+                    "Sport One",
+                    "Body",
+                    "",
+                    "publish",
+                    "sport-one",
+                    "post",
+                    "2024-08-11T05:35:00-07:00",
+                    1,
+                )
+                .await;
+            let tech1 = db
+                .insert_post(
+                    "Tech One",
+                    "Body",
+                    "",
+                    "publish",
+                    "tech-one",
+                    "post",
+                    "2024-08-10T05:35:00-07:00",
+                    1,
+                )
+                .await;
+            categorise(&db, edu1, edu).await;
+            categorise(&db, edu2, edu).await;
+            categorise(&db, sport1, sports).await;
+            categorise(&db, tech1, tech).await;
+
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "sidebar",
+                    vec![
+                        widget("HTML813", WidgetKind::Html, "Educational", json!({"content": "Educational"})),
+                        widget("HTML912", WidgetKind::Html, "Tech", json!({"content": "Tech"})),
+                        widget("HTML82", WidgetKind::Html, "Scholarships", json!({"content": "Scholarships"})),
+                        widget("HTML81", WidgetKind::Html, "Sponsored", json!({"content": "Sponsored"})),
+                        widget("HTML4", WidgetKind::Html, "Iklan", json!({"content": "<!-- Kode iklan 300x250, taruh disini -->"})),
+                    ],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["sidebar"];
+            // Educational: its own posts only, thumbnail from the
+            // first content image, "Go to" link.
+            assert!(html.contains("class=\"widget widget-html az-cat-section\""), "{html}");
+            assert!(html.contains("<h2>Educational</h2>"), "{html}");
+            assert!(html.contains(">Edu One</a>"), "{html}");
+            assert!(html.contains(">Edu Two</a>"), "{html}");
+            assert!(!html.contains(">Sport One</a>"), "{html}");
+            assert!(html.contains("<img src=\"/media/edu1.jpg\" alt=\"Edu\""), "{html}");
+            assert!(
+                html.contains("<a class=\"az-cat-more\" href=\"/search/label/Educational\">Go to Educational →</a>"),
+                "{html}"
+            );
+            // Tech: first item carries the inline "More →".
+            assert!(html.contains("<h2>Tech</h2>"), "{html}");
+            assert!(html.contains(">Tech One</a>"), "{html}");
+            assert!(
+                html.contains("<a class=\"az-cat-more-inline\" href=\"/search/label/Tech\">More →</a>"),
+                "{html}"
+            );
+            // Scholarships has no posts: heading only, no list, no
+            // other category's posts smuggled in.
+            assert!(html.contains("<h2>Scholarships</h2>"), "{html}");
+            assert_eq!(html.matches("<ul class=\"az-cat-posts\">").count(), 2, "{html}");
+            // Sponsored names no category: heading only, no section.
+            assert!(html.contains("<h2>Sponsored</h2>"), "{html}");
+            assert!(!html.contains("az-cat-section\"><h2>Sponsored"), "{html}");
+            // The ad placeholder renders nothing at all.
+            assert!(!html.contains("Kode iklan"), "{html}");
+
+            // Case-insensitive match, canonical heading.
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "sidebar",
+                    vec![widget(
+                        "HTMLx",
+                        WidgetKind::Html,
+                        "educational",
+                        json!({"content": "educational"}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["sidebar"];
+            assert!(html.contains("<h2>Educational</h2>"), "{html}");
+            assert!(html.contains(">Edu One</a>"), "{html}");
+        });
+    }
+
+    #[test]
+    fn tickers_render_in_flow_pill_and_breaking_bar() {
+        // (5): the header ticker is a blue-gradient pill with a bell
+        // icon; the breaking-news ticker is a normal in-flow bar.
+        // Neither emits the old fixed `runningtext` bar, and neither
+        // emits any fixed positioning.
+        let db = SqliteDb::new();
+        block_on(async {
+            db.insert_post(
+                "First Headline",
+                "Body",
+                "",
+                "publish",
+                "first-headline",
+                "post",
+                "2024-08-13T05:35:00-07:00",
+                1,
+            )
+            .await;
+            db.insert_post(
+                "Second Headline",
+                "Body",
+                "",
+                "publish",
+                "second-headline",
+                "post",
+                "2024-08-12T05:35:00-07:00",
+                1,
+            )
+            .await;
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "running-text",
+                    vec![widget(
+                        "HTML77",
+                        WidgetKind::Html,
+                        "Notification",
+                        json!({"content": "Notification"}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["running-text"];
+            assert!(html.contains("class=\"az-ticker-pill\""), "{html}");
+            assert!(html.contains("az-ticker-icon"), "{html}");
+            assert!(html.contains("<svg"), "{html}");
+            assert!(html.contains("class=\"az-ticker-items\""), "{html}");
+            assert!(html.contains(">First Headline</a>"), "{html}");
+            assert!(html.contains(">Second Headline</a>"), "{html}");
+            assert!(!html.contains("runningtext"), "{html}");
+            assert!(!html.contains("wl-running-text"), "{html}");
+
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "breakingnews",
+                    vec![widget(
+                        "HTML17",
+                        WidgetKind::Html,
+                        "Crypto",
+                        json!({"content": "Breaking"}),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["breakingnews"];
+            assert!(html.contains("class=\"az-breaking\""), "{html}");
+            assert!(html.contains(">First Headline</a>"), "{html}");
+            assert!(!html.contains("runningtext"), "{html}");
+            assert!(!html.contains("position:fixed"), "{html}");
+            assert!(!html.contains("position: fixed"), "{html}");
+        });
+    }
+}

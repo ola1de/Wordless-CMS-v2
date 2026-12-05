@@ -746,7 +746,7 @@ pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
 /// `docs/v3/11-azuranook-replica.md`.
 pub const AZURANOOK_THEME_SLUG: &str = "azuranook";
 pub const AZURANOOK_THEME_NAME: &str = "Azuranook";
-pub const AZURANOOK_THEME_VERSION: &str = "0.2.0";
+pub const AZURANOOK_THEME_VERSION: &str = "0.3.1";
 pub const AZURANOOK_THEME_AUTHOR: &str = "Wordless";
 pub const AZURANOOK_THEME_JSON: &str =
     include_str!("../../../themes/azuranook/theme.json");
@@ -2436,8 +2436,8 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(AZURANOOK_THEME_VERSION, "0.2.0");
-        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.2.0"));
+        assert_eq!(AZURANOOK_THEME_VERSION, "0.3.1");
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.3.1"));
         assert_eq!(AZURANOOK_THEME_FILES.len(), 18);
         let paths: Vec<&str> = AZURANOOK_THEME_FILES.iter().map(|(p, _)| *p).collect();
         for t in [
@@ -2470,20 +2470,26 @@ mod tests {
         // No 800/900 weights (contract 01): the original tops out at 700.
         assert!(!AZURANOOK_THEME_STYLE_CSS.contains("font-weight: 800"));
         assert!(!AZURANOOK_THEME_STYLE_CSS.contains("font-weight: 900"));
-        // The home page carries the replica's structure: slider
-        // headline, post stream with label chip, "See More", the
-        // sidebar slots and the multitab popular area.
+        // The home page carries the replica's structure: hero slider,
+        // post stream with label chip and no excerpt, "See More", the
+        // sidebar slots and the multitab popular area. The "Latest
+        // Updates" headline above the hero is gone (the badge on the
+        // hero photo replaces it); the one "Latest Update" heading
+        // left is the feed heading below the hero.
         let home = AZURANOOK_THEME_FILES
             .iter()
             .find(|(p, _)| *p == "templates/home.html")
             .unwrap()
             .1;
-        assert!(home.contains("Latest <span>Updates</span>"));
+        assert!(!home.contains("Latest <span>Updates</span>"));
+        assert!(home.contains("Latest Update"));
         assert!(home.contains("wp:query"));
         assert!(home.contains("wp:post-terms"));
         assert!(home.contains("wp:post-title"));
         assert!(home.contains("wp:post-date"));
-        assert!(home.contains("wp:post-excerpt"));
+        assert!(!home.contains("wp:post-excerpt"));
+        assert!(home.contains("wp:post-featured-image"));
+        assert!(home.contains("wp:hero-slider"));
         assert!(home.contains("See More"));
         // Widget areas are named after the layout document's
         // sections (11 §5): the sidebar section is `sidebar`, the
@@ -2492,7 +2498,8 @@ mod tests {
         assert!(home.contains("data-wl-widget-area=\"populertab1\""));
         // The single post carries the `post` includable's order:
         // label, title, byline, top share, featured image, body,
-        // author box, labels, share, next, related, comments.
+        // labels, share, next, related, comments. No author box: the
+        // live blog has none here.
         let single = AZURANOOK_THEME_FILES
             .iter()
             .find(|(p, _)| *p == "templates/single.html")
@@ -2505,13 +2512,15 @@ mod tests {
             "wp:post-share",
             "wp:post-featured-image",
             "wp:post-content",
-            "wp:post-author",
             "wp:post-navigation",
             "wp:post-related",
             "wp:post-comments",
         ] {
             assert!(single.contains(block), "single.html is missing {block}");
         }
+        assert!(!single.contains("wp:post-author"), "single.html still has the author box");
+        assert!(single.contains("Related Updates"));
+        assert!(single.contains("SHARE"));
         // The header part carries the framebar, the logo area, the
         // header ad slot and both navbars — and the logo is a widget
         // area (named after the layout's `header-logo` section),

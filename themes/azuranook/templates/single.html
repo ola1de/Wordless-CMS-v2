@@ -1,30 +1,37 @@
 <!--
   Azuranook single post. Mirrors the original Blogger `post`
-  includable and the live post page: breadcrumb (the theme's own,
-  inside the content column — the renderer does not prepend its SEO
-  breadcrumbs above the framebar when a template renders its own),
-  label chip, title (blue, centred), byline (author + human date +
-  relative age, as live shows it), top share row (Facebook / X /
-  WhatsApp only) with a Comment pill, featured image, body, author
-  box below the body, category labels, share row, Next Article,
-  See also, comments — with the post-page sidebar beside it.
+  includable and the live post page: breadcrumb (home icon +
+  category, small, left-aligned — the theme's own, inside the
+  content column; the renderer does not prepend its SEO breadcrumbs
+  above the framebar when a template renders its own), dismissible
+  "Latest updates — UPDATE" card over the title, label chip, title
+  (blue, centred), byline (long format: orange Admin + person /
+  verified-check icons + weekday date | short date), top share row (grey Comment pill left, SHARE with
+  icon-only circles right — Facebook / X / WhatsApp only), featured
+  image, body with drop cap, category pills, "See also", Next
+  Article, second SHARE row, "Related Updates", comments — with the
+  post-page sidebar beside it. No author box: the live blog has
+  none here. The dismiss control is a CSS checkbox toggle (the
+  renderer strips scripts, so no JS dismiss is possible).
 -->
 <!-- wp:template-part {"slug":"header"} /-->
 
 <div id="content-wrapper">
 <main id="main" class="az-single">
-<div class="breadcrumbs"><a href="/">Home</a> &rsaquo; <!-- wp:post-terms {"term":"category"} /--></div>
+<div class="breadcrumbs"><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" fill="currentColor"/></svg>Home</a> &rsaquo; <!-- wp:post-terms {"term":"category","limit":1} /--></div>
+<input class="az-notif-check" id="az-notif-dismiss" type="checkbox" tabindex="-1" aria-hidden="true">
+<div class="az-float-notif"><span>Latest updates — UPDATE</span><label for="az-notif-dismiss" aria-label="Dismiss">×</label></div>
 <!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /-->
 <!-- wp:post-title {"level":1} /-->
-<!-- wp:post-meta {"relative":true,"fields":"author,date,updated,comments"} /-->
-<div id="top-share"><div id="bagikan1"><!-- wp:post-share {"networks":"facebook,x,whatsapp","compact":true} /--></div><a class="az-comment-pill" href="#comments">Comment</a></div>
+<!-- wp:post-meta {"relative":true,"fields":"author,date,updated,comments","format":"long"} /-->
+<div id="top-share"><a class="az-comment-pill" href="#comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z" fill="currentColor"/></svg>Comment</a><div id="bagikan1"><!-- wp:post-share {"networks":"facebook,x,whatsapp","compact":true,"heading":"SHARE"} /--></div></div>
 <!-- wp:post-featured-image /-->
 <!-- wp:post-content /-->
-<!-- wp:post-author /-->
 <div id="post-labels-bawah"><!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /--></div>
-<div id="bagikan"><!-- wp:post-share {"networks":"facebook,x,whatsapp"} /--></div>
-<div id="tag-share-related"><!-- wp:post-navigation {"olderLabel":"Next Article","newerLabel":"Previous Article"} /--></div>
 <div id="related-posts"><!-- wp:post-related {"heading":"See also"} /--></div>
+<div id="tag-share-related"><!-- wp:post-navigation {"olderLabel":"Next Article","newerLabel":"Previous Article"} /--></div>
+<div id="bagikan"><!-- wp:post-share {"networks":"facebook,x,whatsapp","compact":true,"heading":"SHARE"} /--></div>
+<div id="related-updates"><!-- wp:post-related {"heading":"Related Updates"} /--></div>
 <div id="a-comment"><!-- wp:post-comments /--></div>
 </main>
 <div id="sidebar-outer">
