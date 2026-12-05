@@ -234,11 +234,11 @@
     ],
     "dashboardGzip": {
       "html": 411,
-      "js": 74510,
-      "css": 11705,
+      "js": 144801,
+      "css": 9659,
       "htmlRaw": 411,
-      "jsRaw": 249352,
-      "cssRaw": 55943
+      "jsRaw": 505430,
+      "cssRaw": 45229
     }
   },
   "documents": [
@@ -352,5 +352,157 @@
       "type": "post"
     },
     "error": null
-  }
+  },
+  "frontendPages": [
+    {
+      "key": "student-dashboard",
+      "title": "Omolara Olateju — Student",
+      "route": "/school/dashboard/student",
+      "role": "student",
+      "sections": [
+        {
+          "heading": "This week",
+          "rows": [
+            "Monday 8:00–9:00 — Mathematics — Mr Adeyemi",
+            "Monday 9:00–10:00 — English — Mrs Bello",
+            "Tuesday 8:00–9:00 — Biology — Miss Kemi",
+            "Wednesday 10:00–11:00 — Chemistry — Mr Ojo"
+          ]
+        },
+        {
+          "heading": "Attendance this term",
+          "rows": [
+            "Present 42 days",
+            "Absent 2 days",
+            "Late 1 day",
+            "93% present"
+          ]
+        },
+        {
+          "heading": "Fees",
+          "rows": [
+            "First term fee ₦25,000",
+            "Paid so far ₦15,000",
+            "Still to pay ₦10,000"
+          ]
+        },
+        {
+          "heading": "Results",
+          "rows": [
+            "Mathematics 78 — first term",
+            "English 82 — first term",
+            "Report card for first term"
+          ]
+        },
+        {
+          "heading": "Exams open for my courses",
+          "rows": [
+            "Mathematics JSS 1 — first term exam — 12 Jan 2027",
+            "English JSS 1 — first term exam — 13 Jan 2027"
+          ]
+        },
+        {
+          "heading": "Notices",
+          "rows": [
+            "Admissions open for 2027 — apply before 18 Dec 2026",
+            "Inter-house sports day — 22 Jan 2027"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "tutor-dashboard",
+      "title": "Mr Adeyemi — Tutor",
+      "route": "/school/dashboard/tutor",
+      "role": "tutor",
+      "sections": [
+        {
+          "heading": "My classes",
+          "rows": [
+            "JSS 1A — 32 students — mark attendance",
+            "JSS 2B — 28 students — mark attendance"
+          ]
+        },
+        {
+          "heading": "Courses I teach",
+          "rows": [
+            "Mathematics JSS 1 — 3 exams set",
+            "Mathematics JSS 2 — 2 exams set"
+          ]
+        },
+        {
+          "heading": "Results to enter",
+          "rows": [
+            "JSS 1A first term Mathematics — 32 papers",
+            "JSS 2B first term Mathematics — 28 papers"
+          ]
+        },
+        {
+          "heading": "Notices",
+          "rows": [
+            "Staff meeting — Friday 9:00 am",
+            "First term results due 20 Jan 2027"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "parent-dashboard",
+      "title": "Mrs Olateju — Parent",
+      "route": "/school/dashboard/parent",
+      "role": "parent",
+      "sections": [
+        {
+          "heading": "Omolara Olateju — JSS 1A",
+          "rows": [
+            "Attendance 93% this term",
+            "Still to pay ₦10,000 for first term",
+            "Report card for first term",
+            "Check a result with the result PIN"
+          ]
+        },
+        {
+          "heading": "Notices for parents",
+          "rows": [
+            "PTA meeting — Saturday 10:00 am",
+            "First term fees due 18 Dec 2026"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "admin-dashboard",
+      "title": "School admin",
+      "route": "/school/dashboard/admin",
+      "role": "admin",
+      "sections": [
+        {
+          "heading": "At a glance",
+          "rows": [
+            "128 students",
+            "14 applications waiting",
+            "6 papers to grade",
+            "₦420,000 in fees still to collect"
+          ]
+        },
+        {
+          "heading": "Newest applications",
+          "rows": [
+            "Adeola Bankole — JSS 1 — 4 Dec 2026",
+            "Chidi Eze — SSS 1 — 3 Dec 2026"
+          ]
+        },
+        {
+          "heading": "Manage",
+          "rows": [
+            "Admissions",
+            "Classes and arms",
+            "Staff",
+            "Fees",
+            "Reports"
+          ]
+        }
+      ]
+    }
+  ]
 }

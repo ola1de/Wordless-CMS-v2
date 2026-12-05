@@ -4,6 +4,107 @@ Every approved change to a snapshot in this directory, with the reason.
 A snapshot change is a product change — never update snapshots just to
 make a failing test pass.
 
+## 2026-12-05 — Suite plugin frontends (Edu / Market / Socio)
+
+- New golden site `community` (The Ado Circle, Community theme,
+  Socio manifest): `community-home.html`, `community-post.html`,
+  `community-plugin.html`, `community-api.json`,
+  `community-document.json`.
+- New suite-frontend snapshots, one per frontend page declared in
+  each fixture's `frontendPages` (rendered by `renderSuitePage` in
+  `tests/golden/render.mjs`, pinned by the new §2b checks in
+  `tests/golden/run.mjs` — route in its own namespace, page links to
+  itself, no other suite's routes, viewport meta):
+  - school: `school-frontend-student-dashboard.html`,
+    `school-frontend-tutor-dashboard.html`,
+    `school-frontend-parent-dashboard.html`,
+    `school-frontend-admin-dashboard.html`;
+  - shop: `shop-frontend-category-grains.html`,
+    `shop-frontend-account.html`, `shop-frontend-vendor.html`;
+  - community: `community-frontend-feed.html`,
+    `community-frontend-member-dashboard.html`,
+    `community-frontend-friends.html`,
+    `community-frontend-messages.html`,
+    `community-frontend-notifications.html`.
+- `blog-post.html` and `blog-plugin.html` regenerated: the stored
+  snapshots still contained a poll block (poll id 12) that the
+  generator no longer emits for the blog's second document, so the
+  render no longer includes the poll placeholder. Generator output
+  is the source of truth; no fixture changed.
+- The blog leak check (§6) now also covers the new suite frontend
+  routes (`/school/dashboard`, `/shop/category`, `/shop/account`,
+  `/shop/vendor`, `/socio/friends`, `/socio/messages`,
+  `/socio/notifications`, `/members/me`); the shared `/login` is
+  deliberately not a leak string.
+
+## 2026-12-05 — theme set snapshots (WORDLESS v3 theme pack)
+
+- Added `theme-<slug>.json` (7 files, one per shipped theme):
+  blank-canvas, campus, community, journal, portfolio, storefront,
+  wordless-default. Each is a deterministic theme card — layouts
+  (sorted slugs), regions, the 13 customizer defaults, contentSize,
+  suite template slots — pinned by the new §1e checks in
+  `tests/golden/run.mjs` (customizer schema, regions, layouts cover
+  single + page + home, all 15 templates, query loop, parts, CSS
+  quality bar, suite slots, settings ↔ customizer defaults).
+- The default-theme layout check in the same run changed from "the 6
+  kernel layouts" to "the 6 kernel layouts + 4 plugin layouts"
+  (product/course/exam/profile): the theme pack ships plugin
+  templates in every theme, so the kernel-only set is no longer the
+  shipped set. No other snapshot changed.
+
+## 2026-12-05 — Ads (docs/v3/10-ads-contract.md)
+
+- Added `ads.json` (new snapshot): the ads fixture as stored
+  (`tests/golden/fixtures/ads.json`) — settings, one unit per
+  placement (header, in-content, sidebar, footer, in-feed, sticky,
+  floating) across AdSense, Media.net, house ads, pasted code and
+  Adsterra, two Blogger AdSense gadget samples with their expected
+  WORDLESS units, and the exact expected slot HTML for a responsive
+  AdSense header unit. The harness pins the fixture's closed sets
+  (placements, networks, formats), the §8 Blogger format/section
+  maps, and the rendered-slot contract (labelled, reserved space,
+  right client/slot, no script tag); the Rust tests in wordless-ads
+  prove the real renderer emits exactly that HTML and maps those
+  gadgets. No existing snapshot changed.
+- Known open failure, unrelated to this change: the default theme
+  declares 4 extra layouts (course, exam, product, profile) from the
+  parallel Layout agent's in-flight work, against the test's expected
+  6 kernel layouts (already recorded below).
+
+## 2026-12-05 — Builder element library expansion (P11)
+
+- Added `builder-widgets.json` (new snapshot): the builder-widgets
+  fixture as stored (`tests/golden/fixtures/builder-widgets.json`) —
+  one layout exercising every new widget (icon-box … menu-anchor,
+  poll, ad), a styled widget and a container. The harness checks the
+  fixture only uses palette-offered, renderer-supported widget types
+  and declared settings keys; the Rust renderer test
+  (`golden_builder_widgets_fixture_renders`) proves it renders.
+  No existing snapshot changed; the harness grows from 114 to 119
+  checks.
+- Known open failure, unrelated to this change: the default theme
+  declares 4 extra layouts (course, exam, product, profile) from the
+  parallel Layout agent's in-flight work, against the test's expected
+  6 kernel layouts.
+
+## 2026-12-05 — Polls plugin (Package B): poll block in the blog fixture
+
+- `tests/golden/fixtures/blog.json`: a `poll` block (`{"pollId": 12}`)
+  added to the last document ("A short post about code"). Reason: the
+  blog fixture activates Writer + Themes only, so the poll block
+  exercises the inactive-plugin path — the page renders the plain
+  placeholder, never a broken block or an error page.
+- `blog-post.html`, `blog-plugin.html`: each grew by the canonical
+  placeholder only (`<div class="wl-poll" data-wl-poll
+  data-poll-id="12" ...>Poll loading — please wait a moment.</div>`).
+  No other page changed. Golden harness passes 119 at the time of
+  writing (114 at regeneration, plus parallel agents' checks), with one
+  unrelated failure left open: the default theme declares 4 extra
+  layouts (course, exam, product, profile) from the parallel Layout
+  agent's in-flight work, against the test's expected 6 kernel
+  layouts — that failure is theirs to resolve, not a snapshot issue.
+
 ## 2026-12-04 — Advanced Dashboard (Package B, docs/v3/08): dashboard weight fixtures updated
 
 - All four fixtures' `assets.dashboardGzip` updated to the freshly

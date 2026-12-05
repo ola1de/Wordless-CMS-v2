@@ -268,7 +268,7 @@ export function validateLayoutSet(layouts, origin) {
   return { errors: e };
 }
 
-const BLOCK_TYPES = ["paragraph", "heading", "image", "gallery", "table", "embed", "quote", "list", "code", "raw"];
+const BLOCK_TYPES = ["paragraph", "heading", "image", "gallery", "table", "embed", "quote", "list", "code", "poll", "raw"];
 
 export function validateDocument(doc) {
   const e = [];
@@ -289,7 +289,7 @@ export function validateDocument(doc) {
     if (b.content && b.content.length > 100000) e.push(`document_too_large: block ${b.id}`);
     const known = { paragraph: ["align"], heading: ["level"], image: ["mediaId", "alt", "size", "align", "link", "decorative"],
       gallery: ["mediaIds", "columns"], table: ["hasHeader", "rows"], embed: ["provider", "url"],
-      quote: ["cite"], list: ["ordered", "items"], code: ["language"], raw: ["html"] };
+      quote: ["cite"], list: ["ordered", "items"], code: ["language"], poll: ["pollId"], raw: ["html"] };
     for (const k of Object.keys(b.attrs || {}))
       if (!known[b.type].includes(k)) e.push(`block_unknown_field: ${b.id}.${k}`);
     if (b.type === "heading") {
@@ -323,6 +323,10 @@ export function validateDocument(doc) {
       if (typeof b.attrs.url !== "string" || !/^https:\/\//.test(b.attrs.url)) e.push(`block_embed_url: ${b.id}`);
     }
     if (b.type === "quote" && (b.content.length < 1 || b.content.length > 5000)) e.push(`block_quote_length: ${b.id}`);
+    if (b.type === "poll") {
+      if (!Number.isInteger(b.attrs.pollId) || b.attrs.pollId <= 0) e.push(`block_poll_bad_id: ${b.id}`);
+      if (b.content !== "") e.push(`block_poll_no_content: ${b.id}`);
+    }
     if (b.type === "list") {
       if (!Array.isArray(b.attrs.items) || b.attrs.items.length < 1 || b.attrs.items.length > 500) e.push(`block_list_bad_items: ${b.id}`);
       if (b.content !== "") e.push(`block_list_no_content: ${b.id}`);

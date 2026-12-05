@@ -1,0 +1,34 @@
+{
+  "slug": "welcome-to-the-circle",
+  "title": "Welcome to the circle",
+  "version": 3,
+  "blocks": [
+    {
+      "id": "u01",
+      "type": "heading",
+      "attrs": {
+        "level": 1
+      },
+      "content": "Welcome to the circle"
+    },
+    {
+      "id": "u02",
+      "type": "paragraph",
+      "attrs": {},
+      "content": "This is where friends and neighbours in Ado-Ekiti share news, photos and market prices. Say hello in the feed."
+    },
+    {
+      "id": "u03",
+      "type": "list",
+      "attrs": {
+        "ordered": false,
+        "items": [
+          "Introduce yourself",
+          "Join a group",
+          "Post a photo from market day"
+        ]
+      },
+      "content": ""
+    }
+  ]
+}

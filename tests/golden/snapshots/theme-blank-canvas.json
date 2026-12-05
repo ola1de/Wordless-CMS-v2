@@ -1,0 +1,67 @@
+{
+  "slug": "blank-canvas",
+  "version": 3,
+  "layouts": [
+    "canvas-home",
+    "course",
+    "exam",
+    "landing",
+    "not-found",
+    "page",
+    "product",
+    "profile",
+    "search",
+    "single-post"
+  ],
+  "regions": {
+    "header": {
+      "widgets": true,
+      "areas": [
+        "logo",
+        "menu"
+      ]
+    },
+    "footer": {
+      "widgets": true,
+      "areas": [
+        "menu",
+        "copyright"
+      ]
+    },
+    "sidebar": null,
+    "after-content": {
+      "widgets": true,
+      "areas": [
+        "share"
+      ]
+    }
+  },
+  "customizer": {
+    "accent_color": "#1E40AF",
+    "primary_color": "#1D4ED8",
+    "surface_color": "#F9FAFB",
+    "ink_color": "#111827",
+    "headline_font": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "body_font": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "header_layout": "inline",
+    "footer_columns": "1",
+    "show_search": true,
+    "show_tagline": true,
+    "sidebar_position": "none",
+    "content_width": 720,
+    "section_spacing": 32
+  },
+  "contentSize": "720px",
+  "suites": {
+    "edu": [
+      "course.html",
+      "exam.html"
+    ],
+    "market": [
+      "product.html"
+    ],
+    "socio": [
+      "profile.html"
+    ]
+  }
+}

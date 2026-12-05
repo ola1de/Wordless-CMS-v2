@@ -3,10 +3,11 @@
 #
 # Runs the Rust worker under local wrangler dev (port 8814) against a
 # local D1 (migrations applied, one seeded admin) and checks:
-#   palette: full libraries present (10 core widgets, 26 elements,
-#     104 icons, 3 devices 1440/768/360), extension widgets absent
-#     until their extension is installed AND loaded, present when
-#     loaded, gone again when the instance is disabled (kill switch).
+#   palette: full libraries present (30 core widgets, 12 elements
+#     + 7 admin components, 104 icons, 3 devices 1440/768/360),
+#     extension widgets absent until their extension is installed
+#     AND loaded, present when loaded, gone again when the instance
+#     is disabled (kill switch).
 #   preview: layout renders through the P3 renderer (heading text in
 #     the HTML), device widths echoed, unknown device 400, unknown
 #     widget type listed as unsupported (and not rendered), bad
@@ -141,7 +142,8 @@ curl -sS -o "$TMP/login.json" -w "%{http_code}" -D "$TMP/login.headers" -X POST 
 check "login admin" 200 "$(cat "$TMP/login.code")"
 ADMIN_COOKIE="$(grep -i '^set-cookie:' "$TMP/login.headers" | head -1 | sed -e 's/^[^:]*: *//' -e 's/;.*//' | tr -d '\r')"
 
-# --- the test layout: heading + button + wordless-card in one column.
+# --- the test layout: heading + button + wordless-card + accordion
+# in one column.
 node - "$TMP/layout.json" <<'NODE'
 const layout = [
   { id: "s1", elType: "section", elements: [
@@ -149,7 +151,8 @@ const layout = [
       { id: "w1", elType: "widget", widgetType: "heading", settings: { title: "Pack Landing", header_size: "h1", align: "center" } },
       { id: "w2", elType: "widget", widgetType: "button", settings: { text: "Join the pack", link: { url: "https://example.com/join", is_external: true }, align: "center" } },
       { id: "w3", elType: "widget", widgetType: "wordless-card", settings: { title: "Fast by design", text: "Built in Rust, served from the edge." } },
-      { id: "w4", elType: "widget", widgetType: "wordless-nope", settings: { title: "Nowhere Widget" } }
+      { id: "w4", elType: "widget", widgetType: "wordless-nope", settings: { title: "Nowhere Widget" } },
+      { id: "w5", elType: "widget", widgetType: "accordion", settings: { items: [{ title: "How do I start?", content: "Pick a template." }] } }
     ] }
   ] }
 ];
@@ -159,8 +162,9 @@ NODE
 # --- palette: the full libraries -------------------------------------
 curl -sS -o "$TMP/palette.json" -w "%{http_code}" -H "Cookie: $ADMIN_COOKIE" "$BASE/api/builder/palette" > "$TMP/palette.code"
 check "GET /api/builder/palette" 200 "$(cat "$TMP/palette.code")"
-check "palette has 10 core widgets" 10 "$(jget "$TMP/palette.json" 'd.data.widgets.length')"
-check "palette has 26 elements" 26 "$(jget "$TMP/palette.json" 'd.data.elements.length')"
+check "palette has 30 core widgets" 30 "$(jget "$TMP/palette.json" 'd.data.widgets.length')"
+check "palette has 12 elements" 12 "$(jget "$TMP/palette.json" 'd.data.elements.length')"
+check "palette has 7 admin components" 7 "$(jget "$TMP/palette.json" 'd.data.adminComponents.length')"
 check "palette has 104 icons" 104 "$(jget "$TMP/palette.json" 'd.data.icons.length')"
 check "palette has 3 devices" 3 "$(jget "$TMP/palette.json" 'd.data.devices.length')"
 check "phone device is 360 wide" 360 "$(jget "$TMP/palette.json" 'd.data.devices.find(d=>d.id==="phone").width')"
@@ -168,6 +172,10 @@ check "tablet device is 768 wide" 768 "$(jget "$TMP/palette.json" 'd.data.device
 check "desktop device is 1440 wide" 1440 "$(jget "$TMP/palette.json" 'd.data.devices.find(d=>d.id==="desktop").width')"
 check_contains "palette includes the button widget" "$TMP/palette.json" '"type":"button"'
 check_contains "palette includes the wordless-card element" "$TMP/palette.json" '"type":"wordless-card"'
+check_contains "palette includes the accordion widget" "$TMP/palette.json" '"type":"accordion"'
+check_contains "palette includes the poll widget" "$TMP/palette.json" '"type":"poll"'
+check_contains "palette widgets carry style fields" "$TMP/palette.json" '"styleFields":['
+check_contains "palette widgets carry responsive fields" "$TMP/palette.json" '"responsiveFields":['
 check_contains "palette includes the home icon" "$TMP/palette.json" '"name":"home"'
 check "extension widgets absent while extension not loaded" 0 "$(jget "$TMP/palette.json" 'd.data.extensionWidgets.length')"
 curl -sS -o /dev/null -w "%{http_code}" "$BASE/api/builder/palette" > "$TMP/palette-anon.code"
@@ -181,6 +189,7 @@ check "POST /api/builder/preview desktop" 200 "$(cat "$TMP/preview.code")"
 check_contains "preview HTML has the heading" "$TMP/preview.json" 'Pack Landing'
 check_contains "preview HTML has the button" "$TMP/preview.json" 'Join the pack'
 check_contains "preview HTML has the card" "$TMP/preview.json" 'Fast by design'
+check_contains "preview HTML has the accordion" "$TMP/preview.json" 'How do I start?'
 check "preview reports desktop width" 1440 "$(jget "$TMP/preview.json" 'd.data.deviceWidth')"
 check_contains "preview lists the unknown widget as unsupported" "$TMP/preview.json" 'wordless-nope'
 check_not_contains "preview does not render the unknown widget" "$TMP/preview.json" 'Nowhere Widget'

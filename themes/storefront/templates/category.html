@@ -1,0 +1,22 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/shop">Back to the shop</a> · <a href="/shop/cart">View your cart</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Storefront category template (Market plugin, contract 03 §3.2).
+  Data contract: a category page renders through this template when
+  the theme ships it. The plugin renders the category as the post:
+  title = category name; content = the published products in that
+  category, each with name, price and stock note, newest first. Draft
+  products never appear. An unknown category is a 404, not an empty
+  page.
+-->

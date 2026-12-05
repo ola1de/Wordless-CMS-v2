@@ -1,0 +1,77 @@
+{
+  "slug": "journal",
+  "version": 3,
+  "layouts": [
+    "course",
+    "exam",
+    "journal-home",
+    "landing",
+    "not-found",
+    "page",
+    "product",
+    "profile",
+    "search",
+    "single-post"
+  ],
+  "regions": {
+    "header": {
+      "widgets": true,
+      "areas": [
+        "logo",
+        "menu",
+        "search"
+      ]
+    },
+    "footer": {
+      "widgets": true,
+      "areas": [
+        "menu",
+        "about",
+        "copyright"
+      ]
+    },
+    "sidebar": {
+      "widgets": true,
+      "areas": [
+        "widgets",
+        "newsletter"
+      ]
+    },
+    "after-content": {
+      "widgets": true,
+      "areas": [
+        "share",
+        "related",
+        "author"
+      ]
+    }
+  },
+  "customizer": {
+    "accent_color": "#7C2D12",
+    "primary_color": "#9A3412",
+    "surface_color": "#FFFFFF",
+    "ink_color": "#1C1917",
+    "headline_font": "Georgia, \"Times New Roman\", serif",
+    "body_font": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "header_layout": "inline",
+    "footer_columns": "2",
+    "show_search": true,
+    "show_tagline": true,
+    "sidebar_position": "right",
+    "content_width": 680,
+    "section_spacing": 32
+  },
+  "contentSize": "680px",
+  "suites": {
+    "edu": [
+      "course.html",
+      "exam.html"
+    ],
+    "market": [
+      "product.html"
+    ],
+    "socio": [
+      "profile.html"
+    ]
+  }
+}

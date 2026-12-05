@@ -76,6 +76,15 @@ export function renderBlock(b) {
       const lang = a.language ? ` data-language="${escapeHtml(a.language)}"` : "";
       return `<pre><code${lang}>${escapeHtml(b.content)}</code></pre>`;
     }
+    case "poll": {
+      // The canonical placeholder, byte-identical to the Rust
+      // renderer's poll_placeholder_html (wordless-polls). The
+      // client script hydrates it; when Polls is inactive it stays
+      // a plain loading note, never a broken block.
+      const id = Number(a.pollId);
+      if (!Number.isInteger(id) || id <= 0) return "";
+      return `<div class="wl-poll" data-wl-poll data-poll-id="${id}" role="group" aria-label="Poll"><p class="wl-poll-note">Poll loading — please wait a moment.</p></div>`;
+    }
     case "raw":
       // P2 (04 §2.2): preservation block — stored verbatim, renders as
       // nothing, its HTML is never injected into the page.
@@ -97,6 +106,47 @@ function themeCssVars(theme) {
     else lines.push(`  ${name}: ${v};`);
   }
   return `:root {\n${lines.join("\n")}\n}\n`;
+}
+
+// Suite frontends: one reference render per frontend page declared in
+// a fixture's `frontendPages`. The nav lists only the suite's own
+// links (plus Home) — an Edu page never links to the shop, a shop
+// page never links to the community, and nothing links to a suite
+// that is not this site's. Deterministic like renderPage.
+const SUITE_NAV = {
+  campus: [["Home", "/"], ["School", "/school"], ["Admissions", "/school/admissions"], ["Check a result", "/school/results/check"]],
+  storefront: [["Home", "/"], ["Shop", "/shop"], ["Cart", "/shop/cart"], ["My orders", "/shop/account"]],
+  community: [["Home", "/"], ["Members", "/members"], ["Groups", "/groups"], ["Activity", "/activity"], ["My dashboard", "/members/me"]],
+};
+
+export function renderSuitePage(fx, page) {
+  const css = themeCssVars(fx.theme) + fx.theme.css;
+  const nav = (SUITE_NAV[fx.theme.slug] || [["Home", "/"]])
+    .map(([label, href]) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`).join("");
+  const sections = page.sections.map((s) => {
+    const rows = s.rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("");
+    return `<section><h2>${escapeHtml(s.heading)}</h2><ul>${rows}</ul></section>`;
+  }).join("\n");
+  return `<!DOCTYPE html>
+<html lang="en" data-wl-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(page.title)} — ${escapeHtml(fx.site.title)}</title>
+<meta name="description" content="${escapeHtml(fx.site.description)}">
+<style>${css}</style>
+</head>
+<body>
+<header><p class="wl-site-name">${escapeHtml(fx.site.title)}</p><nav>${nav}</nav></header>
+<main>
+<h1>${escapeHtml(page.title)}</h1>
+<p><a href="${escapeHtml(page.route)}">${escapeHtml(page.route)}</a></p>
+${sections}
+</main>
+<footer><p>${escapeHtml(fx.site.title)} — ${fx.site.year}</p></footer>
+</body>
+</html>
+`;
 }
 
 export function renderPage(fx, which) {

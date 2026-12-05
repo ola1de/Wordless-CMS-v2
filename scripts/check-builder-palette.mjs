@@ -16,10 +16,12 @@
 //      BUILDER_ICONS (crates/wordless-builder/src/palette_data.rs)
 //      — and vice versa (104 expected).
 //   3. every palette item's `icon` is a known icon name.
-//   4. the 10 core widget types equal wordless-elementor's
-//      SUPPORTED_ELEMENTOR_WIDGETS, and every element widget type is
-//      in wordless-elementor's WORDLESS_ELEMENT_WIDGETS (so the
-//      palette never offers a type the renderer drops).
+//   4. every palette core widget type is rendered by
+//      wordless-elementor, and every renderer-only type is on the
+//      explicit P11-parity list (currently empty — the parity
+//      widgets joined the palette on 5 Dec 2026; the palette never
+//      offers a type the renderer drops, and a new renderer widget
+//      joins the palette or the list deliberately).
 //
 // Exit 0 when everything matches; exit 1 listing every mismatch.
 import fs from "node:fs";
@@ -99,21 +101,39 @@ check(
 );
 
 // --- 4. widget types match the renderer -----------------------------------
+// The P11 expansion first grew the renderer list past the palette;
+// the parity widgets have now joined the palette, so the two lists
+// agree exactly. The check is twofold — every palette core widget
+// must render (the safety invariant), and every renderer-only type
+// must be on the explicit P11-parity list below (currently empty: a
+// new renderer widget joins the palette or joins this list
+// deliberately, never silently).
 const coreList = elementorRs.match(/SUPPORTED_ELEMENTOR_WIDGETS: &\[&str\] = &\[([\s\S]*?)\];/);
 const coreTypes = [...coreList[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 const wlList = elementorRs.match(/WORDLESS_ELEMENT_WIDGETS: &\[&str\] = &\[([\s\S]*?)\];/);
 const wlTypes = [...wlList[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 const paletteTypes = [...paletteRs.matchAll(/^\s*widget_type: "([^"]+)",/gm)].map((m) => m[1]);
-const coreInPalette = paletteTypes.filter((t) => coreTypes.includes(t));
-const elementInPalette = [...new Set(paletteTypes.filter((t) => t.startsWith("wordless-")))];
+const coreInPalette = [...new Set(paletteTypes.filter((t) => coreTypes.includes(t)))];
+// P11 parity, 5 Dec 2026: the 19 parity widgets (icon-box … poll)
+// joined the palette, so no renderer type is palette-less anymore.
+const RENDERER_ONLY_P11 = [];
 
 check(
-  `core widget types in palette (${coreInPalette.length}) == renderer list (${coreTypes.length})`,
-  sameSet(coreTypes, [...new Set(coreInPalette)]),
-  sameSet(coreTypes, [...new Set(coreInPalette)])
+  `every palette core widget (${coreInPalette.length}) is rendered (${coreTypes.length} renderer types)`,
+  coreInPalette.every((t) => coreTypes.includes(t)),
+  coreInPalette.every((t) => coreTypes.includes(t))
     ? ""
-    : `missing: ${missing(coreTypes, coreInPalette).join(", ") || "none"}; extra: ${extra(coreTypes, coreInPalette).join(", ") || "none"}`,
+    : `not rendered: ${coreInPalette.filter((t) => !coreTypes.includes(t)).join(", ")}`,
 );
+const rendererOnly = coreTypes.filter((t) => !coreInPalette.includes(t));
+check(
+  `renderer-only types (${rendererOnly.length}) are exactly the P11-parity list`,
+  sameSet(rendererOnly, RENDERER_ONLY_P11),
+  sameSet(rendererOnly, RENDERER_ONLY_P11)
+    ? ""
+    : `missing from list: ${missing(RENDERER_ONLY_P11, rendererOnly).join(", ") || "none"}; extra: ${extra(RENDERER_ONLY_P11, rendererOnly).join(", ") || "none"}`,
+);
+const elementInPalette = [...new Set(paletteTypes.filter((t) => t.startsWith("wordless-")))];
 const unrendered = elementInPalette.filter((t) => !wlTypes.includes(t));
 check(
   `element widget types (${elementInPalette.length}) all rendered by wordless-elementor (${wlTypes.length} types)`,

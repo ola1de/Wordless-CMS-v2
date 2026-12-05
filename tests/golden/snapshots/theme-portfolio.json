@@ -1,0 +1,70 @@
+{
+  "slug": "portfolio",
+  "version": 3,
+  "layouts": [
+    "course",
+    "exam",
+    "landing",
+    "not-found",
+    "page",
+    "product",
+    "profile",
+    "search",
+    "single-post",
+    "work-home"
+  ],
+  "regions": {
+    "header": {
+      "widgets": true,
+      "areas": [
+        "logo",
+        "menu",
+        "search"
+      ]
+    },
+    "footer": {
+      "widgets": true,
+      "areas": [
+        "menu",
+        "about",
+        "copyright"
+      ]
+    },
+    "sidebar": null,
+    "after-content": {
+      "widgets": true,
+      "areas": [
+        "share",
+        "related"
+      ]
+    }
+  },
+  "customizer": {
+    "accent_color": "#1D4ED8",
+    "primary_color": "#111827",
+    "surface_color": "#F9FAFB",
+    "ink_color": "#111111",
+    "headline_font": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "body_font": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "header_layout": "inline",
+    "footer_columns": "3",
+    "show_search": true,
+    "show_tagline": true,
+    "sidebar_position": "none",
+    "content_width": 760,
+    "section_spacing": 32
+  },
+  "contentSize": "760px",
+  "suites": {
+    "edu": [
+      "course.html",
+      "exam.html"
+    ],
+    "market": [
+      "product.html"
+    ],
+    "socio": [
+      "profile.html"
+    ]
+  }
+}

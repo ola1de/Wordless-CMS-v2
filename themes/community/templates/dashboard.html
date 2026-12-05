@@ -1,0 +1,22 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/members">Members</a> · <a href="/activity">Activity feed</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Community member dashboard template (Socio plugin, contract 03
+  §3.2). Data contract: the member dashboard renders as the post —
+  title = the member's name; content = a short profile summary,
+  counts of friends and requests waiting, groups joined, unread
+  messages and notifications, and the member's latest activity.
+  Only the signed-in member's own counts and activity appear.
+  Signed-out visitors are sent to sign in first.
+-->

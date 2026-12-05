@@ -44,7 +44,14 @@
       ]
     },
     "custom": {
-      "radius": "12px"
+      "radius": "12px",
+      "header-direction": "row",
+      "header-align": "flex-start",
+      "footer-columns": 3,
+      "show-search": "block",
+      "show-tagline": "block",
+      "sidebar-position": "right",
+      "section-gap": "32px"
     },
     "layout": {
       "contentSize": "720px",
@@ -225,6 +232,7 @@
           "wideMaxWidth": "1140px"
         },
         "kinds": [
+          "archive",
           "home"
         ],
         "name": "Community Home",
@@ -264,6 +272,133 @@
         ],
         "slug": "profile",
         "template": "profile.html",
+        "width": "narrow"
+      },
+      {
+        "breakpoints": {
+          "desktop": 1024,
+          "phone": 0,
+          "tablet": 640
+        },
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "kinds": [
+          "home"
+        ],
+        "name": "Activity Feed",
+        "regions": [
+          "header",
+          "content",
+          "sidebar-right",
+          "after-content",
+          "footer"
+        ],
+        "slug": "feed",
+        "template": "feed.html",
+        "width": "narrow"
+      },
+      {
+        "breakpoints": {
+          "desktop": 1024,
+          "phone": 0,
+          "tablet": 640
+        },
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "kinds": [
+          "page"
+        ],
+        "name": "Member Dashboard",
+        "regions": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "slug": "dashboard",
+        "template": "dashboard.html",
+        "width": "narrow"
+      },
+      {
+        "breakpoints": {
+          "desktop": 1024,
+          "phone": 0,
+          "tablet": 640
+        },
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "kinds": [
+          "page"
+        ],
+        "name": "Friends",
+        "regions": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "slug": "friends",
+        "template": "friends.html",
+        "width": "narrow"
+      },
+      {
+        "breakpoints": {
+          "desktop": 1024,
+          "phone": 0,
+          "tablet": 640
+        },
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "kinds": [
+          "page"
+        ],
+        "name": "Messages",
+        "regions": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "slug": "messages",
+        "template": "messages.html",
+        "width": "narrow"
+      },
+      {
+        "breakpoints": {
+          "desktop": 1024,
+          "phone": 0,
+          "tablet": 640
+        },
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "kinds": [
+          "page"
+        ],
+        "name": "Notifications",
+        "regions": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "slug": "notifications",
+        "template": "notifications.html",
         "width": "narrow"
       },
       {
@@ -367,38 +502,278 @@
         "slug": "not-found",
         "template": "404.html",
         "width": "narrow"
+      },
+      {
+        "slug": "product",
+        "name": "Product",
+        "kinds": [
+          "product"
+        ],
+        "template": "product.html",
+        "regions": [
+          "header",
+          "content",
+          "sidebar-right",
+          "after-content",
+          "footer"
+        ],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "wide"
+      },
+      {
+        "slug": "course",
+        "name": "Course",
+        "kinds": [
+          "course"
+        ],
+        "template": "course.html",
+        "regions": [
+          "header",
+          "content",
+          "sidebar-right",
+          "footer"
+        ],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "wide"
+      },
+      {
+        "slug": "exam",
+        "name": "Exam",
+        "kinds": [
+          "exam"
+        ],
+        "template": "exam.html",
+        "regions": [
+          "header",
+          "content",
+          "footer"
+        ],
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "breakpoints": {
+          "phone": 0,
+          "tablet": 640,
+          "desktop": 1024
+        },
+        "width": "narrow"
       }
     ],
     "regions": {
-      "after-content": {
-        "areas": [
-          "share",
-          "related"
-        ],
-        "widgets": true
-      },
-      "footer": {
-        "areas": [
-          "menu",
-          "copyright"
-        ],
-        "widgets": true
-      },
       "header": {
+        "widgets": true,
         "areas": [
           "logo",
           "menu",
           "search"
-        ],
-        "widgets": true
+        ]
+      },
+      "footer": {
+        "widgets": true,
+        "areas": [
+          "menu",
+          "about",
+          "copyright"
+        ]
       },
       "sidebar": {
+        "widgets": true,
         "areas": [
+          "members",
           "widgets"
-        ],
-        "widgets": true
+        ]
+      },
+      "after-content": {
+        "widgets": true,
+        "areas": [
+          "share",
+          "related",
+          "author"
+        ]
       }
     },
-    "customizer": []
+    "customizer": [
+      {
+        "key": "accent_color",
+        "type": "color",
+        "label": "Accent colour",
+        "default": "#115E59",
+        "section": "Colours",
+        "help": "The one accent: links, buttons, active nav. Must stay one hue family."
+      },
+      {
+        "key": "primary_color",
+        "type": "color",
+        "label": "Primary colour",
+        "default": "#0F766E",
+        "section": "Colours",
+        "help": "Primary buttons and highlights."
+      },
+      {
+        "key": "surface_color",
+        "type": "color",
+        "label": "Surface colour",
+        "default": "#F8FAFC",
+        "section": "Colours",
+        "help": "Card and panel backgrounds."
+      },
+      {
+        "key": "ink_color",
+        "type": "color",
+        "label": "Text colour",
+        "default": "#111827",
+        "section": "Colours",
+        "help": "Main text colour. Keep contrast with the surface at AA (4.5:1)."
+      },
+      {
+        "key": "headline_font",
+        "type": "font",
+        "label": "Headline font",
+        "default": "Georgia, \"Times New Roman\", serif",
+        "section": "Typography",
+        "help": "Post and page headlines. System stack only \u2014 no webfont fetch."
+      },
+      {
+        "key": "body_font",
+        "type": "font",
+        "label": "Body font",
+        "default": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+        "section": "Typography",
+        "help": "Body copy and UI text. System stack only."
+      },
+      {
+        "key": "header_layout",
+        "type": "select",
+        "label": "Header layout",
+        "default": "inline",
+        "section": "Header & footer",
+        "options": [
+          "inline",
+          "centred",
+          "stacked"
+        ],
+        "help": "Inline: logo, menu and search in one row. Centred: stacked and centred. Stacked: stacked, left-aligned."
+      },
+      {
+        "key": "footer_columns",
+        "type": "select",
+        "label": "Footer columns",
+        "default": "3",
+        "section": "Header & footer",
+        "options": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "help": "How many columns the footer splits into on desktop. One column on phones."
+      },
+      {
+        "key": "show_search",
+        "type": "boolean",
+        "label": "Show search in the header",
+        "default": true,
+        "section": "Header & footer",
+        "help": "Turn the header search box on or off."
+      },
+      {
+        "key": "show_tagline",
+        "type": "boolean",
+        "label": "Show the site tagline",
+        "default": true,
+        "section": "Header & footer",
+        "help": "Show the tagline under the site title in the header."
+      },
+      {
+        "key": "sidebar_position",
+        "type": "select",
+        "label": "Sidebar position",
+        "default": "right",
+        "section": "Layout",
+        "options": [
+          "right",
+          "left",
+          "none"
+        ],
+        "help": "Default side for the sidebar on pages that use one. A page's own layout choice still wins."
+      },
+      {
+        "key": "content_width",
+        "type": "range",
+        "label": "Content width (px)",
+        "default": 720,
+        "section": "Layout",
+        "min": 560,
+        "max": 880,
+        "step": 8,
+        "help": "Width of the reading column. Narrower reads better for long posts."
+      },
+      {
+        "key": "section_spacing",
+        "type": "range",
+        "label": "Section spacing (px)",
+        "default": 32,
+        "section": "Layout",
+        "min": 16,
+        "max": 64,
+        "step": 4,
+        "help": "Vertical space above and below the main content."
+      }
+    ],
+    "suites": {
+      "edu": {
+        "templates": [
+          "course.html",
+          "exam.html"
+        ],
+        "areas": [
+          "course-list"
+        ],
+        "note": "Edu pages (courses, exams) render in this theme's course/exam templates on the theme tokens."
+      },
+      "market": {
+        "templates": [
+          "product.html"
+        ],
+        "areas": [
+          "featured-products"
+        ],
+        "note": "Market pages (products, cart, checkout) render in this theme's product template on the theme tokens."
+      },
+      "socio": {
+        "templates": [
+          "profile.html"
+        ],
+        "areas": [
+          "member-directory",
+          "activity-feed",
+          "groups-list"
+        ],
+        "note": "Socio pages (profiles, members, activity) render in this theme's profile template on the theme tokens."
+      }
+    }
   }
 }

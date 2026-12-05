@@ -502,6 +502,30 @@
     },
     {
       "method": "GET",
+      "path": "/shop/category/:slug",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/account",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/account/orders/:id",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/shop/vendor",
+      "handler": "shop",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
       "path": "/shop/:slug",
       "handler": "shop",
       "auth": "public"

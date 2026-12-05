@@ -1,0 +1,22 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/members">Members</a> · <a href="/groups">Groups</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Community feed template (Socio plugin, contract 03 §3.2).
+  Data contract: the activity feed renders as the post — title =
+  "Activity"; content = the newest activity from members and groups
+  the viewer can see, each with who posted and when, and a form to
+  post for signed-in members. Hidden activity never appears, and a
+  private profile's posts are invisible to strangers. Signed-out
+  visitors see the feed and a sign-in link, not the post form.
+-->

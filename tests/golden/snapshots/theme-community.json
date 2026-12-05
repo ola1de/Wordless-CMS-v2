@@ -1,0 +1,81 @@
+{
+  "slug": "community",
+  "version": 3,
+  "layouts": [
+    "community-home",
+    "course",
+    "dashboard",
+    "exam",
+    "feed",
+    "friends",
+    "messages",
+    "not-found",
+    "notifications",
+    "page",
+    "product",
+    "profile",
+    "search",
+    "single-post"
+  ],
+  "regions": {
+    "header": {
+      "widgets": true,
+      "areas": [
+        "logo",
+        "menu",
+        "search"
+      ]
+    },
+    "footer": {
+      "widgets": true,
+      "areas": [
+        "menu",
+        "about",
+        "copyright"
+      ]
+    },
+    "sidebar": {
+      "widgets": true,
+      "areas": [
+        "members",
+        "widgets"
+      ]
+    },
+    "after-content": {
+      "widgets": true,
+      "areas": [
+        "share",
+        "related",
+        "author"
+      ]
+    }
+  },
+  "customizer": {
+    "accent_color": "#115E59",
+    "primary_color": "#0F766E",
+    "surface_color": "#F8FAFC",
+    "ink_color": "#111827",
+    "headline_font": "Georgia, \"Times New Roman\", serif",
+    "body_font": "system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "header_layout": "inline",
+    "footer_columns": "3",
+    "show_search": true,
+    "show_tagline": true,
+    "sidebar_position": "right",
+    "content_width": 720,
+    "section_spacing": 32
+  },
+  "contentSize": "720px",
+  "suites": {
+    "edu": [
+      "course.html",
+      "exam.html"
+    ],
+    "market": [
+      "product.html"
+    ],
+    "socio": [
+      "profile.html"
+    ]
+  }
+}

@@ -1,0 +1,422 @@
+{
+  "site": {
+    "title": "The Ado Circle",
+    "description": "Friends and neighbours in Ado-Ekiti, sharing news and photos.",
+    "year": 2026
+  },
+  "theme": {
+    "slug": "community",
+    "version": "3.0.0",
+    "kind": "block",
+    "tokens": {
+      "--wl-color-accent": {
+        "light": "#1D4ED8",
+        "dark": "#60A5FA"
+      },
+      "--wl-color-accent-ink": {
+        "light": "#FFFFFF",
+        "dark": "#0B1220"
+      },
+      "--wl-color-accent-soft": {
+        "light": "#DBEAFE",
+        "dark": "#1E3A5F"
+      },
+      "--wl-color-surface": {
+        "light": "#FFFFFF",
+        "dark": "#111827"
+      },
+      "--wl-color-surface-muted": {
+        "light": "#F3F4F6",
+        "dark": "#1F2937"
+      },
+      "--wl-color-page": {
+        "light": "#F9FAFB",
+        "dark": "#0B1220"
+      },
+      "--wl-color-ink": {
+        "light": "#111827",
+        "dark": "#F9FAFB"
+      },
+      "--wl-color-ink-2": {
+        "light": "#374151",
+        "dark": "#D1D5DB"
+      },
+      "--wl-color-ink-3": {
+        "light": "#6B7280",
+        "dark": "#9CA3AF"
+      },
+      "--wl-color-border": {
+        "light": "#D1D5DB",
+        "dark": "#374151"
+      },
+      "--wl-color-danger": {
+        "light": "#B91C1C",
+        "dark": "#F87171"
+      },
+      "--wl-color-danger-soft": {
+        "light": "#FEE2E2",
+        "dark": "#450A0A"
+      },
+      "--wl-color-success": {
+        "light": "#15803D",
+        "dark": "#4ADE80"
+      },
+      "--wl-color-warning": {
+        "light": "#B45309",
+        "dark": "#FBBF24"
+      },
+      "--wl-text-display": "32px",
+      "--wl-text-title": "24px",
+      "--wl-text-heading": "20px",
+      "--wl-text-body": "16px",
+      "--wl-text-small": "14px",
+      "--wl-text-caption": "12px",
+      "--wl-space-1": "4px",
+      "--wl-space-2": "8px",
+      "--wl-space-3": "12px",
+      "--wl-space-4": "16px",
+      "--wl-space-6": "24px",
+      "--wl-space-8": "32px",
+      "--wl-space-12": "48px",
+      "--wl-radius-sm": "4px",
+      "--wl-radius-md": "8px",
+      "--wl-radius-lg": "12px",
+      "--wl-radius-full": "999px",
+      "--wl-shadow-sm": "0 1px 2px rgba(17,24,39,0.08)",
+      "--wl-shadow-md": "0 4px 12px rgba(17,24,39,0.12)",
+      "--wl-shadow-none": "none"
+    },
+    "templates": [
+      "home",
+      "single",
+      "page",
+      "archive",
+      "search",
+      "404",
+      "index",
+      "profile"
+    ],
+    "regions": {
+      "header": {
+        "widgets": true,
+        "areas": [
+          "logo",
+          "menu",
+          "search"
+        ]
+      },
+      "footer": {
+        "widgets": true,
+        "areas": [
+          "menu",
+          "copyright"
+        ]
+      },
+      "sidebar": {
+        "widgets": true,
+        "areas": [
+          "widgets"
+        ],
+        "templates": [
+          "single",
+          "page"
+        ]
+      },
+      "after-content": {
+        "widgets": true,
+        "areas": [
+          "share",
+          "related"
+        ]
+      }
+    },
+    "customizer": [
+      {
+        "key": "show_activity",
+        "type": "boolean",
+        "label": "Show the activity feed on the home page",
+        "default": true,
+        "section": "Community"
+      },
+      {
+        "key": "accent",
+        "type": "color",
+        "label": "Circle colour",
+        "default": "#0F766E",
+        "section": "Colours"
+      }
+    ],
+    "css": "body { background: var(--wl-color-page); color: var(--wl-color-ink);\n  font-family: -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif;\n  font-size: var(--wl-text-body); line-height: 1.6; margin: 0; }\nheader, footer { background: var(--wl-color-surface);\n  border-bottom: 1px solid var(--wl-color-border); padding: var(--wl-space-4); }\nfooter { border-bottom: 0; border-top: 1px solid var(--wl-color-border); }\nmain { max-width: 720px; margin: 0 auto; padding: var(--wl-space-6); }\nh1 { font-size: var(--wl-text-display); line-height: 1.2; }\nh2 { font-size: var(--wl-text-title); line-height: 1.25; }\nh3 { font-size: var(--wl-text-heading); line-height: 1.3; }\na { color: var(--wl-color-accent); }\nblockquote { border-left: 3px solid var(--wl-color-accent);\n  padding-left: var(--wl-space-4); margin-left: 0; }\ntable { width: 100%; border-collapse: collapse; }\ntd, th { border: 1px solid var(--wl-color-border);\n  padding: var(--wl-space-2); text-align: left; }\npre { background: var(--wl-color-surface-muted);\n  padding: var(--wl-space-3); border-radius: var(--wl-radius-md);\n  overflow-x: auto; }\nfigure { margin: var(--wl-space-6) 0; }\nimg { max-width: 100%; border-radius: var(--wl-radius-md); }"
+  },
+  "manifest": {
+    "slug": "socio",
+    "name": "Socio Community",
+    "version": "3.0.0",
+    "author": "Wordless",
+    "description": "Members, friends, groups, messages and activity for a community.",
+    "requiredKernel": "^3.0.0",
+    "contractVersion": "3.0.0",
+    "capabilities": [
+      "posts.read",
+      "media.read",
+      "users.read",
+      "hooks.register",
+      "mail.send"
+    ],
+    "tables": [
+      {
+        "name": "wl_social_profiles",
+        "purpose": "Member profiles with visibility settings"
+      },
+      {
+        "name": "wl_friendships",
+        "purpose": "Friend requests and accepted friends"
+      },
+      {
+        "name": "wl_groups",
+        "purpose": "Groups and their members"
+      },
+      {
+        "name": "wl_messages",
+        "purpose": "Private messages between members"
+      },
+      {
+        "name": "wl_notifications",
+        "purpose": "Notifications for each member"
+      }
+    ],
+    "routes": [
+      {
+        "method": "GET",
+        "path": "/api/socio/members",
+        "handler": "listMembers",
+        "auth": "public"
+      },
+      {
+        "method": "POST",
+        "path": "/api/socio/activity",
+        "handler": "postActivity",
+        "auth": "read"
+      }
+    ],
+    "menu": [
+      {
+        "label": "Members",
+        "path": "/admin/#/socio/members",
+        "section": "Community",
+        "capability": "edit_posts",
+        "icon": "users"
+      }
+    ],
+    "templates": [
+      "profile"
+    ],
+    "scheduledJobs": [],
+    "mailTemplates": [
+      "socio.friend-request",
+      "socio.new-message"
+    ],
+    "migrations": [
+      {
+        "version": "3.0.0",
+        "sql": "CREATE TABLE IF NOT EXISTS wl_social_profiles (id INTEGER PRIMARY KEY, site_id INTEGER NOT NULL DEFAULT 1, user_id INTEGER NOT NULL, display_name TEXT NOT NULL);"
+      }
+    ],
+    "networkHosts": []
+  },
+  "assets": {
+    "jsBytes": 0,
+    "images": [
+      {
+        "key": "circle.jpg",
+        "bytes": 52000
+      }
+    ],
+    "dashboardGzip": {
+      "html": 411,
+      "js": 144801,
+      "css": 9659,
+      "htmlRaw": 411,
+      "jsRaw": 505430,
+      "cssRaw": 45229
+    }
+  },
+  "documents": [
+    {
+      "slug": "welcome-to-the-circle",
+      "title": "Welcome to the circle",
+      "version": 3,
+      "blocks": [
+        {
+          "id": "u01",
+          "type": "heading",
+          "attrs": {
+            "level": 1
+          },
+          "content": "Welcome to the circle"
+        },
+        {
+          "id": "u02",
+          "type": "paragraph",
+          "attrs": {},
+          "content": "This is where friends and neighbours in Ado-Ekiti share news, photos and market prices. Say hello in the feed."
+        },
+        {
+          "id": "u03",
+          "type": "list",
+          "attrs": {
+            "ordered": false,
+            "items": [
+              "Introduce yourself",
+              "Join a group",
+              "Post a photo from market day"
+            ]
+          },
+          "content": ""
+        }
+      ]
+    },
+    {
+      "slug": "market-day-photos",
+      "title": "Market day photos",
+      "version": 3,
+      "blocks": [
+        {
+          "id": "v01",
+          "type": "heading",
+          "attrs": {
+            "level": 1
+          },
+          "content": "Market day photos"
+        },
+        {
+          "id": "v02",
+          "type": "paragraph",
+          "attrs": {},
+          "content": "Photos from Oja Oba on Saturday, taken between 9:00 am and 12:00 pm."
+        },
+        {
+          "id": "v03",
+          "type": "gallery",
+          "attrs": {
+            "mediaIds": [
+              71,
+              72
+            ],
+            "columns": 2
+          },
+          "content": ""
+        }
+      ]
+    }
+  ],
+  "pluginPage": {
+    "title": "Members",
+    "body": "124 members in the circle. 18 joined this month."
+  },
+  "apiEnvelope": {
+    "ok": true,
+    "data": {
+      "slug": "welcome-to-the-circle",
+      "title": "Welcome to the circle",
+      "status": "publish",
+      "type": "post"
+    },
+    "error": null
+  },
+  "frontendPages": [
+    {
+      "key": "feed",
+      "title": "Activity",
+      "route": "/activity",
+      "role": "member",
+      "sections": [
+        {
+          "heading": "Latest",
+          "rows": [
+            "Adaeze posted market day photos from Oja Oba — 12 likes",
+            "Tunde asked: who has garri in stock? — 4 replies",
+            "Funke joined the Traders group"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "member-dashboard",
+      "title": "Adaeze — My page",
+      "route": "/members/me",
+      "role": "member",
+      "sections": [
+        {
+          "heading": "My circle",
+          "rows": [
+            "6 friends",
+            "2 friend requests waiting",
+            "3 groups joined",
+            "1 unread message",
+            "2 new notifications"
+          ]
+        },
+        {
+          "heading": "Latest from me",
+          "rows": [
+            "Market day photos from Oja Oba — 5 Dec 2026"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "friends",
+      "title": "Friends",
+      "route": "/socio/friends",
+      "role": "member",
+      "sections": [
+        {
+          "heading": "Requests waiting",
+          "rows": [
+            "Chidi wants to be your friend — Accept, Decline"
+          ]
+        },
+        {
+          "heading": "My friends",
+          "rows": [
+            "Adaeze",
+            "Tunde",
+            "Funke"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "messages",
+      "title": "Messages",
+      "route": "/socio/messages",
+      "role": "member",
+      "sections": [
+        {
+          "heading": "Conversations",
+          "rows": [
+            "Tunde — See you at the market tomorrow — 1 unread",
+            "Funke — Thanks for the photos"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "notifications",
+      "title": "Notifications",
+      "route": "/socio/notifications",
+      "role": "member",
+      "sections": [
+        {
+          "heading": "Newest first",
+          "rows": [
+            "Tunde liked your post — 5 Dec 2026",
+            "Chidi sent a friend request — unread",
+            "Funke replied to your post"
+          ]
+        }
+      ]
+    }
+  ]
+}

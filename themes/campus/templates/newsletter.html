@@ -1,0 +1,18 @@
+<!--
+  Newsletter plugin (contract 03 SS3.2). The subscribe page renders as the post: title = the page title; content = the subscribe form.
+-->
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group wl-newsletter">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<div class="wl-after-content" data-wl-widget-area="after-content">
+<!-- wp:paragraph -->
+<p><a href="/">Back home</a></p>
+<!-- /wp:paragraph -->
+</div>
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->

@@ -1,0 +1,22 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/members">Members</a> · <a href="/activity">Activity feed</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Community messages template (Socio plugin, contract 03 §3.2).
+  Data contract: the messages page renders as the post — title =
+  "Messages"; content = the signed-in member's conversations, newest
+  first, each with the other member and an unread marker, and inside
+  a conversation the messages in order with a reply form. A member
+  who is not part of a conversation cannot open it. Signed-out
+  visitors are sent to sign in first.
+-->

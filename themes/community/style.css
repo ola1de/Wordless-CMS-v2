@@ -7,7 +7,7 @@ Description: The Socio default Wordless block theme — a community front door: 
 Requires at least: 3.0
 Tested up to: 3.0
 Requires PHP: 0
-Version: 0.1.0
+Version: 0.2.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 Text Domain: community
@@ -111,4 +111,331 @@ a {
 
 .member-directory ul.list span {
 	color: var(--wp--preset--color--secondary);
+}
+
+/* ---- theme pack (v3): customizer settings + suite variants ---- */
+/* Header layout / search / tagline follow the customizer settings
+   (settings.custom -> --wp--custom--* on :root). */
+.site-header {
+	display: flex;
+	flex-direction: var(--wp--custom--header-direction, row);
+	align-items: var(--wp--custom--header-align, flex-start);
+	flex-wrap: wrap;
+	gap: 0.375rem 1.5rem;
+}
+
+.wl-header-search {
+	display: var(--wp--custom--show-search, block);
+}
+
+.site-header .wp-block-site-tagline {
+	display: var(--wp--custom--show-tagline, block);
+}
+
+main.wp-block-group {
+	padding-top: var(--wp--custom--section-gap, 32px);
+	padding-bottom: var(--wp--custom--section-gap, 32px);
+}
+
+.wl-footer-columns {
+	display: grid;
+	grid-template-columns: repeat(var(--wp--custom--footer-columns, 3), 1fr);
+	gap: 1.5rem;
+}
+
+.wl-after-content {
+	margin-top: 2.5rem;
+	border-top: 1px solid var(--wp--preset--color--muted);
+	padding-top: 1.5rem;
+}
+
+@media (max-width: 640px) {
+	.wl-footer-columns {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* ---- suite variants: Edu / Market / Socio pages use the same
+   tokens as the blog, so a course, a product and a profile all look
+   like they belong to this site. ---- */
+.wl-product h1,
+.wl-course h1,
+.wl-exam h1,
+.wl-profile h1,
+.wl-membership h1,
+.wl-newsletter h1,
+.wl-form h1,
+.wl-event h1 {
+	margin-bottom: 0.5rem;
+}
+
+.wl-exam-timer {
+	font-size: var(--wp--preset--font-size--x-large);
+	font-weight: 700;
+	color: var(--wp--preset--color--accent);
+}
+
+/* Shop: product grid (home + product lists). */
+.product-list {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 1rem;
+}
+
+.product-list li {
+	padding: 1.5rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--base);
+}
+
+.product-list h2 {
+	margin: 0 0 0.375rem;
+	font-size: 1.25rem;
+	line-height: 1.3;
+}
+
+.product-list h2 a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.product-list h2 a:hover {
+	color: var(--wp--preset--color--primary);
+	text-decoration: none;
+}
+
+.product-list .price {
+	font-weight: 700;
+	font-size: 1.125rem;
+	color: var(--wp--preset--color--accent);
+	margin: 0 0 0.5rem;
+}
+
+.product-list p {
+	margin: 0 0 0.5rem;
+}
+
+.product-list p:last-child {
+	margin-bottom: 0;
+}
+
+/* School: notice board, admissions banner, results checker. */
+.wl-notices,
+.wl-admissions,
+.wl-results {
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 1.25rem 1.5rem;
+	margin-bottom: 1.5rem;
+	background: var(--wp--preset--color--surface);
+}
+
+.wl-admissions {
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border-color: var(--wp--preset--color--primary);
+}
+
+.wl-admissions a {
+	color: var(--wp--preset--color--base);
+}
+
+.wl-notices h2,
+.wl-admissions h2,
+.wl-results h2 {
+	margin-top: 0;
+}
+
+
+/* ---- menus (v3 07-menu-contract SS7): dropdowns, mega panel, mobile drawer ---- */
+/* Zero JavaScript: dropdowns open on :hover / :focus-within, the mobile
+   drawer is a native <details> bottom sheet. */
+.site-header .wp-block-navigation .wl-has-children {
+	position: relative;
+}
+
+.site-header .wp-block-navigation .wl-submenu {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	min-width: 200px;
+	margin: 0;
+	padding: 0.5rem 0;
+	list-style: none;
+	background: var(--wp--preset--color--base);
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 12px;
+	box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+	z-index: 30;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	gap: 0;
+}
+
+.site-header .wp-block-navigation .wl-submenu li a {
+	display: block;
+	padding: 0.5rem 1rem;
+	border-radius: 0;
+}
+
+.site-header .wp-block-navigation .wl-submenu .wl-submenu {
+	top: 0;
+	left: 100%;
+}
+
+.site-header .wp-block-navigation .wl-has-children:hover > .wl-submenu,
+.site-header .wp-block-navigation .wl-has-children:focus-within > .wl-submenu {
+	display: flex;
+}
+
+.site-header .wp-block-navigation .wl-mega-panel {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	min-width: 560px;
+	padding: 1rem;
+	background: var(--wp--preset--color--base);
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 12px;
+	box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+	z-index: 30;
+}
+
+.site-header .wp-block-navigation .wl-mega:hover > .wl-mega-panel,
+.site-header .wp-block-navigation .wl-mega:focus-within > .wl-mega-panel {
+	display: block;
+}
+
+.wl-mega-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	gap: 1rem;
+}
+
+.wl-mega-column ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.wl-mega-column li a {
+	display: block;
+	padding: 0.375rem 0.5rem;
+	border-radius: 8px;
+	color: var(--wp--preset--color--contrast);
+	text-decoration: none;
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+
+.wl-mega-column li a:hover {
+	background: var(--wp--preset--color--surface);
+}
+
+.wl-mega-featured {
+	display: block;
+	margin-top: 1rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 12px;
+	text-decoration: none;
+	color: inherit;
+}
+
+.wl-mega-featured-kind {
+	display: block;
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-mega-featured-title {
+	font-weight: 700;
+}
+
+.wl-mobile-nav {
+	display: none;
+}
+
+@media (max-width: 640px) {
+	.site-header .wp-block-navigation {
+		display: none;
+	}
+
+	.wl-mobile-nav {
+		display: block;
+		margin-top: 0.75rem;
+	}
+
+	.wl-mobile-nav-toggle {
+		display: inline-block;
+		padding: 0.625rem 1.25rem;
+		background: var(--wp--preset--color--primary);
+		color: var(--wp--preset--color--base);
+		border: 0;
+		border-radius: 999px;
+		font-weight: 600;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.wl-mobile-nav-toggle::-webkit-details-marker {
+		display: none;
+	}
+
+	.wl-mobile-nav[open] .wl-mobile-nav-sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		max-height: 75vh;
+		overflow-y: auto;
+		background: var(--wp--preset--color--base);
+		border-top: 1px solid var(--wp--preset--color--muted);
+		border-radius: 16px 16px 0 0;
+		box-shadow: 0 -4px 12px rgba(17, 24, 39, 0.12);
+		padding: 1rem 1.5rem 2rem;
+		z-index: 40;
+	}
+
+	.wl-mobile-nav-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.wl-mobile-nav-list a,
+	.wl-mobile-submenu summary {
+		display: block;
+		padding: 0.75rem 0.5rem;
+		font-weight: 600;
+		cursor: pointer;
+		color: var(--wp--preset--color--contrast);
+		text-decoration: none;
+	}
+
+	.wl-mobile-submenu ul {
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0 1rem;
+	}
+
+	.wl-mega-panel {
+		position: static;
+		min-width: 0;
+		box-shadow: none;
+		border: 0;
+		padding: 0;
+	}
 }

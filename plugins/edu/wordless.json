@@ -760,6 +760,36 @@
       "path": "/school/fees/receipts/:reference",
       "handler": "proxy_school",
       "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/dashboard",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/dashboard/student",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/dashboard/tutor",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/dashboard/parent",
+      "handler": "proxy_school",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/school/dashboard/admin",
+      "handler": "proxy_school",
+      "auth": "public"
     }
   ],
   "menu": [

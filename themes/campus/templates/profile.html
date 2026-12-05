@@ -1,0 +1,18 @@
+<!--
+  Socio plugin (contract 03 SS3.2). A member profile renders as the post: title = the member's display name; content = bio, then the member's visible activity feed. Visibility is enforced by the plugin, never by the template: private profiles are invisible to strangers, friends-only profiles to non-friends, and a block in either direction hides both users everywhere.
+-->
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group wl-profile">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<div class="wl-after-content" data-wl-widget-area="after-content">
+<!-- wp:paragraph -->
+<p><a href="/members">Back to members</a> &middot; <a href="/activity">Activity feed</a></p>
+<!-- /wp:paragraph -->
+</div>
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->

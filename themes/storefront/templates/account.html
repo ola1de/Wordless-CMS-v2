@@ -1,0 +1,23 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/shop">Back to the shop</a> · <a href="/shop/cart">View your cart</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Storefront account template (Market plugin, contract 03 §3.2).
+  Data contract: the customer account page renders as the post —
+  title = "My orders"; content = the signed-in customer's own
+  orders, newest first, each with its date, items, total and payment
+  state, and a link to its receipt. Only orders paid to the
+  customer's own email address appear; an order that is still
+  waiting for its payment confirmation says so plainly. Signed-out
+  visitors are sent to sign in first.
+-->

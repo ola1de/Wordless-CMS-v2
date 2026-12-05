@@ -1,0 +1,22 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/shop">Back to the shop</a> · <a href="/admin">Shop admin</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Storefront vendor template (Market plugin, contract 03 §3.2).
+  Data contract: the seller dashboard renders as the post — title =
+  "Seller dashboard"; content = counts of products and orders,
+  revenue from paid orders only, and products running low on stock.
+  There is no separate vendor account type: this page is the
+  shop-manager dashboard, for users who can manage shop products.
+  Signed-out visitors are sent to sign in first.
+-->

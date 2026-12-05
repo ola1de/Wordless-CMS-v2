@@ -312,6 +312,12 @@
     },
     {
       "method": "GET",
+      "path": "/members/me",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
       "path": "/members/:id",
       "handler": "proxy_social",
       "auth": "public"
@@ -330,6 +336,60 @@
     },
     {
       "method": "GET",
+      "path": "/activity",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/socio/friends",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/socio/friends/accept",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/socio/friends/decline",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/socio/messages",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/socio/messages/:id",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/socio/messages/:id/send",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "GET",
+      "path": "/socio/notifications",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
+      "path": "/socio/notifications/read-all",
+      "handler": "proxy_social",
+      "auth": "public"
+    },
+    {
+      "method": "POST",
       "path": "/activity",
       "handler": "proxy_social",
       "auth": "public"

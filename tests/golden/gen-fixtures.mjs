@@ -185,6 +185,45 @@ const school = {
   ],
   pluginPage: { title: "Mathematics — JSS 1", body: "Course page for JSS 1 Mathematics. 3 subjects in this class, first term starts 12 Jan 2027." },
   apiEnvelope: { ok: true, data: { slug: "admissions-open-2027", title: "Admissions open for 2027", status: "publish", type: "post" }, error: null },
+  // Suite frontend (Edu): one page per role dashboard. Plain words,
+  // real school data — Faith and Love College, Ode-Ekiti.
+  frontendPages: [
+    {
+      key: "student-dashboard", title: "Omolara Olateju — Student", route: "/school/dashboard/student", role: "student",
+      sections: [
+        { heading: "This week", rows: ["Monday 8:00–9:00 — Mathematics — Mr Adeyemi", "Monday 9:00–10:00 — English — Mrs Bello", "Tuesday 8:00–9:00 — Biology — Miss Kemi", "Wednesday 10:00–11:00 — Chemistry — Mr Ojo"] },
+        { heading: "Attendance this term", rows: ["Present 42 days", "Absent 2 days", "Late 1 day", "93% present"] },
+        { heading: "Fees", rows: ["First term fee ₦25,000", "Paid so far ₦15,000", "Still to pay ₦10,000"] },
+        { heading: "Results", rows: ["Mathematics 78 — first term", "English 82 — first term", "Report card for first term"] },
+        { heading: "Exams open for my courses", rows: ["Mathematics JSS 1 — first term exam — 12 Jan 2027", "English JSS 1 — first term exam — 13 Jan 2027"] },
+        { heading: "Notices", rows: ["Admissions open for 2027 — apply before 18 Dec 2026", "Inter-house sports day — 22 Jan 2027"] },
+      ],
+    },
+    {
+      key: "tutor-dashboard", title: "Mr Adeyemi — Tutor", route: "/school/dashboard/tutor", role: "tutor",
+      sections: [
+        { heading: "My classes", rows: ["JSS 1A — 32 students — mark attendance", "JSS 2B — 28 students — mark attendance"] },
+        { heading: "Courses I teach", rows: ["Mathematics JSS 1 — 3 exams set", "Mathematics JSS 2 — 2 exams set"] },
+        { heading: "Results to enter", rows: ["JSS 1A first term Mathematics — 32 papers", "JSS 2B first term Mathematics — 28 papers"] },
+        { heading: "Notices", rows: ["Staff meeting — Friday 9:00 am", "First term results due 20 Jan 2027"] },
+      ],
+    },
+    {
+      key: "parent-dashboard", title: "Mrs Olateju — Parent", route: "/school/dashboard/parent", role: "parent",
+      sections: [
+        { heading: "Omolara Olateju — JSS 1A", rows: ["Attendance 93% this term", "Still to pay ₦10,000 for first term", "Report card for first term", "Check a result with the result PIN"] },
+        { heading: "Notices for parents", rows: ["PTA meeting — Saturday 10:00 am", "First term fees due 18 Dec 2026"] },
+      ],
+    },
+    {
+      key: "admin-dashboard", title: "School admin", route: "/school/dashboard/admin", role: "admin",
+      sections: [
+        { heading: "At a glance", rows: ["128 students", "14 applications waiting", "6 papers to grade", "₦420,000 in fees still to collect"] },
+        { heading: "Newest applications", rows: ["Adeola Bankole — JSS 1 — 4 Dec 2026", "Chidi Eze — SSS 1 — 3 Dec 2026"] },
+        { heading: "Manage", rows: ["Admissions", "Classes and arms", "Staff", "Fees", "Reports"] },
+      ],
+    },
+  ],
 };
 
 const shop = {
@@ -232,6 +271,28 @@ const shop = {
   ],
   pluginPage: { title: "Garri Ijebu — 5 kg bag", body: "In stock. ₦12,500. 3 bags sold this week." },
   apiEnvelope: { ok: true, data: { slug: "garri-ijebu-5kg", title: "Garri Ijebu — 5 kg bag", priceMinor: 1250000, currency: "NGN", stock: 14 }, error: null },
+  // Suite frontend (Market): category, customer account, seller.
+  frontendPages: [
+    {
+      key: "category-grains", title: "Grains", route: "/shop/category/grains", role: "visitor",
+      sections: [
+        { heading: "Grains", rows: ["Garri Ijebu 5 kg — ₦12,500 — in stock", "Rice 25 kg — ₦38,000 — in stock", "Beans 5 kg — ₦9,500 — in stock"] },
+      ],
+    },
+    {
+      key: "account", title: "My orders", route: "/shop/account", role: "customer",
+      sections: [
+        { heading: "My orders", rows: ["Order ord-ada-1 — 5 Dec 2026 — Garri Ijebu 5 kg — ₦12,500 — Paid", "Order ord-bola-1 — 5 Dec 2026 — Rice 25 kg — ₦38,000 — Payment not confirmed yet"] },
+      ],
+    },
+    {
+      key: "vendor", title: "Seller dashboard", route: "/shop/vendor", role: "shop-manager",
+      sections: [
+        { heading: "At a glance", rows: ["24 products", "18 orders", "₦486,000 from paid orders"] },
+        { heading: "Running low", rows: ["Milo 500 g — 3 left", "Sugar 1 kg — 5 left"] },
+      ],
+    },
+  ],
 };
 
 const portfolio = {
@@ -260,7 +321,95 @@ const portfolio = {
   apiEnvelope: { ok: true, data: { slug: "street-portraits", title: "Street portraits", status: "publish", type: "page" }, error: null },
 };
 
-for (const [name, fx] of [["blog", blog], ["school", school], ["shop", shop], ["portfolio", portfolio]]) {
+const community = {
+  site: { title: "The Ado Circle", description: "Friends and neighbours in Ado-Ekiti, sharing news and photos.", year: 2026 },
+  theme: theme("community", "3.0.0", [...CORE_TEMPLATES, "profile"], [
+    { key: "show_activity", type: "boolean", label: "Show the activity feed on the home page", default: true, section: "Community" },
+    { key: "accent", type: "color", label: "Circle colour", default: "#0F766E", section: "Colours" },
+  ]),
+  manifest: {
+    slug: "socio", name: "Socio Community", version: "3.0.0", author: "Wordless",
+    description: "Members, friends, groups, messages and activity for a community.",
+    requiredKernel: "^3.0.0", contractVersion: "3.0.0",
+    capabilities: ["posts.read", "media.read", "users.read", "hooks.register", "mail.send"],
+    tables: [
+      { name: "wl_social_profiles", purpose: "Member profiles with visibility settings" },
+      { name: "wl_friendships", purpose: "Friend requests and accepted friends" },
+      { name: "wl_groups", purpose: "Groups and their members" },
+      { name: "wl_messages", purpose: "Private messages between members" },
+      { name: "wl_notifications", purpose: "Notifications for each member" },
+    ],
+    routes: [
+      { method: "GET", path: "/api/socio/members", handler: "listMembers", auth: "public" },
+      { method: "POST", path: "/api/socio/activity", handler: "postActivity", auth: "read" },
+    ],
+    menu: [{ label: "Members", path: "/admin/#/socio/members", section: "Community", capability: "edit_posts", icon: "users" }],
+    templates: ["profile"], scheduledJobs: [],
+    mailTemplates: ["socio.friend-request", "socio.new-message"],
+    migrations: [{ version: "3.0.0", sql: "CREATE TABLE IF NOT EXISTS wl_social_profiles (id INTEGER PRIMARY KEY, site_id INTEGER NOT NULL DEFAULT 1, user_id INTEGER NOT NULL, display_name TEXT NOT NULL);" }],
+    networkHosts: [],
+  },
+  assets: { jsBytes: 0, images: [{ key: "circle.jpg", bytes: 52000 }], ...DASHBOARD },
+  documents: [
+    {
+      slug: "welcome-to-the-circle", title: "Welcome to the circle", version: 3,
+      blocks: [
+        { id: "u01", type: "heading", attrs: { level: 1 }, content: "Welcome to the circle" },
+        { id: "u02", type: "paragraph", attrs: {}, content: "This is where friends and neighbours in Ado-Ekiti share news, photos and market prices. Say hello in the feed." },
+        { id: "u03", type: "list", attrs: { ordered: false, items: ["Introduce yourself", "Join a group", "Post a photo from market day"] }, content: "" },
+      ],
+    },
+    {
+      slug: "market-day-photos", title: "Market day photos", version: 3,
+      blocks: [
+        { id: "v01", type: "heading", attrs: { level: 1 }, content: "Market day photos" },
+        { id: "v02", type: "paragraph", attrs: {}, content: "Photos from Oja Oba on Saturday, taken between 9:00 am and 12:00 pm." },
+        { id: "v03", type: "gallery", attrs: { mediaIds: [71, 72], columns: 2 }, content: "" },
+      ],
+    },
+  ],
+  pluginPage: { title: "Members", body: "124 members in the circle. 18 joined this month." },
+  apiEnvelope: { ok: true, data: { slug: "welcome-to-the-circle", title: "Welcome to the circle", status: "publish", type: "post" }, error: null },
+  // Suite frontend (Socio): feed, member dashboard, friends, messages,
+  // notifications. The member dashboard lives under the grandfathered
+  // /members prefix; friends, messages and notifications under /socio/.
+  frontendPages: [
+    {
+      key: "feed", title: "Activity", route: "/activity", role: "member",
+      sections: [
+        { heading: "Latest", rows: ["Adaeze posted market day photos from Oja Oba — 12 likes", "Tunde asked: who has garri in stock? — 4 replies", "Funke joined the Traders group"] },
+      ],
+    },
+    {
+      key: "member-dashboard", title: "Adaeze — My page", route: "/members/me", role: "member",
+      sections: [
+        { heading: "My circle", rows: ["6 friends", "2 friend requests waiting", "3 groups joined", "1 unread message", "2 new notifications"] },
+        { heading: "Latest from me", rows: ["Market day photos from Oja Oba — 5 Dec 2026"] },
+      ],
+    },
+    {
+      key: "friends", title: "Friends", route: "/socio/friends", role: "member",
+      sections: [
+        { heading: "Requests waiting", rows: ["Chidi wants to be your friend — Accept, Decline"] },
+        { heading: "My friends", rows: ["Adaeze", "Tunde", "Funke"] },
+      ],
+    },
+    {
+      key: "messages", title: "Messages", route: "/socio/messages", role: "member",
+      sections: [
+        { heading: "Conversations", rows: ["Tunde — See you at the market tomorrow — 1 unread", "Funke — Thanks for the photos"] },
+      ],
+    },
+    {
+      key: "notifications", title: "Notifications", route: "/socio/notifications", role: "member",
+      sections: [
+        { heading: "Newest first", rows: ["Tunde liked your post — 5 Dec 2026", "Chidi sent a friend request — unread", "Funke replied to your post"] },
+      ],
+    },
+  ],
+};
+
+for (const [name, fx] of [["blog", blog], ["school", school], ["shop", shop], ["portfolio", portfolio], ["community", community]]) {
   writeFileSync(join(DIR, `${name}.json`), JSON.stringify(fx, null, 2) + "\n");
   console.log(`wrote ${name}.json`);
 }

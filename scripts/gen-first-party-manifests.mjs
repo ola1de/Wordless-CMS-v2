@@ -81,6 +81,10 @@ const SHOP_ROUTES = [
   ["GET", "/shop/checkout/test", null],
   ["GET", "/shop/checkout/success", null],
   ["GET", "/shop/checkout/cancelled", null],
+  ["GET", "/shop/category/:slug", null],
+  ["GET", "/shop/account", null],
+  ["GET", "/shop/account/orders/:id", null],
+  ["GET", "/shop/vendor", null],
   ["GET", "/shop/:slug", null],
   ["POST", "/shop/cart/add", null],
   ["POST", "/shop/cart/remove", null],
@@ -146,6 +150,25 @@ const EVENTS_ROUTES = [
   ["POST", "/api/events/:slug/book", null, "events_book"],
 ];
 
+// Polls — literal route table, kept in sync with
+// crates/wordless-worker/src/routes_polls.rs by hand (the
+// first_party.rs count test fails the build if they drift).
+// [method, path, capability-or-null, handler] — null = public;
+// handler is the Rust function name in routes_polls.rs.
+const POLLS_ROUTES = [
+  ["GET", "/api/polls/", "manage_options", "polls_list"],
+  ["POST", "/api/polls/", "manage_options", "polls_create"],
+  ["GET", "/api/polls/:id", "manage_options", "polls_get"],
+  ["PUT", "/api/polls/:id", "manage_options", "polls_update"],
+  ["DELETE", "/api/polls/:id", "manage_options", "polls_delete"],
+  ["GET", "/api/polls/:id/results", "manage_options", "polls_results"],
+  ["GET", "/api/polls/:id/results.csv", "manage_options", "polls_export_csv"],
+  ["POST", "/api/polls/:id/close", "manage_options", "polls_close"],
+  ["POST", "/api/polls/:id/reopen", "manage_options", "polls_reopen"],
+  ["GET", "/api/polls/:id/public", null, "polls_public_get"],
+  ["POST", "/api/polls/:id/vote", null, "polls_vote"],
+];
+
 function toLiteralRouteEntries(rows) {
   return rows.map(([method, path, cap, handler]) => ({
     method, path, handler, auth: cap ?? "public",
@@ -183,7 +206,7 @@ const MIGRATIONS = [
   "0002_m2.sql", "0007_m7.sql", "0008_m8.sql", "0013_p7.sql",
   "0014_p8.sql", "0015_p9.sql", "0016_p10.sql", "0018_p12.sql",
   "0021_newsletter.sql", "0022_forms.sql", "0023_events.sql",
-  "0028_p3_edu.sql",
+  "0028_p3_edu.sql", "0030_polls.sql",
 ];
 const ALL_STMTS = MIGRATIONS.flatMap((f) => statementsOf(f));
 
@@ -415,6 +438,19 @@ const PLUGINS = [
     migrationTables: ["wl_events_calendar", "wl_events_slots", "wl_events_bookings"],
     scope: "site",
     mailTemplates: ["events.booking-confirmation", "events.reminder"],
+  },
+  {
+    slug: "polls",
+    name: "Polls",
+    description: "Ask visitors one question with a few answers, take one vote each, and show live results. A poll drops into any page, post or widget area — Builder element, Writer block, Layout gadget, or [poll id=\"12\"] shortcode.",
+    capabilities: ["users.read"],
+    tables: ["wl_polls_polls", "wl_polls_options", "wl_polls_votes", "wl_polls_results_cache", "wl_polls_rate_limits"],
+    routes: toLiteralRouteEntries(POLLS_ROUTES),
+    menu: [{ label: "Polls", path: "/admin/#/polls", section: "Plugins", capability: "manage_options", icon: "chart" }],
+    templates: [],
+    dashboard: { section: "Polls", widgets: [] },
+    migrationTables: ["wl_polls_polls", "wl_polls_options", "wl_polls_votes", "wl_polls_results_cache", "wl_polls_rate_limits"],
+    scope: "site",
   },
 ];
 

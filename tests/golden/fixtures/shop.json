@@ -211,11 +211,11 @@
     ],
     "dashboardGzip": {
       "html": 411,
-      "js": 74510,
-      "css": 11705,
+      "js": 144801,
+      "css": 9659,
       "htmlRaw": 411,
-      "jsRaw": 249352,
-      "cssRaw": 55943
+      "jsRaw": 505430,
+      "cssRaw": 45229
     }
   },
   "documents": [
@@ -314,5 +314,61 @@
       "stock": 14
     },
     "error": null
-  }
+  },
+  "frontendPages": [
+    {
+      "key": "category-grains",
+      "title": "Grains",
+      "route": "/shop/category/grains",
+      "role": "visitor",
+      "sections": [
+        {
+          "heading": "Grains",
+          "rows": [
+            "Garri Ijebu 5 kg — ₦12,500 — in stock",
+            "Rice 25 kg — ₦38,000 — in stock",
+            "Beans 5 kg — ₦9,500 — in stock"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "account",
+      "title": "My orders",
+      "route": "/shop/account",
+      "role": "customer",
+      "sections": [
+        {
+          "heading": "My orders",
+          "rows": [
+            "Order ord-ada-1 — 5 Dec 2026 — Garri Ijebu 5 kg — ₦12,500 — Paid",
+            "Order ord-bola-1 — 5 Dec 2026 — Rice 25 kg — ₦38,000 — Payment not confirmed yet"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "vendor",
+      "title": "Seller dashboard",
+      "route": "/shop/vendor",
+      "role": "shop-manager",
+      "sections": [
+        {
+          "heading": "At a glance",
+          "rows": [
+            "24 products",
+            "18 orders",
+            "₦486,000 from paid orders"
+          ]
+        },
+        {
+          "heading": "Running low",
+          "rows": [
+            "Milo 500 g — 3 left",
+            "Sugar 1 kg — 5 left"
+          ]
+        }
+      ]
+    }
+  ]
 }

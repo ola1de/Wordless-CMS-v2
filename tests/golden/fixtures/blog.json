@@ -198,11 +198,11 @@
     ],
     "dashboardGzip": {
       "html": 411,
-      "js": 74510,
-      "css": 11705,
+      "js": 144801,
+      "css": 9659,
       "htmlRaw": 411,
-      "jsRaw": 249352,
-      "cssRaw": 55943
+      "jsRaw": 505430,
+      "cssRaw": 45229
     }
   },
   "documents": [

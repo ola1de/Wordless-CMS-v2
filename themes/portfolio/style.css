@@ -1,0 +1,716 @@
+/*
+Theme Name: Portfolio
+Theme URI: https://github.com/ola1de/Wordless-CMS
+Author: Wordless
+Author URI: https://github.com/ola1de/Wordless-CMS
+Description: Portfolio — work first: a large title-led grid of projects, minimal chrome, no sidebar. Built on the Wordless token set; plugin pages use tokens, so Edu, Market and Socio pages look like they belong to the same site.
+Requires at least: 3.0
+Tested up to: 3.0
+Requires PHP: 0
+Version: 0.1.0
+License: MIT
+License URI: https://opensource.org/licenses/MIT
+Text Domain: portfolio
+Tags: portfolio, work, clean, custom-colors, custom-menu, wide-blocks
+*/
+
+/*
+ * The theme.json-generated stylesheet (CSS custom properties, global
+ * styles, per-block styles) is served with this file at /theme.css.
+ * These rules are the theme's own hand-written layer on top of it.
+ * Brand: see theme.json palette. System fonts only.
+ * One stylesheet, cache-busted by hash (see /theme.css?v=),
+ * no render-blocking extras; fluid type scale; generous whitespace.
+ */
+
+a {
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.14em;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+	outline: 2px solid var(--wp--preset--color--accent);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+::selection {
+	background: var(--wp--preset--color--accent);
+	color: var(--wp--preset--color--base);
+}
+
+/* ---- page rhythm: the section-spacing customizer setting drives the
+   space above and below the main content. ---- */
+main.wp-block-group {
+	padding-top: var(--wp--custom--section-gap, 32px);
+	padding-bottom: var(--wp--custom--section-gap, 32px);
+}
+
+h1 {
+	font-size: clamp(2rem, 5vw, 3rem);
+	line-height: 1.15;
+	letter-spacing: -0.02em;
+}
+
+h2 {
+	font-size: clamp(1.5rem, 3.5vw, 2rem);
+	line-height: 1.25;
+	letter-spacing: -0.015em;
+}
+
+.wp-block-post-content {
+	line-height: 1.7;
+}
+
+.wp-block-post-content > p {
+	margin-bottom: 1.25rem;
+}
+
+/* ---- header: flat, opaque. The header_layout customizer setting
+   picks the direction (row) and alignment (flex-start / center);
+   the show-search / show-tagline settings hide their element. ---- */
+.site-header {
+	display: flex;
+	flex-direction: var(--wp--custom--header-direction, row);
+	align-items: var(--wp--custom--header-align, flex-start);
+	flex-wrap: wrap;
+	gap: 0.375rem 1.5rem;
+	background: var(--wp--preset--color--base);
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	padding: 1rem 1.5rem;
+}
+
+.site-header .wp-block-site-title {
+	margin: 0;
+	font-size: 1.375rem;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+.site-header .wp-block-site-title a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.site-header .wp-block-site-tagline {
+	display: var(--wp--custom--show-tagline, block);
+	margin: 0.125rem 0 0;
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+.wl-header-search {
+	display: var(--wp--custom--show-search, block);
+}
+
+.wl-header-search .wp-block-search input {
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 8px;
+	font: inherit;
+}
+
+.site-header .wp-block-navigation ul {
+	list-style: none;
+	margin: 0.75rem 0 0;
+	padding: 0;
+	display: flex;
+	gap: 0.375rem;
+	flex-wrap: wrap;
+}
+
+.site-header .wp-block-navigation li a {
+	display: inline-block;
+	padding: 0.375rem 0.75rem;
+	border-radius: 999px;
+	color: var(--wp--preset--color--contrast);
+	text-decoration: none;
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+
+.site-header .wp-block-navigation li a:hover {
+	background: var(--wp--preset--color--surface);
+	text-decoration: none;
+}
+
+/* ---- footer: a column grid. footer_columns picks the column count
+   on desktop; one column on phones. ---- */
+.site-footer {
+	border-top: 1px solid var(--wp--preset--color--muted);
+	padding: 2.5rem 1.5rem;
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+.wl-footer-columns {
+	display: grid;
+	grid-template-columns: repeat(var(--wp--custom--footer-columns, 3), 1fr);
+	gap: 1.5rem;
+}
+
+.wl-footer-col .wp-block-site-title {
+	font-size: 1rem;
+	font-weight: 700;
+	color: var(--wp--preset--color--contrast);
+}
+
+.site-footer .wp-block-navigation ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	gap: 0.375rem;
+	flex-wrap: wrap;
+}
+
+.site-footer .wp-block-navigation a {
+	color: var(--wp--preset--color--secondary);
+	text-decoration: none;
+	font-weight: 600;
+	padding: 0.375rem 0.75rem;
+}
+
+/* ---- post titles + content ---- */
+.wp-block-post-title {
+	letter-spacing: -0.02em;
+}
+
+.wp-block-post-title a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.wp-block-post-title a:hover {
+	color: var(--wp--preset--color--accent);
+	text-decoration: none;
+}
+
+.wp-block-post-date {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+.wp-block-post-excerpt {
+	color: var(--wp--preset--color--secondary);
+}
+
+/* ---- query loop: each post is a card ---- */
+.post-card {
+	padding: 2rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--base);
+	margin-bottom: 1.5rem;
+}
+
+.post-card .wp-block-post-title {
+	margin: 0 0 0.5rem;
+	font-size: clamp(1.375rem, 3vw, 1.75rem);
+	line-height: 1.25;
+}
+
+.post-card .wp-block-post-date {
+	display: block;
+	margin-bottom: 0.5rem;
+}
+
+.post-card .wp-block-post-excerpt {
+	margin: 0;
+}
+
+.wp-block-image img {
+	border-radius: 12px;
+}
+
+.wp-block-quote {
+	border-left: 3px solid var(--wp--preset--color--primary);
+	background: var(--wp--preset--color--surface);
+	border-radius: 0 12px 12px 0;
+	padding: 1rem 1.25rem;
+}
+
+.wp-block-quote p {
+	margin: 0;
+}
+
+/* ---- buttons + pagination ---- */
+.wp-block-button__link {
+	border-radius: 999px;
+	padding: 0.625rem 1.25rem;
+	font-weight: 600;
+}
+
+.pagination {
+	margin-top: 2rem;
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+}
+
+.pagination a {
+	display: inline-block;
+	padding: 0.5rem 1rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 999px;
+	text-decoration: none;
+	font-weight: 600;
+	font-size: 0.9375rem;
+	background: var(--wp--preset--color--base);
+}
+
+.pagination a:hover {
+	border-color: var(--wp--preset--color--primary);
+	text-decoration: none;
+}
+
+/* ---- comments ---- */
+.comments {
+	margin-top: 3rem;
+	border-top: 1px solid var(--wp--preset--color--muted);
+	padding-top: 1.5rem;
+}
+
+.comments li {
+	padding: 1rem 0;
+	border-bottom: 1px solid var(--wp--preset--color--surface);
+}
+
+.comments .comment-meta {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+form.comment-form label {
+	display: block;
+	margin: 0.75rem 0 0.375rem;
+	font-weight: 600;
+}
+
+form.comment-form input,
+form.comment-form textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.625rem 0.75rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 8px;
+	font: inherit;
+}
+
+form.comment-form input:focus,
+form.comment-form textarea:focus {
+	outline: none;
+	border-color: var(--wp--preset--color--primary);
+}
+
+form.comment-form button {
+	margin-top: 1rem;
+	padding: 0.625rem 1.25rem;
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border: 0;
+	border-radius: 999px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+/* ---- after-content: share / related / author widget area ---- */
+.wl-after-content {
+	margin-top: 2.5rem;
+	border-top: 1px solid var(--wp--preset--color--muted);
+	padding-top: 1.5rem;
+}
+
+@media (max-width: 640px) {
+	.site-header {
+		padding: 0.875rem 1rem;
+	}
+
+	main.wp-block-group {
+		padding-top: 1.5rem;
+		padding-bottom: 2.5rem;
+	}
+
+	.post-card {
+		padding: 1.25rem;
+	}
+
+	.wl-footer-columns {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.post-card {
+		transition: none;
+	}
+}
+
+/* ---- menus (v3 07-menu-contract SS7): dropdowns, mega panel, mobile drawer ---- */
+/* Zero JavaScript: dropdowns open on :hover / :focus-within, the mobile
+   drawer is a native <details> bottom sheet. */
+.site-header .wp-block-navigation .wl-has-children {
+	position: relative;
+}
+
+.site-header .wp-block-navigation .wl-submenu {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	min-width: 200px;
+	margin: 0;
+	padding: 0.5rem 0;
+	list-style: none;
+	background: var(--wp--preset--color--base);
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 12px;
+	box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+	z-index: 30;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	gap: 0;
+}
+
+.site-header .wp-block-navigation .wl-submenu li a {
+	display: block;
+	padding: 0.5rem 1rem;
+	border-radius: 0;
+}
+
+.site-header .wp-block-navigation .wl-submenu .wl-submenu {
+	top: 0;
+	left: 100%;
+}
+
+.site-header .wp-block-navigation .wl-has-children:hover > .wl-submenu,
+.site-header .wp-block-navigation .wl-has-children:focus-within > .wl-submenu {
+	display: flex;
+}
+
+.site-header .wp-block-navigation .wl-mega-panel {
+	display: none;
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	min-width: 560px;
+	padding: 1rem;
+	background: var(--wp--preset--color--base);
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 12px;
+	box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+	z-index: 30;
+}
+
+.site-header .wp-block-navigation .wl-mega:hover > .wl-mega-panel,
+.site-header .wp-block-navigation .wl-mega:focus-within > .wl-mega-panel {
+	display: block;
+}
+
+.wl-mega-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	gap: 1rem;
+}
+
+.wl-mega-column ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.wl-mega-column li a {
+	display: block;
+	padding: 0.375rem 0.5rem;
+	border-radius: 8px;
+	color: var(--wp--preset--color--contrast);
+	text-decoration: none;
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+
+.wl-mega-column li a:hover {
+	background: var(--wp--preset--color--surface);
+}
+
+.wl-mega-featured {
+	display: block;
+	margin-top: 1rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 12px;
+	text-decoration: none;
+	color: inherit;
+}
+
+.wl-mega-featured-kind {
+	display: block;
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-mega-featured-title {
+	font-weight: 700;
+}
+
+.wl-mobile-nav {
+	display: none;
+}
+
+@media (max-width: 640px) {
+	.site-header .wp-block-navigation {
+		display: none;
+	}
+
+	.wl-mobile-nav {
+		display: block;
+		margin-top: 0.75rem;
+	}
+
+	.wl-mobile-nav-toggle {
+		display: inline-block;
+		padding: 0.625rem 1.25rem;
+		background: var(--wp--preset--color--primary);
+		color: var(--wp--preset--color--base);
+		border: 0;
+		border-radius: 999px;
+		font-weight: 600;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.wl-mobile-nav-toggle::-webkit-details-marker {
+		display: none;
+	}
+
+	.wl-mobile-nav[open] .wl-mobile-nav-sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		max-height: 75vh;
+		overflow-y: auto;
+		background: var(--wp--preset--color--base);
+		border-top: 1px solid var(--wp--preset--color--muted);
+		border-radius: 16px 16px 0 0;
+		box-shadow: 0 -4px 12px rgba(17, 24, 39, 0.12);
+		padding: 1rem 1.5rem 2rem;
+		z-index: 40;
+	}
+
+	.wl-mobile-nav-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.wl-mobile-nav-list a,
+	.wl-mobile-submenu summary {
+		display: block;
+		padding: 0.75rem 0.5rem;
+		font-weight: 600;
+		cursor: pointer;
+		color: var(--wp--preset--color--contrast);
+		text-decoration: none;
+	}
+
+	.wl-mobile-submenu ul {
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0 1rem;
+	}
+
+	.wl-mega-panel {
+		position: static;
+		min-width: 0;
+		box-shadow: none;
+		border: 0;
+		padding: 0;
+	}
+}
+
+/* ---- suite variants: Edu / Market / Socio pages use the same
+   tokens as the blog, so a course, a product and a profile all look
+   like they belong to this site. ---- */
+.wl-product h1,
+.wl-course h1,
+.wl-exam h1,
+.wl-profile h1,
+.wl-membership h1,
+.wl-newsletter h1,
+.wl-form h1,
+.wl-event h1 {
+	margin-bottom: 0.5rem;
+}
+
+.wl-exam-timer {
+	font-size: var(--wp--preset--font-size--x-large);
+	font-weight: 700;
+	color: var(--wp--preset--color--accent);
+}
+
+/* Shop: product grid (home + product lists). */
+.product-list {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: 1rem;
+}
+
+.product-list li {
+	padding: 1.5rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--base);
+}
+
+.product-list h2 {
+	margin: 0 0 0.375rem;
+	font-size: 1.25rem;
+	line-height: 1.3;
+}
+
+.product-list h2 a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.product-list h2 a:hover {
+	color: var(--wp--preset--color--primary);
+	text-decoration: none;
+}
+
+.product-list .price {
+	font-weight: 700;
+	font-size: 1.125rem;
+	color: var(--wp--preset--color--accent);
+	margin: 0 0 0.5rem;
+}
+
+.product-list p {
+	margin: 0 0 0.5rem;
+}
+
+.product-list p:last-child {
+	margin-bottom: 0;
+}
+
+/* School: notice board, admissions banner, results checker. */
+.wl-notices,
+.wl-admissions,
+.wl-results {
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	padding: 1.25rem 1.5rem;
+	margin-bottom: 1.5rem;
+	background: var(--wp--preset--color--surface);
+}
+
+.wl-admissions {
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border-color: var(--wp--preset--color--primary);
+}
+
+.wl-admissions a {
+	color: var(--wp--preset--color--base);
+}
+
+.wl-notices h2,
+.wl-admissions h2,
+.wl-results h2 {
+	margin-top: 0;
+}
+
+/* Community: profile header, feed column, member directory. */
+.profile-header {
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	padding-bottom: 1rem;
+	margin-bottom: 1.5rem;
+}
+
+.profile-header h1 {
+	margin: 0 0 0.25rem;
+}
+
+.profile-header p {
+	margin: 0;
+	color: var(--wp--preset--color--secondary);
+}
+
+.feed-column article {
+	padding: 1rem 0;
+	border-bottom: 1px solid var(--wp--preset--color--surface);
+}
+
+.feed-column article:last-child {
+	border-bottom: 0;
+}
+
+.feed-column article .meta {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+.member-directory ul.list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.member-directory ul.list li {
+	padding: 0.75rem 0;
+	border-bottom: 1px solid var(--wp--preset--color--surface);
+}
+
+.member-directory ul.list span {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+/* ---- Portfolio: work first. The home grid is title-led — big
+   names, small meta, no card chrome. ---- */
+.portfolio-intro {
+	padding: 2rem 0 0.5rem;
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	margin-bottom: 2rem;
+}
+
+.portfolio-intro h2 {
+	margin: 0 0 0.25rem;
+	font-size: clamp(2rem, 5vw, 3rem);
+	letter-spacing: -0.02em;
+}
+
+.portfolio-intro p {
+	margin: 0;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-work-grid .post-card {
+	border: 0;
+	border-top: 1px solid var(--wp--preset--color--muted);
+	border-radius: 0;
+	padding: 1.5rem 0;
+	background: transparent;
+	margin-bottom: 0;
+}
+
+.wl-work-grid .post-card .wp-block-post-title {
+	font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.wl-portfolio-single .wp-block-post-title {
+	font-size: clamp(2rem, 5vw, 3rem);
+}

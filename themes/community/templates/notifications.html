@@ -1,0 +1,21 @@
+<!-- wp:template-part {"slug":"header"} /-->
+
+<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
+<main class="wp-block-group">
+<!-- wp:post-title {"level":1} /-->
+<!-- wp:post-content /-->
+<!-- wp:paragraph -->
+<p><a href="/members">Members</a> · <a href="/activity">Activity feed</a></p>
+<!-- /wp:paragraph -->
+</main>
+<!-- /wp:group -->
+
+<!-- wp:template-part {"slug":"footer"} /-->
+<!--
+  Community notifications template (Socio plugin, contract 03 §3.2).
+  Data contract: the notifications page renders as the post — title =
+  "Notifications"; content = the signed-in member's notifications,
+  newest first, unread ones marked, with a button to mark them all
+  read. Only the signed-in member's own notifications appear.
+  Signed-out visitors are sent to sign in first.
+-->
