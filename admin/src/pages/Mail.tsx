@@ -429,28 +429,30 @@ export function MailPage(): React.ReactElement {
               ? `Domain ${dns.domain} is marked verified (your confirmation — Wordless does not check DNS live yet).`
               : `Domain ${dns.domain} is NOT verified. Mail from an unverified domain is far more likely to land in spam.`}
           </p>
-          <table>
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>Host</th>
-                <th>Value</th>
-                <th>Why</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dns.records.map((r, i) => (
-                <tr key={i}>
-                  <td>{r.recordType}</td>
-                  <td>{r.host}</td>
-                  <td>
-                    <code>{r.value}</code>
-                  </td>
-                  <td>{r.purpose}</td>
+          <div className="table-wrap table-mail">
+            <table>
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Host</th>
+                  <th>Value</th>
+                  <th>Why</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {dns.records.map((r, i) => (
+                  <tr key={i}>
+                    <td>{r.recordType}</td>
+                    <td>{r.host}</td>
+                    <td>
+                      <code>{r.value}</code>
+                    </td>
+                    <td>{r.purpose}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="muted">{dns.note}</p>
           {!dns.verified && (
             <button type="button" className="btn-primary" onClick={() => void confirmDns()}>
@@ -474,40 +476,42 @@ export function MailPage(): React.ReactElement {
       ) : queue.entries.length === 0 ? (
         <EmptyState>No mail in the queue.</EmptyState>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>To</th>
-              <th>Subject</th>
-              <th>Plugin</th>
-              <th>Status</th>
-              <th>Attempts</th>
-              <th>Next retry</th>
-              <th>Error</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {queue.entries.map((q) => (
-              <tr key={q.id}>
-                <td>{q.toEmail}</td>
-                <td>{q.subject}</td>
-                <td>{q.pluginSlug}</td>
-                <td>{q.status}</td>
-                <td>{q.attempts}</td>
-                <td>{q.nextRetryAt || "—"}</td>
-                <td>{q.lastError || "—"}</td>
-                <td>
-                  {(q.status === "queued" || q.status === "failed") && (
-                    <button type="button" onClick={() => void retryOne(q.id)}>
-                      Retry
-                    </button>
-                  )}
-                </td>
+        <div className="table-wrap table-mail">
+          <table>
+            <thead>
+              <tr>
+                <th>To</th>
+                <th>Subject</th>
+                <th>Plugin</th>
+                <th>Status</th>
+                <th>Attempts</th>
+                <th>Next retry</th>
+                <th>Error</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {queue.entries.map((q) => (
+                <tr key={q.id}>
+                  <td>{q.toEmail}</td>
+                  <td>{q.subject}</td>
+                  <td>{q.pluginSlug}</td>
+                  <td>{q.status}</td>
+                  <td>{q.attempts}</td>
+                  <td>{q.nextRetryAt || "—"}</td>
+                  <td>{q.lastError || "—"}</td>
+                  <td>
+                    {(q.status === "queued" || q.status === "failed") && (
+                      <button type="button" onClick={() => void retryOne(q.id)}>
+                        Retry
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <h3>Mail log</h3>
@@ -546,32 +550,34 @@ export function MailPage(): React.ReactElement {
         <EmptyState>No mail yet.</EmptyState>
       ) : (
         <>
-          <table>
-            <thead>
-              <tr>
-                <th>To</th>
-                <th>Subject</th>
-                <th>Plugin</th>
-                <th>Template</th>
-                <th>Status</th>
-                <th>Error</th>
-                <th>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {log.entries.map((m) => (
-                <tr key={m.id}>
-                  <td>{m.toEmail}</td>
-                  <td>{m.subject}</td>
-                  <td>{m.pluginSlug}</td>
-                  <td>{m.templateId || "—"}</td>
-                  <td>{m.status}</td>
-                  <td>{m.error || "—"}</td>
-                  <td>{m.createdAt}</td>
+          <div className="table-wrap table-mail">
+            <table>
+              <thead>
+                <tr>
+                  <th>To</th>
+                  <th>Subject</th>
+                  <th>Plugin</th>
+                  <th>Template</th>
+                  <th>Status</th>
+                  <th>Error</th>
+                  <th>When</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {log.entries.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.toEmail}</td>
+                    <td>{m.subject}</td>
+                    <td>{m.pluginSlug}</td>
+                    <td>{m.templateId || "—"}</td>
+                    <td>{m.status}</td>
+                    <td>{m.error || "—"}</td>
+                    <td>{m.createdAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <Pagination page={log.page} totalPages={log.totalPages} total={log.total} onPage={setLogPage} />
         </>
       )}
@@ -584,26 +590,28 @@ export function MailPage(): React.ReactElement {
       {templates.length === 0 ? (
         <EmptyState>No templates.</EmptyState>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Template</th>
-              <th>Plugin</th>
-              <th>When it is sent</th>
-              <th>Variables</th>
-            </tr>
-          </thead>
-          <tbody>
-            {templates.map((t) => (
-              <tr key={t.id}>
-                <td>{t.id}</td>
-                <td>{t.plugin}</td>
-                <td>{t.description}</td>
-                <td>{t.variables.join(", ")}</td>
+        <div className="table-wrap table-mail">
+          <table>
+            <thead>
+              <tr>
+                <th>Template</th>
+                <th>Plugin</th>
+                <th>When it is sent</th>
+                <th>Variables</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {templates.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.id}</td>
+                  <td>{t.plugin}</td>
+                  <td>{t.description}</td>
+                  <td>{t.variables.join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

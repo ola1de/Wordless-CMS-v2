@@ -1177,8 +1177,13 @@ export const api = {
     return request("/api/newsletter/series/process-due", { method: "POST" }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   // ---- New-plugins builder #2: Membership / Analytics / Notifications ----
+  // The server returns the plans as a bare array in `data`
+  // ({"data":[...]}), not {"plans":[...]} — normalise both shapes
+  // here so every caller gets { plans: [...] } and never `undefined`.
   listMembershipPlans(): Promise<{ plans: MembershipPlan[] }> {
-    return request<{ plans: MembershipPlan[] }>("/api/membership/plans");
+    return request<{ plans: MembershipPlan[] } | MembershipPlan[]>("/api/membership/plans").then((data) =>
+      Array.isArray(data) ? { plans: data } : { plans: data?.plans ?? [] },
+    );
   },
   createMembershipPlan(data: { name: string; slug?: string; description?: string; priceMinor: number; currency?: string; interval?: string; durationDays?: number; active?: boolean }): Promise<MembershipPlan> {
     return request<MembershipPlan>("/api/membership/plans", { method: "POST", body: JSON.stringify(data) });

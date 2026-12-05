@@ -1,0 +1,686 @@
+/*
+Theme Name: Azuranook
+Theme URI: https://myazuranook.blogspot.com/
+Author: Wordless
+Author URI: https://github.com/ola1de/Wordless-CMS
+Description: Replica of the Azura Nook Blogger template (myazuranook.blogspot.com) — a Nigerian news blog in Montserrat on a grey page, deep-blue navbars, orange label chips and a fixed breaking-news ticker. Import the original XML to get the full 23-section layout; see docs/v3/11-azuranook-replica.md.
+Requires at least: 1.0
+Tested up to: 3.0
+Requires PHP: 0
+Version: 0.1.0
+License: MIT
+License URI: https://opensource.org/licenses/MIT
+Text Domain: azuranook
+Tags: blog, news, magazine, custom-colors, custom-menu, threaded-comments, wide-blocks
+*/
+
+/*
+ * The theme.json-generated stylesheet (CSS custom properties, global
+ * styles, per-block styles) is served with this file at /theme.css.
+ * These rules are the theme's own hand-written layer on top of it:
+ * a condensed copy of the original Blogger skin (155,929 chars,
+ * deduplicated here — the original repeats most rules several
+ * times). Palette, type and spacing match the original exactly:
+ * page #f1f1f1, ink #333, links #21409A, label orange #EF662F,
+ * Montserrat 14px. Two deliberate deviations from the WORDLESS
+ * token rules, both inherited from the original and recorded in
+ * docs/v3/11-azuranook-replica.md: the navbar and ticker use the
+ * original's blue linear-gradient, and Montserrat is the face
+ * throughout. The fonts are self-hosted (Dec 2026 rule): the
+ * Montserrat woff2 files live in assets/fonts/ and load from
+ * /assets/…, never from Google Fonts.
+ */
+
+/* ---- Montserrat, as the original template loads it (latin only) ---- */
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Montserrat Regular'), local('Montserrat-Regular'),
+    url(/assets/fonts/montserrat-latin-400.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 600;
+  src: local('Montserrat SemiBold'), local('Montserrat-SemiBold'),
+    url(/assets/fonts/montserrat-latin-600.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 700;
+  src: local('Montserrat Bold'), local('Montserrat-Bold'),
+    url(/assets/fonts/montserrat-latin-700.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---- reset (the original's Meyer reset, condensed) ---- */
+html, body, div, span, applet, object, iframe, h1, h2, h3, h4, h5, h6, p,
+blockquote, pre, a, abbr, acronym, address, big, cite, code, del, dfn, em,
+img, ins, kbd, q, s, samp, small, strike, strong, sub, sup, tt, var, b, u,
+i, center, dl, dt, dd, ol, ul, li, fieldset, form, label, legend, table,
+caption, tbody, tfoot, thead, tr, th, td, article, aside, canvas, details,
+embed, figure, figcaption, footer, header, hgroup, menu, nav, output, ruby,
+section, summary, time, mark, audio, video {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  vertical-align: baseline;
+}
+article, aside, details, figcaption, figure, footer, header, hgroup, menu,
+nav, section { display: block; }
+blockquote, q { quotes: none; }
+blockquote::before, blockquote::after, q::before, q::after { content: ''; content: none; }
+table { border-collapse: collapse; border-spacing: 0; }
+img { vertical-align: middle; width: auto; max-width: 100%; }
+* { margin: 0; padding: 0; text-decoration: none; }
+
+body {
+  background-color: #f1f1f1;
+  color: #333;
+  font-family: 'Montserrat', arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  text-rendering: optimizeSpeed;
+  transition: all 0.31s ease 0s;
+  display: block;
+}
+a { color: #21409A; vertical-align: baseline; outline: 0; transition: all .3s ease; }
+a:hover { color: #EF662F; }
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(33, 64, 154, 0.45);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+::selection { background: #e3f5fe; }
+h1, h2, h3, h4, h5, h6 { font-weight: 600; line-height: 1.25; }
+h1 { font-size: 32px; }
+h2 { font-size: 24px; }
+h3 { font-size: 20px; }
+
+/* ---- framebar: the thin top bar (hamburger, Home, date) ---- */
+#framebar {
+  width: 100%;
+  height: 46px;
+  background-color: #fff;
+  box-shadow: 0 4px 8px 0 rgba(0, 0, 0, .15);
+}
+#in-framebar { width: auto; max-width: 1080px; margin: auto; padding: 0 18px; }
+.menu {
+  background-color: transparent;
+  cursor: pointer;
+  height: 46px;
+  outline: none;
+  border: none;
+  float: left;
+  margin: 0 10px 0 0;
+  position: relative;
+}
+.menu svg { display: block; width: 22px; height: 22px; }
+#Home { float: left; line-height: 46px; font-weight: 600; }
+#Home a { color: #000; }
+.tglhariini { line-height: 30px; margin: 8px 0; float: left; font-size: 12px; font-weight: 600; }
+
+/* ---- header: logo left, 728x90 ad right ---- */
+#header {
+  background-color: #f9f9f9;
+  height: 90px;
+  padding: 18px;
+  box-sizing: content-box;
+  width: auto;
+  max-width: 1044px;
+  margin: auto;
+  line-height: 1;
+}
+#header-logo { float: left; max-width: 298px; }
+#header-logo img { max-height: 90px; width: auto; }
+#header-ads { float: right; height: 90px; width: 100%; max-width: 728px; }
+#header-ads h2, #top-container h2 { display: none; }
+.modedark { display: none; }
+.modedark .iconmode .openmode { display: block; }
+.modedark .iconmode .closemode { display: none; }
+.modedark .check:checked ~ .iconmode .openmode { display: none; }
+.modedark .check:checked ~ .iconmode .closemode { display: block; }
+
+/* ---- navbars: blue gradient first, grey hashtag second ---- */
+#top-container {
+  background-color: #f9f9f9;
+  width: auto;
+  max-width: 1080px;
+  margin: auto;
+  padding: 0 18px;
+}
+#navbar-first, #navbar-second {
+  width: auto;
+  height: 42px;
+  background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%);
+  max-width: 1054px;
+  margin: auto;
+  line-height: 42px;
+  border-radius: 4px;
+}
+#navbar-second { background: #f0f0f0; }
+#navbar-first ul, #navbar-second ul { overflow: hidden; height: 42px; padding: 0 10px; }
+#navbar-first ul li, #navbar-second ul li { display: inline-block; list-style: none; }
+#navbar-first ul li a, #navbar-second ul li a { display: block; padding: 0 10px; color: #fff; font-weight: 700; }
+#navbar-first span { color: #FFD200; font-weight: 700; padding: 0 10px; }
+#navbar-first ul li a:hover { color: #FFD200; }
+#navbar-second span { color: #EF662F; font-weight: 700; padding: 0 10px; }
+#navbar-second ul li a { color: #000; text-transform: lowercase; }
+#navbar-second ul li a::before { content: "#"; }
+#navbar-second ul li:first-child a { color: #21409A; text-transform: none; }
+#navbar-second ul li:first-child a::before { content: ""; }
+#navbar-second ul li a:hover { color: #21409A; }
+
+/* ---- top popular: five-across trending strip ---- */
+#PopularPosts1 ul { overflow: hidden; margin: 0 -9px; }
+#PopularPosts1 ul li { float: left; width: 20%; padding: 0 9px; list-style: none; }
+#PopularPosts1 .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: 4px; position: relative; }
+#PopularPosts1 .item-thumbnail img { border-radius: 4px; width: 100%; height: 100%; object-fit: cover; }
+#PopularPosts1 .item-title a {
+  color: #000;
+  font-weight: 600;
+  font-size: 13px;
+  display: -webkit-box;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+#PopularPosts1 .item-snippet { display: none; }
+
+/* ---- content: 692px main + 320px sidebar ---- */
+#content-wrapper {
+  background-color: #f9f9f9;
+  width: auto;
+  max-width: 1080px;
+  margin: auto;
+  padding: 18px;
+  overflow: hidden;
+}
+#main { width: 692px; float: left; overflow: hidden; }
+#sidebar-outer { width: 320px; float: right; text-align: center; }
+#sidebar-outer .widget-content { margin: 0 0 24px 0; }
+#indeks { display: none; }
+.clear { clear: both; }
+
+/* ---- slider headline + "Latest Update" feed heading ---- */
+.slider-wrapper { margin: 0 0 16px 0; }
+.slider-wrapper .headline, .news-feed h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #21409A;
+  margin: 0 0 16px 0;
+}
+.slider-wrapper .headline span { color: #EF662F; }
+.news-feed h3 span a { color: #EF662F; font-size: 12px; font-weight: 600; }
+
+/* ---- post items on the home stream ---- */
+.post-outer { overflow: hidden; margin: 0 0 24px 0; padding: 0 0 24px 0; border-bottom: 1px solid #e9ebee; }
+.post-outer:last-child { border-bottom: none; }
+.post-labels { font-size: 12px; color: #EF662F; font-weight: 600; margin: 0 0 8px 0; }
+.post-labels a { color: #EF662F; }
+.post-title.entry-title a, #populer .item-title a {
+  display: block;
+  color: #000;
+  font-size: 20px;
+  font-weight: 600;
+}
+.post-title.entry-title a:hover, #populer .item-title a:hover { color: #21409A; }
+.post-thumbnail {
+  background: #f5f5f5 linear-gradient(-50deg, #ced4da, #fff, #ced4da) repeat scroll 0 0 / 320% 200%;
+  width: 210px;
+  height: 158px;
+  border-radius: 4px;
+  overflow: hidden;
+  float: left;
+  margin: 0 24px 0 0;
+  position: relative;
+}
+.post-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; transition: all 1s ease; }
+.post-thumbnail img:hover { transform: scale(1.2); }
+.post-descript, .post-snippet { color: #666; font-size: 13px; margin: 8px 0 0 0; }
+#media-date, #populer .item-snippet { overflow: hidden; font-size: 12px; margin: 12px 0 0 0; color: #666; }
+.date-header-home { display: none; }
+#more-news { text-align: center; margin: 8px 0 24px 0; }
+#more-news a {
+  display: inline-block;
+  background: #21409A;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 10px 24px;
+  border-radius: 4px;
+}
+#more-news a:hover { background: #007CBD; }
+.blog-pager { clear: both; overflow: hidden; margin: 16px 0; }
+.blog-pager-newer-link, .blog-pager-older-link { font-weight: 600; font-size: 13px; }
+.blog-pager-newer-link { float: left; }
+.blog-pager-older-link { float: right; }
+
+/* ---- rendered post blocks: the classes the template engine emits ----
+ * The Blogger classes above (.post-title.entry-title, .post-labels
+ * ...) describe the widgets the Layout editor renders; the block
+ * templates render wp-block-* classes instead, so the same look is
+ * declared here a second time, on the classes the engine emits.
+ * One look, two class spellings — the replica keeps both. */
+article.post-card { overflow: hidden; margin: 0 0 24px 0; padding: 0 0 24px 0; border-bottom: 1px solid #e9ebee; }
+article.post-card:last-child { border-bottom: none; }
+.wp-block-post-terms { font-size: 12px; color: #EF662F; font-weight: 600; margin: 0 0 8px 0; }
+.wp-block-post-terms a { color: #EF662F; }
+.wp-block-post-title a { display: block; color: #000; font-size: 20px; font-weight: 600; }
+.wp-block-post-title a:hover { color: #21409A; }
+.az-single .wp-block-post-title { font-size: 28px; color: #000; line-height: 1.25; }
+.wp-block-post-date { display: block; overflow: hidden; font-size: 12px; margin: 12px 0 0 0; color: #666; }
+.wp-block-post-excerpt { color: #666; font-size: 13px; margin: 8px 0 0 0; }
+.wl-post-body { font-size: 14px; line-height: 1.7; color: #333; }
+.wl-post-body p { margin: 0 0 16px 0; }
+.wl-post-body h2 { font-size: 20px; margin: 24px 0 12px 0; }
+.wl-post-body h3 { font-size: 18px; margin: 20px 0 10px 0; }
+.wl-post-body img { max-width: 100%; height: auto; }
+.wl-post-body blockquote { border-left: 3px solid #21409A; padding: 8px 16px; margin: 16px 0; color: #666; }
+nav.pagination { clear: both; overflow: hidden; margin: 16px 0; }
+nav.pagination a { font-weight: 600; font-size: 13px; }
+nav.pagination a:first-child { float: left; }
+nav.pagination a:last-child { float: right; }
+.wl-meta-byline, .wl-meta-date, .wl-meta-reading { font-size: 12px; color: #666; margin: 0 12px 0 0; }
+.wl-share { margin: 24px 0 0 0; padding: 16px 0 0 0; border-top: 1px solid #e9ebee; }
+.wl-share h2 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 12px 0; }
+.wl-share ul { overflow: hidden; }
+.wl-share li { list-style: none; display: inline-block; margin: 0 16px 0 0; }
+.wl-share a { font-weight: 600; font-size: 13px; }
+.wl-share a svg { width: 16px; height: 16px; vertical-align: middle; margin: 0 4px 0 0; }
+.wl-post-nav { overflow: hidden; margin: 24px 0; }
+.wl-post-nav a { display: block; }
+.wl-post-nav-older { float: left; }
+.wl-post-nav-newer { float: right; text-align: right; }
+.wl-post-nav-label { display: block; font-size: 12px; color: #999; font-weight: 600; text-transform: uppercase; }
+.wl-post-nav-title { font-size: 16px; font-weight: 600; color: #000; }
+.wl-post-nav-title:hover { color: #21409A; }
+
+/* ---- single post ---- */
+.post hentry, .post.hentry { overflow: hidden; }
+.post-header { margin: 0 0 16px 0; }
+.post-header h1, .post-title.entry-title { font-size: 28px; font-weight: 600; color: #000; line-height: 1.25; }
+.post-body { font-size: 14px; line-height: 1.7; color: #333; }
+.post-body img, .post-body .separator img, .post-body figure img { max-width: 100%; height: auto; }
+.post-body p { margin: 0 0 16px 0; }
+.post-body h2 { font-size: 20px; margin: 24px 0 12px 0; }
+.post-body h3 { font-size: 18px; margin: 20px 0 10px 0; }
+.post-body blockquote { border-left: 3px solid #21409A; padding: 8px 16px; margin: 16px 0; color: #666; }
+.post-footer { margin: 24px 0 0 0; padding: 16px 0 0 0; border-top: 1px solid #e9ebee; }
+#post-labels-bawah { margin: 0 0 16px 0; }
+#post-labels-bawah a {
+  display: inline-block;
+  background: #f0f0f0;
+  color: #333;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  margin: 0 8px 8px 0;
+  border-radius: 4px;
+}
+#post-labels-bawah a:hover { background: #21409A; color: #fff; }
+#bagikan, #bagikan1 { overflow: hidden; margin: 0 0 16px 0; }
+#bagikan a, #bagikan1 a { font-weight: 600; font-size: 13px; margin: 0 16px 0 0; }
+#author-item { overflow: hidden; margin: 0 0 24px 0; padding: 16px; background: #f0f0f0; border-radius: 4px; }
+#author-item img { float: left; width: 64px; height: 64px; border-radius: 50%; margin: 0 16px 0 0; object-fit: cover; }
+#tag-share-related { overflow: hidden; margin: 0 0 24px 0; }
+.next-article h5 { font-size: 12px; color: #999; font-weight: 600; text-transform: uppercase; }
+.next-article a { font-size: 16px; font-weight: 600; color: #000; }
+.next-article a:hover { color: #21409A; }
+#related-posts { margin: 0 0 24px 0; }
+#related-posts h6 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
+#related-posts ul { overflow: hidden; margin: 0 -9px; }
+#related-posts ul li { float: left; width: 33.333%; padding: 0 9px; list-style: none; }
+#related-posts .related-post img { width: 100%; height: 107px; object-fit: cover; border-radius: 4px; }
+.related-post-title { font-size: 13px; font-weight: 600; color: #000; }
+.related-post-title:hover { color: #21409A; }
+.comments { margin: 24px 0 0 0; }
+.comments h4 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
+.comment-form input, .comment-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-family: 'Montserrat', arial, sans-serif;
+  font-size: 14px;
+  margin: 0 0 12px 0;
+}
+.comment-form input[type="submit"], .comment-form button {
+  background: #21409A;
+  color: #fff;
+  border: none;
+  font-weight: 600;
+  cursor: pointer;
+  width: auto;
+  padding: 10px 24px;
+}
+.comment-form input[type="submit"]:hover, .comment-form button:hover { background: #007CBD; }
+.breadcrumbs { font-size: 12px; color: #666; margin: 0 0 16px 0; }
+.breadcrumbs a { color: #21409A; }
+
+/* ---- sidebar widgets: blue headings, orange counters ---- */
+.widget { margin: 0; padding: 0; }
+.widget-content { margin: 0 0 24px 0; }
+.widget h2, #Label1 h2, #PopularPosts2 h2, #PopularPosts3 h2, #PopularPosts4 h2,
+#HTML81 h2, #HTML82 h2, #HTML91 h2, #HTML92 h2, #HTML811 h2, #HTML812 h2,
+#HTML813 h2, #HTML820 h2, #HTML912 h2, #related-posts h6 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #21409A;
+  margin: 0 0 16px 0;
+}
+#Label1, #PopularPosts2, #PopularPosts3, #PopularPosts4, #HTML81, #HTML82,
+#HTML91, #HTML92, #HTML811, #HTML812, #HTML813, #HTML820, #HTML912 {
+  text-align: left;
+  border-top: 1px solid #e9ebee;
+  padding: 16px 0 0 0;
+}
+#Label1 li { list-style: none; position: relative; }
+#Label1 li a { display: block; font-size: 16px; font-weight: 600; color: #000; text-transform: lowercase; padding: 8px 0; }
+#Label1 li a::before { content: "#"; color: #999; font-weight: 600; margin: -1px 4px 0 0; font-size: 18px; }
+#Label1 li a:hover { color: #21409A; }
+#Label1 li a:hover::before { color: #EF662F; }
+#PopularPosts2 ul, #PopularPosts4 ul { counter-reset: popcount; background-color: #e3f5fe; border-radius: 4px 4px 0 0; padding: 8px 0 0 0; }
+#PopularPosts3 ul { counter-reset: popcount; }
+#PopularPosts2 ul li, #PopularPosts4 ul li { list-style: none; padding: 8px 16px 8px 32px; position: relative; }
+#PopularPosts3 ul li { list-style: none; margin: 0 0 16px 0; padding: 0 0 0 46px; position: relative; }
+#PopularPosts2 ul li::before, #PopularPosts4 ul li::before {
+  content: counter(popcount, decimal) ".";
+  counter-increment: popcount;
+  color: #EF662F;
+  position: absolute;
+  font-size: 13px;
+  margin: 0 0 0 -16px;
+  font-weight: 700;
+}
+#PopularPosts3 ul li::before {
+  content: counter(popcount, decimal);
+  counter-increment: popcount;
+  color: #fff;
+  position: absolute;
+  font-size: 32px;
+  font-weight: 700;
+  text-align: center;
+  opacity: .5;
+  width: 30px;
+  height: 30px;
+  line-height: 30px;
+  left: 0;
+  margin: 5px 0 0 0;
+  border-right: 1px solid #e9ebee;
+}
+#PopularPosts3 ul li:hover::before { opacity: 1; }
+#PopularPosts3 ul li:nth-child(1)::before { color: #ca85ca; }
+#PopularPosts3 ul li:nth-child(2)::before { color: #cf4d35; }
+#PopularPosts3 ul li:nth-child(3)::before { color: #61c436; }
+#PopularPosts3 ul li:nth-child(4)::before { color: #f4b23f; }
+#PopularPosts3 ul li:nth-child(5)::before { color: #46c49c; }
+#PopularPosts2 .item-thumbnail, #PopularPosts4 .item-thumbnail {
+  float: right;
+  width: 100px;
+  height: 75px;
+  margin: 0 0 0 16px;
+  overflow: hidden;
+  border-radius: 4px;
+  position: relative;
+}
+#PopularPosts2 .item-thumbnail img, #PopularPosts4 .item-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+#PopularPosts2 ul li .item-title a, #PopularPosts4 ul li .item-title a,
+#PopularPosts3 ul li a {
+  font-size: 13px;
+  font-weight: 600;
+  color: #000;
+  display: -webkit-box;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+#PopularPosts3 ul li a { font-size: 15px; }
+#PopularPosts2 ul li .item-title a:hover, #PopularPosts4 ul li .item-title a:hover,
+#PopularPosts3 ul li a:hover { color: #21409A; }
+.index-topik { background-color: #fcfcfc; border-radius: 0 0 4px 4px; padding: 0 16px 16px 16px; }
+.index-topik1 { background-color: transparent; border-radius: 0 0 4px 4px; padding: 0 0 16px 0; }
+.index-topik a, .index-topik1 a {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  display: block;
+  color: #EF662F;
+  border-top: 1px solid #e9ebee;
+  padding: 12px 0 0 0;
+}
+.index-topik a:hover, .index-topik1 a:hover { color: #000; }
+.adsbygoogle { width: auto; max-width: 100%; }
+
+/* ---- multitab popular (week / month / year) ---- */
+#populer { overflow: hidden; margin: 0 0 24px 0; }
+#populer .multitab-section { overflow: hidden; }
+#populer .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: 4px; }
+#populer .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+#populer ul { overflow: hidden; margin: 0 -9px; }
+#populer ul li { float: left; width: 20%; padding: 0 9px; list-style: none; }
+
+/* ---- footer ---- */
+#footer { overflow: hidden; width: auto; max-width: 1044px; margin: auto; padding: 32px 0; border-bottom: 1px solid #e0e0e0; }
+#footer1 { width: 25%; float: left; padding: 0 13px 0 0; text-align: center; }
+#footer1 img { object-fit: cover; height: auto; max-height: 36px; }
+#footer1 h3 { color: #333; font-size: 12px; font-weight: 600; margin: 0 0 10px 0; }
+#footer1 #LinkList3 ul li { list-style: none; width: 32px; height: 32px; overflow: hidden; display: inline-block; }
+#footer1 #LinkList3 ul li a { color: #fff; }
+#footer1 #LinkList3 ul li a:hover { opacity: .8; }
+#footer1 #LinkList3 ul li a .fa {
+  display: block;
+  width: 32px;
+  height: 32px;
+  background-color: #aaa;
+  line-height: 32px;
+  font-size: 20px;
+  border-radius: 50%;
+}
+#footer1 #LinkList3 ul li a .fa.fa-facebook { background-color: #3b5998; }
+#footer1 #LinkList3 ul li a .fa.fa-pinterest { background-color: #e60023; }
+#footer1 #LinkList3 ul li a .fa.fa-twitter { background-color: #0f0f0f; }
+#footer1 #LinkList3 ul li a .fa.fa-play { background-color: #d00000; padding: 0 0 0 4px; font-size: 18px; }
+#footer2 { width: 60%; float: left; padding: 0 13px; }
+#footer2 h2, #footer3 h2 { font-weight: 700; color: #000; margin: 0 0 8px 0; }
+#footer2 ul, #footer3 ul { overflow: hidden; }
+#footer2 ul li { list-style: none; float: left; width: 25%; }
+#footer2 ul li a, #footer3 ul li a { display: block; font-size: 12px; font-weight: 600; color: #333; padding: 4px 8px 4px 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#footer2 ul li a:hover, #footer3 ul li a:hover { color: #21409A; }
+#footer3 { width: 15%; float: right; padding: 0 0 0 13px; }
+#footer3 ul li { display: inline-block; }
+#footer3 ul li a { font-weight: 400; padding: 0 4px; }
+.copy-right { text-align: center; font-size: 12px; color: #666; border-top: 1px solid #fff; width: auto; max-width: 1054px; margin: 0 auto; padding: 16px 0; }
+
+/* ---- running text / breaking news: fixed blue ticker ---- */
+.runningtext {
+  display: block;
+  font-size: 12px;
+  padding: 11px 18px 7px;
+  background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%);
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  line-height: 14px;
+  overflow: hidden;
+  right: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.runningtext a { padding: 0 5px; color: #fff; }
+.runningtext a:hover { color: #FFD200; }
+.spinner3 {
+  background-color: red;
+  border-radius: 50%;
+  height: 9px;
+  width: 9px;
+  z-index: 11;
+  position: fixed;
+  left: 4.5px;
+  bottom: 13px;
+}
+#breakingnews { display: block; }
+
+/* ---- back to top ---- */
+.back-top { position: fixed; right: 16px; bottom: 48px; z-index: 10; }
+.back-top a {
+  display: block;
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+  text-align: center;
+  background: #21409A;
+  color: #fff;
+  border-radius: 50%;
+}
+.back-top a:hover { background: #007CBD; }
+.back-top svg { width: 18px; height: 18px; vertical-align: middle; }
+
+/* ---- floating table-of-contents sidebar (the template's own "Add CSS" gadget) ---- */
+.toc-sidebar {
+  position: fixed;
+  top: 100px;
+  right: -300px;
+  width: 280px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background-color: #d3d3d3;
+  padding: 20px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  transition: right 0.3s ease;
+  z-index: 1000;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+.toc-sidebar.active { right: 0; overflow-y: auto; scrollbar-width: thin; }
+.toc-toggle-btn {
+  position: fixed;
+  top: 100px;
+  right: 10px;
+  background-color: #2d8bc9;
+  color: #fff;
+  padding: 10px;
+  cursor: pointer;
+  z-index: 1001;
+  border-radius: 4px;
+  font-size: 16px;
+}
+.toc-toggle-btn:hover { background-color: #55a5d9; }
+.toc-container h2 { font-size: 1.2em; margin-bottom: 10px; color: #333; }
+.toc-container ul { list-style-type: decimal; padding-left: 20px; margin: 0; }
+.toc-container li { margin-bottom: 8px; }
+.toc-container a { color: #3498db; text-decoration: none; font-size: 1em; display: block; }
+.toc-container a:hover { text-decoration: underline; }
+
+/* ---- Night (dark) mode ----
+ * The original template toggles it with JavaScript; WORDLESS
+ * strips <script> from rendered content, so the switch is a
+ * checkbox and the dark rules match either the `Night` class on
+ * <body> (set by the site shell / customizer) or the checked
+ * switch via :has(). One selector list, no duplicated rules. */
+:is(body.Night, body:has(#modedark:checked)), :is(body.Night, body:has(#modedark:checked)) #top-container, :is(body.Night, body:has(#modedark:checked)) #header, :is(body.Night, body:has(#modedark:checked)) #content-wrapper { background: #15202b; }
+:is(body.Night, body:has(#modedark:checked)) { color: #e9ebee; }
+:is(body.Night, body:has(#modedark:checked)) #header-logo a,
+:is(body.Night, body:has(#modedark:checked)) .post-title.entry-title a,
+:is(body.Night, body:has(#modedark:checked)) .wp-block-post-title a,
+:is(body.Night, body:has(#modedark:checked)) .az-single .wp-block-post-title,
+:is(body.Night, body:has(#modedark:checked)) .wl-post-nav-title,
+:is(body.Night, body:has(#modedark:checked)) #populer .item-title a,
+:is(body.Night, body:has(#modedark:checked)) #Label1 li a,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts2 ul li .item-title a,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts4 ul li .item-title a,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts3 ul li a,
+:is(body.Night, body:has(#modedark:checked)) .related-post-title,
+:is(body.Night, body:has(#modedark:checked)) .next-article a { color: #fff; }
+:is(body.Night, body:has(#modedark:checked)) .post-outer,
+:is(body.Night, body:has(#modedark:checked)) .post-descript,
+:is(body.Night, body:has(#modedark:checked)) .post-thumbnail,
+:is(body.Night, body:has(#modedark:checked)) .slider-item,
+:is(body.Night, body:has(#modedark:checked)) .index-topik,
+:is(body.Night, body:has(#modedark:checked)) .index-topik1 { background: #253341 !important; }
+:is(body.Night, body:has(#modedark:checked)) #Label1 h2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts2 h2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts3 h2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts4 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML81 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML82 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML91 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML92 h2,
+:is(body.Night, body:has(#modedark:checked)) #related-posts h6,
+:is(body.Night, body:has(#modedark:checked)) .news-feed h3,
+:is(body.Night, body:has(#modedark:checked)) .slider-wrapper .headline { color: #3f7bbd; }
+:is(body.Night, body:has(#modedark:checked)) #media-date,
+:is(body.Night, body:has(#modedark:checked)) #populer .item-snippet,
+:is(body.Night, body:has(#modedark:checked)) .post-descript { color: #8899a6; }
+:is(body.Night, body:has(#modedark:checked)) #Label1,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts3,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts4,
+:is(body.Night, body:has(#modedark:checked)) #HTML81,
+:is(body.Night, body:has(#modedark:checked)) #HTML82,
+:is(body.Night, body:has(#modedark:checked)) #HTML91,
+:is(body.Night, body:has(#modedark:checked)) #HTML92 { border-top: 3px solid #253341 !important; }
+:is(body.Night, body:has(#modedark:checked)) #more-news a { background: #3f7bbd !important; }
+:is(body.Night, body:has(#modedark:checked)) .index-topik a,
+:is(body.Night, body:has(#modedark:checked)) .index-topik1 a { border-top: 1px solid #253341; }
+:is(body.Night, body:has(#modedark:checked)) #footer1 h3 { color: #8899a6; }
+:is(body.Night, body:has(#modedark:checked)) #footer { border-bottom: none; }
+:is(body.Night, body:has(#modedark:checked)) .copy-right { background: #15202b; color: #8899a6; border-top: none; }
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts3 ul li::before { border-right: 1px solid #38444d; }
+:is(body.Night, body:has(#modedark:checked)) #footer1 #LinkList3 ul li a .fa { background: #253341 !important; }
+
+/* ---- mobile: fixed 88px framebar, scroll-row menu, stacked columns ---- */
+#menu-mobile { display: none; }
+#top-ads-mobile { display: none; }
+@media (max-width: 768px) {
+  body, #header { background-color: #fff; }
+  #framebar { height: 88px; padding: 8px 18px 0 18px; }
+  #header-logo { float: none; position: fixed; top: 19px; z-index: 9; left: 54px; max-width: 140px; }
+  #header-logo img { max-height: 24px; }
+  .tglhariini {
+    float: right;
+    line-height: 18px;
+    border: 2px solid;
+    padding: 0 3px;
+    font-size: 11px;
+    color: #21409A;
+    font-weight: 600;
+    border-radius: 4px;
+    margin: 14px 0;
+    letter-spacing: -1px;
+  }
+  #top-popular, #header-ads, #Home, #navbar-first, #navbar-second, #top-ads { display: none; }
+  #menu-mobile { display: block; margin: 5px 0 0 0; }
+  #menu-mobile ul { position: relative; overflow-x: auto; white-space: nowrap; margin: 0 -10px; }
+  #menu-mobile ul li { display: inline-block; padding: 0; list-style: none; }
+  #menu-mobile ul li a { display: block; font-weight: 700; color: #000; padding: 0 10px; }
+  #menu-mobile ul li a:hover { color: #21409A; }
+  #content-wrapper { padding: 12px; }
+  #main { width: auto; float: none; }
+  #sidebar-outer { width: auto; float: none; text-align: left; }
+  .post-thumbnail { width: 100%; height: auto; float: none; margin: 0 0 12px 0; }
+  .post-thumbnail img { height: auto; }
+  #PopularPosts1 ul li, #populer ul li, #related-posts ul li { width: 50%; }
+  #footer1, #footer2, #footer3 { width: auto; float: none; padding: 0 0 16px 0; text-align: left; }
+  .toc-sidebar, .toc-toggle-btn { display: none; }
+}
+@media (max-width: 480px) {
+  #PopularPosts1 ul li, #populer ul li, #related-posts ul li { width: 100%; }
+  .post-title.entry-title a { font-size: 18px; }
+}

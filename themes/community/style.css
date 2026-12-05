@@ -7,7 +7,7 @@ Description: The Socio default Wordless block theme — a community front door: 
 Requires at least: 3.0
 Tested up to: 3.0
 Requires PHP: 0
-Version: 0.2.0
+Version: 0.3.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 Text Domain: community
@@ -438,4 +438,489 @@ main.wp-block-group {
 		border: 0;
 		padding: 0;
 	}
+}
+
+/* ---- community header: brand row, then a plain nav bar ---- */
+.site-header.wl-header--community {
+	display: block;
+	padding: 1rem 1.5rem;
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	background: var(--wp--preset--color--base);
+}
+
+.wl-header-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1.5rem;
+	flex-wrap: wrap;
+}
+
+.wl-header-brand .wp-block-site-title {
+	margin: 0;
+	font-size: 1.375rem;
+	font-weight: 700;
+}
+
+.wl-header-brand .wp-block-site-title a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.wl-header-brand .wp-block-site-tagline {
+	margin: 0.125rem 0 0;
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+.wl-header--community .wl-header-search {
+	flex: 1;
+	max-width: 20rem;
+	margin-left: auto;
+}
+
+.wl-header--community .wp-block-navigation {
+	margin-top: 0.75rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--wp--preset--color--muted);
+}
+
+.wl-header--community .wp-block-navigation ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	gap: 1.25rem;
+	flex-wrap: wrap;
+}
+
+.wl-header--community .wp-block-navigation li a {
+	color: var(--wp--preset--color--contrast);
+	text-decoration: none;
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+
+.wl-header--community .wp-block-navigation li a:hover {
+	color: var(--wp--preset--color--accent);
+	text-decoration: underline;
+}
+
+.site-footer {
+	border-top: 1px solid var(--wp--preset--color--muted);
+	padding: 2.5rem 1.5rem;
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+.wl-footer-col .wp-block-site-title {
+	font-size: 1.125rem;
+	margin: 0 0 0.25rem;
+}
+
+.wl-footer-col .wp-block-site-tagline {
+	margin: 0;
+}
+
+.site-footer .wl-footer-nav ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	gap: 0.375rem;
+	flex-wrap: wrap;
+}
+
+.site-footer .wl-footer-nav a {
+	color: var(--wp--preset--color--secondary);
+	text-decoration: none;
+	font-weight: 600;
+	padding: 0.375rem 0.75rem;
+}
+
+/* ---- single post: editorial furniture, discussion first ---- */
+/* The conversation sits right under the post here: comments come
+   before the keep-reading list, because the replies are the point. */
+.wl-post-head {
+	margin-bottom: 1.75rem;
+	padding-bottom: 1.25rem;
+	border-bottom: 2px solid var(--wp--preset--color--accent);
+}
+
+.wl-post-head .wp-block-post-title {
+	margin: 0 0 0.75rem;
+}
+
+.wl-post-head .wp-block-post-excerpt {
+	font-size: 1.25rem;
+	line-height: 1.5;
+	color: var(--wp--preset--color--secondary);
+	margin: 0 0 1rem;
+}
+
+.wp-block-post-meta {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+	margin: 0;
+}
+
+.wp-block-post-meta a {
+	color: inherit;
+}
+
+.wl-byline-author {
+	font-weight: 700;
+	color: var(--wp--preset--color--contrast);
+}
+
+.wl-post-body {
+	font-size: 1.0625rem;
+	line-height: 1.8;
+	max-width: 68ch;
+}
+
+.wl-post-body > p {
+	margin-bottom: 1.25rem;
+}
+
+.wl-post-body h2 {
+	margin-top: 2rem;
+}
+
+.wl-post-foot {
+	margin-top: 2.5rem;
+	padding-top: 1.5rem;
+	border-top: 1px solid var(--wp--preset--color--muted);
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+
+.wl-term-chips a {
+	display: inline-block;
+	padding: 0.25rem 0.75rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 999px;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	color: var(--wp--preset--color--accent);
+	text-decoration: none;
+	margin: 0 0.375rem 0.375rem 0;
+}
+
+.wl-term-chips a:hover {
+	background: var(--wp--preset--color--surface);
+	text-decoration: none;
+}
+
+.wl-share h2,
+.wl-author-box h2,
+.wl-related h2 {
+	font-size: 0.875rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--wp--preset--color--secondary);
+	margin: 0 0 0.75rem;
+}
+
+.wl-share ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.wl-share-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.5rem 0.875rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 999px;
+	text-decoration: none;
+	font-weight: 600;
+	font-size: 0.875rem;
+	color: var(--wp--preset--color--contrast);
+	background: var(--wp--preset--color--base);
+}
+
+.wl-share-link:hover {
+	border-color: var(--wp--preset--color--primary);
+	text-decoration: none;
+}
+
+.wl-share-link svg {
+	flex: none;
+}
+
+.wl-author-box {
+	padding: 1.25rem 1.5rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--surface);
+}
+
+.wl-author-box h2 {
+	font-size: 1.125rem;
+	text-transform: none;
+	letter-spacing: normal;
+	color: var(--wp--preset--color--contrast);
+}
+
+.wl-author-box p {
+	margin: 0;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-related {
+	margin-top: 2.5rem;
+}
+
+.wl-related ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 1rem;
+}
+
+@media (min-width: 640px) {
+	.wl-related ul {
+		grid-template-columns: repeat(3, 1fr);
+	}
+}
+
+.wl-related li {
+	padding: 1.25rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--base);
+}
+
+.wl-related h3 {
+	margin: 0 0 0.375rem;
+	font-size: 1.0625rem;
+	line-height: 1.35;
+}
+
+.wl-related h3 a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.wl-related h3 a:hover {
+	color: var(--wp--preset--color--accent);
+}
+
+.wl-related time {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.8125rem;
+}
+
+.wl-related p {
+	margin: 0.375rem 0 0;
+	font-size: 0.9375rem;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-post-nav {
+	margin-top: 2.5rem;
+	padding-top: 1.5rem;
+	border-top: 1px solid var(--wp--preset--color--muted);
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+}
+
+.wl-post-nav a {
+	text-decoration: none;
+	max-width: 48%;
+}
+
+.wl-post-nav-newer {
+	text-align: right;
+	margin-left: auto;
+}
+
+.wl-post-nav-label {
+	display: block;
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--wp--preset--color--secondary);
+}
+
+.wl-post-nav-title {
+	font-weight: 700;
+	color: var(--wp--preset--color--contrast);
+}
+
+/* ---- comments: the conversation leads, so it reads larger ---- */
+.comments {
+	margin-top: 2.5rem;
+	border-top: 2px solid var(--wp--preset--color--accent);
+	padding-top: 1.5rem;
+}
+
+.comments h2 {
+	margin: 0 0 1rem;
+}
+
+.comments li {
+	padding: 1rem 0;
+	border-bottom: 1px solid var(--wp--preset--color--surface);
+}
+
+.comments .comment-meta {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.875rem;
+}
+
+form.comment-form label {
+	display: block;
+	margin: 0.75rem 0 0.375rem;
+	font-weight: 600;
+}
+
+form.comment-form input,
+form.comment-form textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.625rem 0.75rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: 8px;
+	font: inherit;
+}
+
+form.comment-form input:focus,
+form.comment-form textarea:focus {
+	outline: none;
+	border-color: var(--wp--preset--color--primary);
+}
+
+form.comment-form button {
+	margin-top: 1rem;
+	padding: 0.625rem 1.25rem;
+	background: var(--wp--preset--color--primary);
+	color: var(--wp--preset--color--base);
+	border: 0;
+	border-radius: 999px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+/* ---- left sidebar rail (pages) ---- */
+.wl-sidebar section {
+	margin-bottom: 2rem;
+}
+
+.wl-sidebar h2 {
+	font-size: 0.875rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--wp--preset--color--secondary);
+	margin: 0 0 0.75rem;
+}
+
+.wl-sidebar ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+@media (min-width: 1024px) {
+	.wl-page--sidebar-left .wl-page-grid {
+		display: grid;
+		grid-template-columns: 300px minmax(0, 1fr);
+		gap: 2.5rem;
+		align-items: start;
+	}
+
+	.wl-page--sidebar-left .wl-sidebar {
+		position: sticky;
+		top: 5rem;
+	}
+}
+
+/* ---- home: feed rows, one post per row like the activity feed ---- */
+.wl-home-feed .post-card {
+	padding: 1rem 0;
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	margin-bottom: 0;
+}
+
+.wl-home-feed .post-card .wp-block-post-title {
+	margin: 0 0 0.375rem;
+	font-size: clamp(1.25rem, 3vw, 1.5rem);
+	line-height: 1.3;
+}
+
+.wl-home-feed .post-card .wp-block-post-title a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.wl-home-feed .post-card .wp-block-post-title a:hover {
+	color: var(--wp--preset--color--accent);
+}
+
+.wl-home-feed .wp-block-post-meta {
+	margin-bottom: 0.375rem;
+}
+
+.wl-home-feed .wp-block-post-excerpt {
+	margin: 0;
+	color: var(--wp--preset--color--secondary);
+}
+
+/* ---- pages: ruled title; landing: hero band ---- */
+.wl-page .wp-block-post-title {
+	padding-bottom: 1rem;
+	border-bottom: 2px solid var(--wp--preset--color--accent);
+	margin-bottom: 1.5rem;
+}
+
+.wl-landing-hero {
+	padding: 2.5rem 0 2rem;
+	border-bottom: 1px solid var(--wp--preset--color--muted);
+	margin-bottom: 2rem;
+}
+
+.wl-landing-hero .wp-block-post-title {
+	margin: 0 0 0.75rem;
+}
+
+.wl-landing-hero .wp-block-post-excerpt {
+	font-size: 1.25rem;
+	line-height: 1.5;
+	color: var(--wp--preset--color--secondary);
+	margin: 0;
+}
+
+/* ---- video embed facade: a local card, never a third-party player ---- */
+.wl-embed {
+	padding: 1.25rem 1.5rem;
+	border: 1px solid var(--wp--preset--color--muted);
+	border-radius: var(--wp--custom--radius, 12px);
+	background: var(--wp--preset--color--surface);
+	margin: 1.5rem 0;
+}
+
+.wl-embed p {
+	margin: 0;
+}
+
+.wl-embed .wl-embed-note {
+	color: var(--wp--preset--color--secondary);
+	font-size: 0.9375rem;
+	margin-bottom: 0.75rem;
+}
+
+.wl-embed a {
+	font-weight: 700;
 }

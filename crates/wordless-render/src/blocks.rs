@@ -459,6 +459,20 @@ pub fn render_content(content: &str) -> String {
         .join("\n")
 }
 
+/// Reading time of rendered HTML, in whole minutes (200 words per
+/// minute, the usual long-form estimate; at least 1 minute for any
+/// non-empty text, 0 for empty). Word count runs over the rendered
+/// text with tags stripped, so block markup never inflates it.
+pub fn reading_minutes_from_html(html: &str) -> u32 {
+    let text = strip_all_tags(html);
+    let words = text.split_whitespace().count();
+    if words == 0 {
+        0
+    } else {
+        ((words + 199) / 200).max(1) as u32
+    }
+}
+
 /// Plain-text excerpt of block content (M10 fix). Renders the blocks
 /// first, then strips every tag, decodes the entities the renderer
 /// emits, collapses whitespace and truncates to `max_length`
@@ -574,6 +588,17 @@ fn collapse_whitespace(s: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn reading_minutes_counts_words_not_markup() {
+        assert_eq!(reading_minutes_from_html(""), 0);
+        assert_eq!(reading_minutes_from_html("<p></p>"), 0);
+        assert_eq!(reading_minutes_from_html("<p>Hello world.</p>"), 1);
+        let long = format!("<p>{}</p>", "word ".repeat(400));
+        assert_eq!(reading_minutes_from_html(&long), 2);
+        let tagged = format!("<p>{}</p>", "<strong>word</strong> ".repeat(201));
+        assert_eq!(reading_minutes_from_html(&tagged), 2);
+    }
 
     #[test]
     fn poll_block_and_shortcode_render_the_placeholder() {

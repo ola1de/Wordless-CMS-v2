@@ -41,7 +41,7 @@ pub const BLOGGER_WIDGET_MAP: &[WidgetMapping] = &[
         blogger_type: "Header",
         wordless_kind: Some(WidgetKind::Header),
         status: MappingStatus::Partial,
-        note: "The site title carries over. The logo image lives in Blogger's settings, not in the template file, so it does not come over — add it again in the editor if the header used one.",
+        note: "The site title carries over, and the logo image carries over too when the template file writes displayUrl — the Azuranook template does, so its header logo comes over as the header widget's logo image. When a template has no displayUrl, add the logo again in the editor.",
     },
     WidgetMapping {
         blogger_type: "HTML",
@@ -71,7 +71,7 @@ pub const BLOGGER_WIDGET_MAP: &[WidgetMapping] = &[
         blogger_type: "LinkList",
         wordless_kind: Some(WidgetKind::LinkList),
         status: MappingStatus::Partial,
-        note: "The widget itself carries over, but the links live in Blogger's settings, not in the template file, so they do not come over — add them again in the editor.",
+        note: "The links carry over when the template file writes them as link-N/text-N pairs — the Azuranook template does, so its Service, Services and Connect With Us links come over as the link list's links. When a template keeps its links in Blogger's settings instead, they do not come over — add them again in the editor.",
     },
     WidgetMapping {
         blogger_type: "Label",
@@ -300,15 +300,51 @@ pub fn map_widget(
 /// widget's settings JSON, translating the setting names the
 /// WORDLESS widget understands and keeping the rest verbatim (the
 /// export needs them back).
+///
+/// A LinkList's `link-N` / `text-N` pairs are not kept as separate
+/// settings: they become the link list's `links` value — one link
+/// per line, `title, url` — which is the shape the editor shows.
+/// The export expands `links` back into `link-N` / `text-N` pairs,
+/// so the round-trip holds (see `export.rs`).
 fn widget_settings_to_json(widget: &crate::model::BloggerWidget) -> serde_json::Value {
     use serde_json::{json, Map, Value};
     let mut out = Map::new();
+    // LinkList pairs, collected first so the per-setting loop can
+    // skip them (they live in `links`, not in link-N / text-N).
+    let mut link_pairs: Vec<(usize, String, String)> = Vec::new();
+    if widget.widget_type == "LinkList" {
+        for (name, value) in &widget.settings {
+            if let Some(n) = name.strip_prefix("link-") {
+                if let Ok(i) = n.parse::<usize>() {
+                    let text = widget
+                        .settings
+                        .iter()
+                        .find(|(n2, _)| n2 == &format!("text-{i}"))
+                        .map(|(_, t)| t.clone())
+                        .unwrap_or_default();
+                    link_pairs.push((i, text, value.clone()));
+                }
+            }
+        }
+        link_pairs.sort_by_key(|(i, _, _)| *i);
+    }
     for (name, value) in &widget.settings {
+        if widget.widget_type == "LinkList"
+            && (name.starts_with("link-") || name.starts_with("text-"))
+        {
+            continue;
+        }
         // Translate the Blogger setting names the widget editor
         // knows; everything else is kept under its Blogger name.
         let key = match (widget.widget_type.as_str(), name.as_str()) {
             ("Blog", "postsPerPage") => "postsPerPage",
             ("Blog", "showComments") => "showComments",
+            ("Blog", "timestampLabel") => "dateFormat",
+            ("Header", "displayUrl") => "imageUrl",
+            ("Header", "displayWidth") => "logoWidth",
+            ("Header", "displayHeight") => "logoHeight",
+            ("Image", "displayUrl") => "imageUrl",
+            ("Image", "link") => "linkUrl",
             ("Label", "display") => "display",
             ("Label", "showFreqNumbers") => "showCounts",
             ("PopularPosts", "numItemsToShow") => "count",
@@ -333,8 +369,16 @@ fn widget_settings_to_json(widget: &crate::model::BloggerWidget) -> serde_json::
         };
         out.insert(key.to_string(), parsed);
     }
-    // The HTML gadget's content lives in the widget body, not in
-    // settings — the importer fills it in `import.rs`.
+    if !link_pairs.is_empty() {
+        let lines: Vec<String> = link_pairs
+            .iter()
+            .map(|(_, text, url)| format!("{text}, {url}"))
+            .collect();
+        out.insert("links".to_string(), json!(lines.join("\n")));
+    }
+    // The HTML gadget's content is a `content` widget-setting and
+    // carries over as-is above, matching the Html widget's own
+    // `content` setting; scripts are stripped at render time.
     Value::Object(out)
 }
 
@@ -405,5 +449,61 @@ mod tests {
         assert_eq!(label.settings["display"], "cloud");
         assert_eq!(label.settings["showCounts"], true);
         assert_eq!(label.settings["somethingBloggerOnly"], "kept");
+    }
+
+    #[test]
+    fn header_and_image_logo_urls_carry_over() {
+        let mut header = widget("Header");
+        header.settings = vec![
+            ("displayUrl".to_string(), "https://example.com/logo.png".to_string()),
+            ("displayWidth".to_string(), "550".to_string()),
+            ("displayHeight".to_string(), "98".to_string()),
+            ("useImage".to_string(), "true".to_string()),
+        ];
+        let (mapped, _) = map_widget(&header);
+        assert_eq!(mapped.settings["imageUrl"], "https://example.com/logo.png");
+        assert_eq!(mapped.settings["logoWidth"], 550);
+        assert_eq!(mapped.settings["logoHeight"], 98);
+        assert_eq!(mapped.settings["useImage"], true);
+
+        let mut image = widget("Image");
+        image.settings = vec![
+            ("displayUrl".to_string(), "https://example.com/pic.png".to_string()),
+            ("caption".to_string(), "Eyes in the Sky".to_string()),
+            ("link".to_string(), "/".to_string()),
+        ];
+        let (mapped, _) = map_widget(&image);
+        assert_eq!(mapped.settings["imageUrl"], "https://example.com/pic.png");
+        assert_eq!(mapped.settings["caption"], "Eyes in the Sky");
+        assert_eq!(mapped.settings["linkUrl"], "/");
+    }
+
+    #[test]
+    fn linklist_pairs_become_the_links_setting_in_order() {
+        let mut w = widget("LinkList");
+        w.settings = vec![
+            ("text-1".to_string(), "Privacy Policy".to_string()),
+            ("link-1".to_string(), "/p/privacy-policy.html".to_string()),
+            ("text-0".to_string(), "About Us".to_string()),
+            ("link-0".to_string(), "/p/about-us.html".to_string()),
+            ("shownum".to_string(), "3".to_string()),
+        ];
+        let (mapped, _) = map_widget(&w);
+        assert_eq!(
+            mapped.settings["links"],
+            "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html"
+        );
+        // The raw pairs are replaced by `links`, not duplicated.
+        assert!(mapped.settings.get("link-0").is_none());
+        assert!(mapped.settings.get("text-1").is_none());
+        assert_eq!(mapped.settings["shownum"], 3);
+    }
+
+    #[test]
+    fn blog_date_format_carries_over() {
+        let mut w = widget("Blog");
+        w.settings = vec![("timestampLabel".to_string(), "MMM d, yyyy".to_string())];
+        let (mapped, _) = map_widget(&w);
+        assert_eq!(mapped.settings["dateFormat"], "MMM d, yyyy");
     }
 }

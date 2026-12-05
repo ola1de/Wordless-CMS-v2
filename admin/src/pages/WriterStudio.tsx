@@ -402,7 +402,10 @@ export function WriterStudioPage({
     void (async () => {
       try {
         const data = await api.listMembershipPlans();
-        if (!cancelled) setMembershipPlans(data.plans);
+        // Defensive: accept either shape — the api layer normalises
+        // to { plans }, but never store `undefined` here: an undefined
+        // value passes the `!== null` render guard and crashes .filter.
+        if (!cancelled) setMembershipPlans(Array.isArray(data) ? data : (data?.plans ?? []));
       } catch {
         if (!cancelled) setMembershipPlans(null);
       }
@@ -997,7 +1000,7 @@ export function WriterStudioPage({
       // Membership (new-plugins #2): the gate rides on the same save
       // as the post — a post setting, not a different editor. Only
       // sent while the Membership plugin is active here.
-      if (membershipPlans !== null) body.membershipGate = membershipGate;
+      if (membershipPlans != null) body.membershipGate = membershipGate;
       if (post) {
         saved = await api.put<Post>(`/api/posts/${post.id}`, body);
       } else {
@@ -1227,7 +1230,7 @@ export function WriterStudioPage({
         </div>
       </Card>
 
-      {type === "post" && membershipPlans !== null ? (
+      {type === "post" && membershipPlans != null ? (
         <Card title="Membership">
           <p style={{ marginTop: 0 }} className="muted">
             Gate this post to members. Non-members see an excerpt and a paywall, never the full post.

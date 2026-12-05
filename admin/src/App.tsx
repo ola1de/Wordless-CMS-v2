@@ -907,6 +907,11 @@ export function App(): React.ReactElement {
                 <Icon name="upload" size={16} /> Upload media
               </a>
             </div>
+            {/* View site lives here on phones: the top bar drops it
+              below 760 px so the bar fits the screen (mobile-fit fix). */}
+            <a className="sheet-search-all" href="/" target="_blank" rel="noreferrer">
+              <Icon name="external" size={16} /> View site
+            </a>
             <nav className="sheet-nav" aria-label="Main">
               {renderNavGroups(sheetQuery)}
             </nav>

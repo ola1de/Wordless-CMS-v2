@@ -137,8 +137,8 @@ use wordless_themes::customizer::{
 };
 use wordless_themes::registry::{
     activate_theme, delete_theme, ensure_default_theme, get_active_stylesheet,
-    get_active_theme_slug, get_theme, get_theme_detail, import_classic_theme,
-    import_theme_auto, load_active_theme,
+    get_active_theme_asset, get_active_theme_slug, get_theme, get_theme_detail,
+    import_classic_theme, import_theme_auto, load_active_theme,
 };
 
 use crate::context::Ctx;
@@ -3416,6 +3416,56 @@ pub fn build_router() -> Router<Ctx> {
         },
         RouteOptions::default(),
     );
+
+    // The active theme's self-hosted assets: GET /assets/<dir>/<file>
+    // and GET /assets/<file> — the fonts and images a theme ships
+    // with itself, served from WORDLESS instead of a third party
+    // (Azuranook's Montserrat/Rubik woff2 files and header logo; any
+    // uploaded theme's files under themes/<slug>/assets/…). The
+    // stylesheet is served at /theme.css, so a relative font URL in
+    // it resolves here; the pattern evaluator already emits
+    // /assets/… for theme images. Public, like /theme.css — theme
+    // assets are meant to be fetched by every visitor's browser.
+    // A preview token (?wl_preview=…) is accepted and ignored: the
+    // preview applies to the active theme only, and variations never
+    // change asset files. ?v=<hash> is likewise accepted and ignored.
+    // Anything outside assets/ (or with a non-media extension) 404s.
+    for pattern in ["/assets/:dir/:file", "/assets/:file"] {
+        router.get(
+            pattern,
+            |ctx| {
+                Box::pin(async move {
+                    let store = require_store(ctx)?;
+                    let path = match ctx.param("dir") {
+                        Some(dir) => format!(
+                            "assets/{}/{}",
+                            dir,
+                            ctx.param("file").unwrap_or("")
+                        ),
+                        None => format!("assets/{}", ctx.param("file").unwrap_or("")),
+                    };
+                    let asset = get_active_theme_asset(
+                        ctx.db.as_ref(),
+                        ctx.site_id,
+                        store.as_ref(),
+                        &path,
+                    )
+                    .await?;
+                    let Some(asset) = asset else {
+                        return Err(not_found("Theme asset not found."));
+                    };
+                    let mut resp =
+                        raw_response(200, asset.bytes, asset.content_type);
+                    resp.extra_headers.push((
+                        "Cache-Control".to_string(),
+                        "public, max-age=31536000, immutable".to_string(),
+                    ));
+                    Ok(resp)
+                })
+            },
+            RouteOptions::default(),
+        );
+    }
 
     // ------------------------------------------------------------------- auth
     // Guarded login (v1 M9): lockout (429), TOTP-required (401),

@@ -28,6 +28,7 @@ pub mod import;
 pub mod mapping;
 pub mod model;
 pub mod parse;
+pub mod selfhost;
 
 pub use export::{export_blogger_xml, ExportReport};
 pub use import::{
@@ -36,3 +37,7 @@ pub use import::{
 pub use mapping::{lookup, map_widget, WidgetMapping, BLOGGER_WIDGET_MAP};
 pub use model::{BloggerSection, BloggerTheme, BloggerVariable, BloggerWidget, MappingStatus};
 pub use parse::{parse_blogger_xml, BloggerError};
+pub use selfhost::{
+    original_font_url, self_host_skin_css, self_hosted_font_asset, AZURANOOK_LOGO_ASSET,
+    AZURANOOK_LOGO_URL, SELF_HOSTED_FONTS,
+};

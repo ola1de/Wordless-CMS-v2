@@ -35,7 +35,9 @@
 //! * [`registry`] — the 8 integration definitions + live
 //!   configured/not-configured detection.
 //! * [`email`] — mock + generic HTTP email provider, `wl_mail_log`.
-//! * [`analytics`] — GA4 / Plausible status + the exact snippet.
+//! * [`analytics`] — native Analytics status. No snippet is ever
+//!   injected; a stored GA4 / Plausible provider is reported
+//!   honestly and stays inert.
 //! * [`social`] — plain share links (X, Facebook, WhatsApp,
 //!   Telegram). No API, no share counts.
 //! * [`cloudflare`] — read-only Worker binding status.

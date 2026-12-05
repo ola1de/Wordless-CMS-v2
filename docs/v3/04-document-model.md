@@ -204,10 +204,12 @@ mono; amounts use tabular figures (§3.1 of `01-design-tokens.md`).
 | `attrs.url` | string | Yes | `https://` URL whose host matches the provider (`youtube.com`/`youtu.be`, `vimeo.com`, `dailymotion.com`); anything else fails with `block_embed_url` |
 | `content` | string | No | Must be `""` |
 
-Renders as a privacy-enhanced, lazy-loaded `<iframe>` (`loading="lazy"`,
-`youtube-nocookie.com` for YouTube, no autoplay, no tracking
-parameters). A URL that cannot be embedded renders as a plain link to
-the URL, never as a broken frame.
+Renders as a local card (`.wl-embed`): the host is named and the
+video is a plain link out — no `<iframe>` is ever emitted, so no
+request goes to YouTube / Vimeo / Dailymotion on page view (2026-12-05
+self-hosting rule). The reader opens the video by clicking the link.
+A URL that cannot be embedded renders as a plain link to the URL,
+never as a broken frame.
 
 #### quote
 

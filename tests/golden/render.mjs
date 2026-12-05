@@ -58,10 +58,16 @@ export function renderBlock(b) {
       return `<table>${rows}</table>`;
     }
     case "embed": {
-      const src = a.provider === "youtube"
-        ? a.url.replace("youtube.com/watch?v=", "youtube-nocookie.com/embed/").replace("youtu.be/", "youtube-nocookie.com/embed/")
-        : a.url;
-      return `<iframe src="${escapeHtml(src)}" loading="lazy" allowfullscreen></iframe>`;
+      // Self-hosting rule (2026-12-05): no third-party player loads
+      // on page view. A local card naming the host with a plain
+      // link out — byte-identical to the Rust renderer in
+      // crates/wordless-render/src/document.rs.
+      if (!a.url) return "";
+      const label = a.provider === "youtube" ? "YouTube"
+        : a.provider === "vimeo" ? "Vimeo"
+        : a.provider === "dailymotion" ? "Dailymotion"
+        : a.provider || "the original site";
+      return `<div class="wl-embed" data-wl-embed-provider="${escapeHtml(a.provider || "")}"><p class="wl-embed-note">This video lives on ${escapeHtml(label)}. Nothing loads from there until you open it.</p><p><a href="${escapeHtml(a.url)}" rel="noopener">Watch on ${escapeHtml(label)}</a></p></div>`;
     }
     case "quote": {
       const cite = a.cite ? `<cite>${escapeHtml(a.cite)}</cite>` : "";

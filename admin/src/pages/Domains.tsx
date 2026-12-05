@@ -307,6 +307,7 @@ export function DomainsPage({ siteId }: { siteId: number }): React.ReactElement 
         <Card title="Redirects from old subdomains" sub="Old names redirect to the current subdomain for 90 days after a rename, then free up.">
           <Table
             caption="Redirects"
+            className="table-domains"
             columns={[
               { key: "from", label: "Old address" },
               { key: "to", label: "Redirects to" },
@@ -374,6 +375,7 @@ export function DomainsPage({ siteId }: { siteId: number }): React.ReactElement 
           <div style={{ marginTop: 16 }}>
             <Table
               caption="Attached custom domains"
+              className="table-domains"
               columns={[
                 { key: "domain", label: "Domain" },
                 { key: "status", label: "Status" },
@@ -399,7 +401,7 @@ export function DomainsPage({ siteId }: { siteId: number }): React.ReactElement 
                 ),
                 record: <code>{d.dnsExpected ?? "—"}</code>,
                 actions: (
-                  <span style={{ display: "flex", gap: 8 }}>
+                  <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <Button variant="secondary" size="small" disabled={busy === `verify-${d.id}`} onClick={() => void verify(d)}>
                       {busy === `verify-${d.id}` ? "Verifying…" : "Verify now"}
                     </Button>
@@ -418,6 +420,7 @@ export function DomainsPage({ siteId }: { siteId: number }): React.ReactElement 
         <Card title="All sites' domains" sub="Network-admin view: every site's domains on this network.">
           <Table
             caption="All domains"
+            className="table-domains"
             columns={[
               { key: "site", label: "Site" },
               { key: "hostname", label: "Hostname" },
