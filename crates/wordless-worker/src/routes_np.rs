@@ -47,6 +47,10 @@ async fn require_analytics(ctx: &Ctx) -> Result<(), WordlessError> {
     .await
 }
 
+async fn require_ads(ctx: &Ctx) -> Result<(), WordlessError> {
+    wordless_extensions::require_plugin_active(ctx.db.as_ref(), ctx.site_id, "ads", "Ads").await
+}
+
 /// True when the named plugin is active on this site. Used by the
 /// read paths (post gating, analytics recording) that must stay open
 /// — not gated — when the plugin is inactive.
@@ -191,6 +195,115 @@ async fn my_subscription(ctx: &Ctx, user_id: i64) -> Result<Value, WordlessError
             .map_err(|e| WordlessError::new("internal_error", 500, &e.to_string()))?;
     }
     Ok(value)
+}
+
+// ---------------------------------------------------------------------------
+// Ads (docs/v3/10-ads-contract.md §2, §7): settings, units, inventory,
+// house-ad clicks. Inactive plugin = every route 404s (the gate).
+// ---------------------------------------------------------------------------
+
+/// Settings from a PUT body. Unknown fields are ignored; a missing
+/// field keeps the stored value (the admin sends the whole form, but
+/// a partial body must not wipe the publisher id).
+fn ads_settings_input(
+    body: &Value,
+    existing: &wordless_ads::AdSettings,
+) -> wordless_ads::AdSettings {
+    let mut s = existing.clone();
+    if let Some(v) = opt_str(body, "adsensePublisherId") {
+        s.adsense_publisher_id = v;
+    }
+    if let Some(v) = body.get("autoAds").and_then(Value::as_bool) {
+        s.auto_ads = v;
+    }
+    if let Some(v) = opt_str(body, "consentMode")
+        .and_then(|m| wordless_ads::ConsentMode::parse(&m))
+    {
+        s.consent_mode = v;
+    }
+    if let Some(v) = opt_str(body, "medianetCustomerId") {
+        s.medianet_customer_id = v;
+    }
+    if let Some(v) = opt_str(body, "ezoicScriptUrl") {
+        s.ezoic_script_url = v;
+    }
+    if let Some(v) = opt_i64(body, "defaultInContentAfter") {
+        s.default_in_content_after = v.max(1).min(20) as u32;
+    }
+    if let Some(v) = opt_i64(body, "defaultInFeedEvery") {
+        s.default_in_feed_every = v.max(1).min(20) as u32;
+    }
+    s
+}
+
+/// One unit from a POST body (create) or a PUT body merged over the
+/// stored unit (update — a toggle that sends only `{"enabled":
+/// false}` must not wipe the slot).
+fn ads_unit_input(body: &Value, existing: Option<&wordless_ads::AdUnit>) -> wordless_ads::store::AdUnitInput {
+    let pick = |key: &str, current: &str| {
+        opt_str(body, key).unwrap_or_else(|| current.to_string())
+    };
+    let pick_opt = |key: &str, current: Option<u32>| match body.get(key) {
+        Some(Value::Null) => None,
+        _ => opt_i64(body, key).map(|n| n.max(0) as u32).or(current),
+    };
+    let (placement, network, format) = match existing {
+        Some(u) => (u.placement, u.network, u.format),
+        None => (
+            wordless_ads::Placement::Sidebar,
+            wordless_ads::Network::Adsense,
+            wordless_ads::AdFormat::Responsive,
+        ),
+    };
+    wordless_ads::store::AdUnitInput {
+        name: pick("name", existing.map(|u| u.name.as_str()).unwrap_or("")),
+        placement: opt_str(body, "placement")
+            .and_then(|p| wordless_ads::Placement::parse(&p))
+            .unwrap_or(placement),
+        network: opt_str(body, "network")
+            .and_then(|n| wordless_ads::Network::parse(&n))
+            .unwrap_or(network),
+        slot: pick("slot", existing.map(|u| u.slot.as_str()).unwrap_or("")),
+        format: opt_str(body, "format")
+            .and_then(|f| wordless_ads::AdFormat::parse(&f))
+            .unwrap_or(format),
+        width: pick_opt("width", existing.and_then(|u| u.width)),
+        height: pick_opt("height", existing.and_then(|u| u.height)),
+        layout_key: pick(
+            "layoutKey",
+            existing.map(|u| u.layout_key.as_str()).unwrap_or(""),
+        ),
+        custom_code: pick(
+            "customCode",
+            existing.map(|u| u.custom_code.as_str()).unwrap_or(""),
+        ),
+        script_url: pick(
+            "scriptUrl",
+            existing.map(|u| u.script_url.as_str()).unwrap_or(""),
+        ),
+        house_image_url: pick(
+            "houseImageUrl",
+            existing.map(|u| u.house_image_url.as_str()).unwrap_or(""),
+        ),
+        house_link_url: pick(
+            "houseLinkUrl",
+            existing.map(|u| u.house_link_url.as_str()).unwrap_or(""),
+        ),
+        house_alt: pick(
+            "houseAlt",
+            existing.map(|u| u.house_alt.as_str()).unwrap_or(""),
+        ),
+        after_paragraphs: pick_opt(
+            "afterParagraphs",
+            existing.and_then(|u| u.after_paragraphs),
+        ),
+        every_n: pick_opt("everyN", existing.and_then(|u| u.every_n)),
+        show_on: pick("showOn", existing.map(|u| u.show_on.as_str()).unwrap_or("all")),
+        enabled: body
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| existing.map(|u| u.enabled).unwrap_or(true)),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1020,6 +1133,224 @@ pub fn register_np_routes(router: &mut Router<Ctx>) {
         RouteOptions {
             require_auth: false,
             capability: Some("manage_options"),
+        },
+    );
+
+    // ------------------------------------------------------- ads
+    // Settings: the publisher id is pasted once here; units only
+    // carry their slot id (docs/v3/10-ads-contract.md §2, §7).
+    router.get(
+        "/api/ads/settings",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                ok(
+                    wordless_ads::settings::load_settings(ctx.db.as_ref()).await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.put(
+        "/api/ads/settings",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                let body = read_json_body(ctx)?;
+                let existing = wordless_ads::settings::load_settings(ctx.db.as_ref()).await?;
+                let next = ads_settings_input(&body, &existing);
+                wordless_ads::settings::save_settings(ctx.db.as_ref(), &next).await?;
+                ok(next, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/ads/units",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                ok(
+                    wordless_ads::store::list_units(ctx.db.as_ref(), ctx.site_id).await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.post(
+        "/api/ads/units",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                let body = read_json_body(ctx)?;
+                let settings = wordless_ads::settings::load_settings(ctx.db.as_ref()).await?;
+                let input = ads_unit_input(&body, None);
+                ok(
+                    wordless_ads::store::create_unit(
+                        ctx.db.as_ref(),
+                        ctx.site_id,
+                        &input,
+                        &settings,
+                    )
+                    .await?,
+                    201,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.get(
+        "/api/ads/units/:id",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                let id = parse_id(ctx, "id", "ad unit id")?;
+                let unit = wordless_ads::store::get_unit(ctx.db.as_ref(), ctx.site_id, id).await?;
+                match unit {
+                    Some(u) => ok(u, 200),
+                    None => Err(not_found(&format!("Ad unit {id} not found."))),
+                }
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.put(
+        "/api/ads/units/:id",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                let id = parse_id(ctx, "id", "ad unit id")?;
+                let body = read_json_body(ctx)?;
+                let settings = wordless_ads::settings::load_settings(ctx.db.as_ref()).await?;
+                let existing = wordless_ads::store::get_unit(ctx.db.as_ref(), ctx.site_id, id)
+                    .await?
+                    .ok_or_else(|| not_found(&format!("Ad unit {id} not found.")))?;
+                let input = ads_unit_input(&body, Some(&existing));
+                let updated = wordless_ads::store::update_unit(
+                    ctx.db.as_ref(),
+                    ctx.site_id,
+                    id,
+                    &input,
+                    &settings,
+                )
+                .await?
+                .ok_or_else(|| not_found(&format!("Ad unit {id} not found.")))?;
+                ok(updated, 200)
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    router.delete(
+        "/api/ads/units/:id",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                let id = parse_id(ctx, "id", "ad unit id")?;
+                let deleted =
+                    wordless_ads::store::delete_unit(ctx.db.as_ref(), ctx.site_id, id).await?;
+                if deleted {
+                    ok_json(json!({ "deleted": true }), 200)
+                } else {
+                    Err(not_found(&format!("Ad unit {id} not found.")))
+                }
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // Placement inventory: every placement with its units and the
+    // honest reporting note per unit — networks report nothing here,
+    // so the inventory says so instead of inventing numbers.
+    router.get(
+        "/api/ads/inventory",
+        |ctx| {
+            Box::pin(async move {
+                require_ads(ctx).await?;
+                ok(
+                    wordless_ads::store::inventory(ctx.db.as_ref(), ctx.site_id).await?,
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("manage_options"),
+        },
+    );
+
+    // House-ad click: count one real click, then send the reader to
+    // the unit's own stored link — never to a caller-supplied URL
+    // (that would turn the endpoint into an open redirect).
+    router.get(
+        "/api/ads/click",
+        |ctx| {
+            Box::pin(async move {
+                let unit_id = ctx
+                    .query("unit")
+                    .and_then(|q| q.parse::<i64>().ok())
+                    .unwrap_or(0);
+                let unit = wordless_ads::store::get_unit(ctx.db.as_ref(), ctx.site_id, unit_id)
+                    .await?
+                    .ok_or_else(|| not_found("Ad unit not found."))?;
+                if unit.network != wordless_ads::Network::House {
+                    return Err(not_found("Ad unit not found."));
+                }
+                // In strict consent mode, clicks are not counted until
+                // the visitor has accepted (counting is still
+                // measuring); the link itself still works.
+                let settings = wordless_ads::settings::load_settings(ctx.db.as_ref()).await?;
+                let consent = wordless_ads::ConsentState::from_cookie_header(
+                    ctx.header("cookie"),
+                );
+                let count = settings.consent_mode != wordless_ads::ConsentMode::Strict
+                    || consent == wordless_ads::ConsentState::Granted;
+                if count {
+                    let _ = wordless_ads::store::record_house_click(
+                        ctx.db.as_ref(),
+                        ctx.site_id,
+                        unit.id,
+                    )
+                    .await;
+                }
+                let target = unit.house_link_url.trim().to_string();
+                if target.is_empty() {
+                    return Err(not_found("Ad unit not found."));
+                }
+                Ok(RouteResponse::empty(302).with_header("Location", &target))
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: None,
         },
     );
 

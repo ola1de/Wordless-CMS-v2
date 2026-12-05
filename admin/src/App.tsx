@@ -1,6 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, getCurrentSiteId, setCurrentSite } from "./lib/api";
 import type { Settings, Site, User, V3Plugin } from "./lib/types";
+import { NAV, navGroups, readVisitCounts, recordVisit, suiteActive, topFrequent } from "./lib/nav";
+import type { NavItem } from "./lib/nav";
+import { lazyPage } from "./lib/lazyRetry";
+import { PageErrorBoundary } from "./components/ErrorBoundary";
 import { THEMES, applyTheme, loadTheme, readCachedTheme, saveTheme } from "./lib/theme";
 import type { ThemeId, ThemePersistence } from "./lib/theme";
 import { globalSearch } from "./lib/globalSearch";
@@ -15,118 +19,49 @@ import { DashboardPage } from "./pages/Dashboard";
 // heavy pages (Writer Studio, School, Store, Community) are the
 // ones that pushed the single P1 chunk over the 500 KB budget.
 // Login + Dashboard stay in the entry: they are the first paint.
-const PostsPage = lazy(() => import("./pages/Posts").then((m) => ({ default: m.PostsPage })));
-const WriterStudioPage = lazy(() => import("./pages/WriterStudio").then((m) => ({ default: m.WriterStudioPage })));
-const MediaPage = lazy(() => import("./pages/Media").then((m) => ({ default: m.MediaPage })));
-const TermsPage = lazy(() => import("./pages/Terms").then((m) => ({ default: m.TermsPage })));
-const CommentsPage = lazy(() => import("./pages/Comments").then((m) => ({ default: m.CommentsPage })));
-const MenusPage = lazy(() => import("./pages/Menus").then((m) => ({ default: m.MenusPage })));
-const UsersPage = lazy(() => import("./pages/Users").then((m) => ({ default: m.UsersPage })));
-const PluginsPage = lazy(() => import("./pages/Plugins").then((m) => ({ default: m.PluginsPage })));
-const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
-const DomainsPage = lazy(() => import("./pages/Domains").then((m) => ({ default: m.DomainsPage })));
-const HealthPage = lazy(() => import("./pages/Health").then((m) => ({ default: m.HealthPage })));
-const ActivityPage = lazy(() => import("./pages/Activity").then((m) => ({ default: m.ActivityPage })));
-const ConversionPage = lazy(() => import("./pages/Conversion").then((m) => ({ default: m.ConversionPage })));
-const ThemeEditorPage = lazy(() => import("./pages/ThemeEditor").then((m) => ({ default: m.ThemeEditorPage })));
-const CommandCentrePage = lazy(() => import("./pages/CommandCentre").then((m) => ({ default: m.CommandCentrePage })));
-const SeoPage = lazy(() => import("./pages/Seo").then((m) => ({ default: m.SeoPage })));
-const StudioPage = lazy(() => import("./pages/Studio").then((m) => ({ default: m.StudioPage })));
-const CommercePage = lazy(() => import("./pages/Commerce").then((m) => ({ default: m.CommercePage })));
-const IntegrationsPage = lazy(() => import("./pages/Integrations").then((m) => ({ default: m.IntegrationsPage })));
-const MailPage = lazy(() => import("./pages/Mail").then((m) => ({ default: m.MailPage }))); // Mail (Package B): Settings > Mail, kernel mail service
-const NewsletterPage = lazy(() => import("./pages/Newsletter").then((m) => ({ default: m.NewsletterPage }))); // New-plugins #1
-const FormsPage = lazy(() => import("./pages/Forms").then((m) => ({ default: m.FormsPage }))); // New-plugins #1
-const EventsPage = lazy(() => import("./pages/Events").then((m) => ({ default: m.EventsPage }))); // New-plugins #1
-const MembershipPage = lazy(() => import("./pages/Membership").then((m) => ({ default: m.MembershipPage }))); // New-plugins #2
-const AnalyticsPage = lazy(() => import("./pages/Analytics").then((m) => ({ default: m.AnalyticsPage }))); // New-plugins #2
-const NotificationsPage = lazy(() => import("./pages/Notifications").then((m) => ({ default: m.NotificationsPage }))); // New-plugins #2 (kernel)
-const SecurityPage = lazy(() => import("./pages/Security").then((m) => ({ default: m.SecurityPage })));
-const BackupPage = lazy(() => import("./pages/Backup").then((m) => ({ default: m.BackupPage })));
-const CapabilityMatrixPage = lazy(() => import("./pages/CapabilityMatrix").then((m) => ({ default: m.CapabilityMatrixPage }))); // P4: theme × plugin capability matrix
-const ImportPage = lazy(() => import("./pages/Import").then((m) => ({ default: m.ImportPage })));
-const FilesPage = lazy(() => import("./pages/Files").then((m) => ({ default: m.FilesPage })));
-const SocialPage = lazy(() => import("./pages/Social").then((m) => ({ default: m.SocialPage })));
-const SchoolPage = lazy(() => import("./pages/School").then((m) => ({ default: m.SchoolPage })));
-const BuilderPage = lazy(() => import("./pages/Builder").then((m) => ({ default: m.BuilderPage })));
-const SitesPage = lazy(() => import("./pages/Sites").then((m) => ({ default: m.SitesPage })));
+const PostsPage = lazyPage(() => import("./pages/Posts").then((m) => ({ default: m.PostsPage })));
+const WriterStudioPage = lazyPage(() => import("./pages/WriterStudio").then((m) => ({ default: m.WriterStudioPage })));
+const MediaPage = lazyPage(() => import("./pages/Media").then((m) => ({ default: m.MediaPage })));
+const TermsPage = lazyPage(() => import("./pages/Terms").then((m) => ({ default: m.TermsPage })));
+const CommentsPage = lazyPage(() => import("./pages/Comments").then((m) => ({ default: m.CommentsPage })));
+const MenusPage = lazyPage(() => import("./pages/Menus").then((m) => ({ default: m.MenusPage })));
+const UsersPage = lazyPage(() => import("./pages/Users").then((m) => ({ default: m.UsersPage })));
+const PluginsPage = lazyPage(() => import("./pages/Plugins").then((m) => ({ default: m.PluginsPage })));
+const SettingsPage = lazyPage(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })));
+const DomainsPage = lazyPage(() => import("./pages/Domains").then((m) => ({ default: m.DomainsPage })));
+const HealthPage = lazyPage(() => import("./pages/Health").then((m) => ({ default: m.HealthPage })));
+const ActivityPage = lazyPage(() => import("./pages/Activity").then((m) => ({ default: m.ActivityPage })));
+const ConversionPage = lazyPage(() => import("./pages/Conversion").then((m) => ({ default: m.ConversionPage })));
+const ThemeEditorPage = lazyPage(() => import("./pages/ThemeEditor").then((m) => ({ default: m.ThemeEditorPage })));
+const LayoutEditorPage = lazyPage(() => import("./pages/LayoutEditor").then((m) => ({ default: m.LayoutEditorPage })));
+const CommandCentrePage = lazyPage(() => import("./pages/CommandCentre").then((m) => ({ default: m.CommandCentrePage })));
+const SeoPage = lazyPage(() => import("./pages/Seo").then((m) => ({ default: m.SeoPage })));
+const StudioPage = lazyPage(() => import("./pages/Studio").then((m) => ({ default: m.StudioPage })));
+const CommercePage = lazyPage(() => import("./pages/Commerce").then((m) => ({ default: m.CommercePage })));
+const IntegrationsPage = lazyPage(() => import("./pages/Integrations").then((m) => ({ default: m.IntegrationsPage })));
+const MailPage = lazyPage(() => import("./pages/Mail").then((m) => ({ default: m.MailPage }))); // Mail (Package B): Settings > Mail, kernel mail service
+const NewsletterPage = lazyPage(() => import("./pages/Newsletter").then((m) => ({ default: m.NewsletterPage }))); // New-plugins #1
+const FormsPage = lazyPage(() => import("./pages/Forms").then((m) => ({ default: m.FormsPage }))); // New-plugins #1
+const PollsPage = lazyPage(() => import("./pages/Polls").then((m) => ({ default: m.PollsPage }))); // Polls plugin
+const EventsPage = lazyPage(() => import("./pages/Events").then((m) => ({ default: m.EventsPage }))); // New-plugins #1
+const MembershipPage = lazyPage(() => import("./pages/Membership").then((m) => ({ default: m.MembershipPage }))); // New-plugins #2
+const AnalyticsPage = lazyPage(() => import("./pages/Analytics").then((m) => ({ default: m.AnalyticsPage }))); // New-plugins #2
+const AdsPage = lazyPage(() => import("./pages/Ads").then((m) => ({ default: m.AdsPage }))); // Ads (docs/v3/10-ads-contract.md)
+const NotificationsPage = lazyPage(() => import("./pages/Notifications").then((m) => ({ default: m.NotificationsPage }))); // New-plugins #2 (kernel)
+const SecurityPage = lazyPage(() => import("./pages/Security").then((m) => ({ default: m.SecurityPage })));
+const BackupPage = lazyPage(() => import("./pages/Backup").then((m) => ({ default: m.BackupPage })));
+const CapabilityMatrixPage = lazyPage(() => import("./pages/CapabilityMatrix").then((m) => ({ default: m.CapabilityMatrixPage }))); // P4: theme × plugin capability matrix
+const ImportPage = lazyPage(() => import("./pages/Import").then((m) => ({ default: m.ImportPage })));
+const FilesPage = lazyPage(() => import("./pages/Files").then((m) => ({ default: m.FilesPage })));
+const SocialPage = lazyPage(() => import("./pages/Social").then((m) => ({ default: m.SocialPage })));
+const SchoolPage = lazyPage(() => import("./pages/School").then((m) => ({ default: m.SchoolPage })));
+const BuilderPage = lazyPage(() => import("./pages/Builder").then((m) => ({ default: m.BuilderPage })));
+const SitesPage = lazyPage(() => import("./pages/Sites").then((m) => ({ default: m.SitesPage })));
 
 export interface AppSettings {
   timezone: string;
   permalinkStructure: string;
   siteTitle: string;
-}
-
-// P1 shell (docs/v3/01-design-tokens.md): one nav grouped by job.
-// Content / Appearance / Plugins are always present; School, Store,
-// Community and SEO appear only when their plugin is active (see
-// `suiteActive` below). Every v2 page is reachable from exactly
-// one group — no page is orphaned by the regrouping.
-const NAV: Array<{ hash: string; label: string; icon: IconName; group: string; suite?: "school" | "store" | "community" | "seo" | "newsletter" | "forms" | "events" | "membership" | "analytics" }> = [
-  { hash: "#/dashboard", label: "Dashboard", icon: "dashboard", group: "Content" },
-  { hash: "#/posts", label: "Posts", icon: "posts", group: "Content" },
-  { hash: "#/pages", label: "Pages", icon: "pages", group: "Content" },
-  { hash: "#/builder", label: "Builder", icon: "layout", group: "Content" },
-  { hash: "#/media", label: "Media", icon: "media", group: "Content" },
-  { hash: "#/files", label: "Files", icon: "file", group: "Content" },
-  { hash: "#/terms", label: "Categories & Tags", icon: "terms", group: "Content" },
-  { hash: "#/comments", label: "Comments", icon: "comments", group: "Content" },
-  { hash: "#/menus", label: "Menus", icon: "menus", group: "Content" },
-  { hash: "#/ai", label: "AI", icon: "ai", group: "Content" },
-  { hash: "#/seo", label: "SEO", icon: "seo", group: "Content", suite: "seo" },
-  { hash: "#/studio", label: "Content Studio", icon: "studio", group: "Content" },
-  { hash: "#/themes", label: "Themes", icon: "themes", group: "Appearance" },
-  { hash: "#/plugins", label: "Plugins", icon: "package", group: "Plugins" },
-  { hash: "#/capability-matrix", label: "Capability matrix", icon: "chart", group: "Plugins" }, // P4: theme × plugin matrix, backed by the manifests
-  { hash: "#/integrations", label: "Integrations", icon: "integrations", group: "Plugins" },
-  { hash: "#/school", label: "School", icon: "book", group: "School", suite: "school" },
-  { hash: "#/commerce", label: "Store", icon: "commerce", group: "Store", suite: "store" },
-  { hash: "#/social", label: "Community", icon: "users", group: "Community", suite: "community" },
-  { hash: "#/newsletter", label: "Newsletter", icon: "mail", group: "Plugins", suite: "newsletter" }, // New-plugins #1
-  { hash: "#/forms", label: "Forms", icon: "fileText", group: "Plugins", suite: "forms" }, // New-plugins #1
-  { hash: "#/events", label: "Events", icon: "calendar", group: "Plugins", suite: "events" }, // New-plugins #1
-  { hash: "#/membership", label: "Membership", icon: "users", group: "Plugins", suite: "membership" }, // New-plugins #2
-  { hash: "#/analytics", label: "Analytics", icon: "chart", group: "Plugins", suite: "analytics" }, // New-plugins #2
-  { hash: "#/notifications", label: "Notifications", icon: "bell", group: "Settings" }, // New-plugins #2 (kernel)
-  { hash: "#/users", label: "Users", icon: "users", group: "Settings" },
-  { hash: "#/settings", label: "Settings", icon: "settings", group: "Settings" },
-  { hash: "#/domains", label: "Domains", icon: "globe", group: "Settings" },
-  { hash: "#/mail", label: "Mail", icon: "mail", group: "Settings" }, // Mail (Package B)
-  { hash: "#/sites", label: "Sites", icon: "globe", group: "Settings" },
-  { hash: "#/health", label: "Site Health", icon: "health", group: "Settings" },
-  { hash: "#/activity", label: "Activity", icon: "activity", group: "Settings" },
-  { hash: "#/conversion", label: "Conversion", icon: "conversion", group: "Settings" },
-  { hash: "#/security", label: "Security", icon: "security", group: "Settings" },
-  { hash: "#/backup", label: "Backup", icon: "backup", group: "Settings" },
-  { hash: "#/import", label: "Import", icon: "import", group: "Settings" },
-];
-
-const NAV_GROUP_ORDER = ["Content", "Appearance", "Plugins", "School", "Store", "Community", "Settings"];
-
-/** P2 suite gate — STRICT. The nav item (and its page, see the route
- *  guards in the switch below) appears only when the owning plugin is
- *  `active` for this site, per GET /api/plugins/v3. No record, or a
- *  record that is not active, means hidden. While the list is still
- *  loading — or when it fails to load — the suites stay hidden (fail
- *  closed); a load failure is surfaced on the Plugins page, which
- *  fetches the same endpoint and shows the error. This replaces the
- *  P1 fail-open gate (no record = show), which could not tell an
- *  inactive plugin from a not-yet-registered one. */
-type Suite = "school" | "store" | "community" | "seo" | "newsletter" | "forms" | "events" | "membership" | "analytics";
-const SUITE_PLUGIN: Record<Suite, string> = {
-  school: "edu",
-  store: "market",
-  community: "socio",
-  seo: "seo",
-  newsletter: "newsletter",
-  forms: "forms",
-  events: "events",
-  membership: "membership",
-  analytics: "analytics",
-};
-function suiteActive(suite: Suite, plugins: V3Plugin[] | null): boolean {
-  if (plugins === null) return false;
-  return plugins.find((p) => p.slug === SUITE_PLUGIN[suite])?.status === "active";
 }
 
 /** Shown instead of a suite page when its plugin is not active on
@@ -171,6 +106,58 @@ function pageTitle(route: string): string {
   return item?.label ?? "Dashboard";
 }
 
+/** Which sidebar groups start collapsed, remembered in this browser. */
+const COLLAPSED_KEY = "wl_nav_collapsed";
+function readCollapsedGroups(): string[] {
+  try {
+    const raw = window.localStorage.getItem(COLLAPSED_KEY);
+    const parsed: unknown = raw === null ? null : JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((g): g is string => typeof g === "string") : ["Settings"];
+  } catch {
+    return ["Settings"];
+  }
+}
+
+function saveCollapsedGroups(groups: string[]): void {
+  try {
+    window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(groups));
+  } catch {
+    // Private mode etc. — collapsing just lasts the session.
+  }
+}
+
+/** One sidebar row: its own icon in a chip, label, and a filled
+ *  active state — not just the old 3px bar. */
+function SidebarLink({ item, active }: { item: NavItem; active: boolean }): React.ReactElement {
+  return (
+    <a href={item.hash} className={active ? "active" : ""} title={item.hint}>
+      <span className="nav-ic" aria-hidden="true">
+        <Icon name={item.icon} size={18} />
+      </span>
+      <span className="nav-label">{item.label}</span>
+    </a>
+  );
+}
+
+/** A suite page whose plugin is not active: greyed, tagged, and
+ *  pointing at Plugins — the page itself stays gated (see the route
+ *  guards), so this link never pretends the page is open. */
+function InactiveSidebarLink({ item }: { item: NavItem }): React.ReactElement {
+  return (
+    <a
+      href="#/plugins"
+      className="nav-inactive"
+      title={`${item.label} is not active on this site — activate it in Plugins`}
+    >
+      <span className="nav-ic" aria-hidden="true">
+        <Icon name={item.icon} size={18} />
+      </span>
+      <span className="nav-label">{item.label}</span>
+      <span className="nav-tag">Inactive</span>
+    </a>
+  );
+}
+
 export function App(): React.ReactElement {
   const [user, setUser] = useState<User | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -201,7 +188,17 @@ export function App(): React.ReactElement {
   };
   const [checking, setChecking] = useState(true);
   const [route, setRoute] = useState(routeFromHash());
-  const [navOpen, setNavOpen] = useState(false);
+  const section = route.split("/")[0] ?? "dashboard";
+  // Sidebar groups: collapsible, remembered in this browser. Settings
+  // starts collapsed — it holds twelve items and the count on its
+  // header says so, so nothing is hidden without a signpost.
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => readCollapsedGroups());
+  // Often used: the pages this browser opens most, most-visited first.
+  const [frequent, setFrequent] = useState<NavItem[]>(() => topFrequent(readVisitCounts()));
+  // Phone navigation sheet (replaces the old drawer that dumped the
+  // whole desktop list): search, create actions, then the groups.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetQuery, setSheetQuery] = useState("");
   // P4 theme: cached choice first (no flash — main.tsx already applied it),
   // refined from the user profile once /api/auth/me resolves.
   const [theme, setTheme] = useState<ThemeId>(() => readCachedTheme() ?? "teal");
@@ -225,11 +222,19 @@ export function App(): React.ReactElement {
   useEffect(() => {
     const onHash = (): void => {
       setRoute(routeFromHash());
-      setNavOpen(false);
+      setSheetOpen(false);
+      setSheetQuery("");
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  // Every page opened is a vote for "Often used" (see lib/nav.ts —
+  // counts live in this browser only, and only real nav pages count).
+  useEffect(() => {
+    recordVisit(`#/${section}`);
+    setFrequent(topFrequent(readVisitCounts()));
+  }, [section]);
 
   // P2: a plugin activated/deactivated/removed on the Plugins page
   // re-reads the v3 list, so the School / Store / Community / SEO
@@ -387,7 +392,7 @@ export function App(): React.ReactElement {
     go("#/login");
   };
 
-  const [section, ...rest] = route.split("/");
+  const [, ...rest] = route.split("/");
   const tz = settings?.timezone ?? "UTC";
   const permalinkStructure = settings?.permalinkStructure ?? "postname";
 
@@ -470,6 +475,9 @@ export function App(): React.ReactElement {
     case "themes":
       page = <ThemeEditorPage />;
       break;
+    case "layout-editor":
+      page = <LayoutEditorPage />;
+      break;
     case "ai":
       page = <CommandCentrePage />;
       break;
@@ -520,6 +528,13 @@ export function App(): React.ReactElement {
         <InactivePluginNotice plugin="Events" label="Events" />
       );
       break;
+    case "polls": // Polls plugin
+      page = suiteActive("polls", v3Plugins) ? (
+        <PollsPage />
+      ) : (
+        <InactivePluginNotice plugin="Polls" label="Polls" />
+      );
+      break;
     case "membership": // New-plugins #2: Membership & Paywall
       page = suiteActive("membership", v3Plugins) ? (
         <MembershipPage />
@@ -532,6 +547,13 @@ export function App(): React.ReactElement {
         <AnalyticsPage />
       ) : (
         <InactivePluginNotice plugin="Analytics" label="Analytics" />
+      );
+      break;
+    case "ads": // Ads (docs/v3/10-ads-contract.md)
+      page = suiteActive("ads", v3Plugins) ? (
+        <AdsPage />
+      ) : (
+        <InactivePluginNotice plugin="Ads" label="Ads" />
       );
       break;
     case "notifications": // New-plugins #2: Notifications centre (kernel — always live)
@@ -616,17 +638,81 @@ export function App(): React.ReactElement {
     { id: "action-logout", label: "Log out", group: "Actions", icon: "logout" as IconName, onSelect: () => void logout() },
   ];
 
+  const toggleGroup = (group: string): void => {
+    setCollapsedGroups((prev) => {
+      const next = prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group];
+      saveCollapsedGroups(next);
+      return next;
+    });
+  };
+
+  // The grouped navigation, shared by the desktop sidebar and the
+  // phone sheet. Groups collapse (with a count on the header, so a
+  // closed group still says how much is inside); inactive suite
+  // items show greyed with an "Inactive" tag. With a filter query
+  // the groups open up and only matching pages show.
+  const renderNavGroups = (filter?: string): React.ReactNode => {
+    const q = (filter ?? "").trim().toLowerCase();
+    const groups = navGroups(v3Plugins, aiOff);
+    const matches = (item: NavItem): boolean =>
+      q === "" || item.label.toLowerCase().includes(q) || (item.hint ?? "").toLowerCase().includes(q);
+    const isActive = (item: NavItem): boolean => section === item.hash.replace("#/", "");
+    return (
+      <>
+        {q === "" && frequent.length > 0 ? (
+          <div key="__frequent">
+            <div className="nav-section nav-section-static">Often used</div>
+            {frequent.map((item) => (
+              <SidebarLink key={item.hash} item={item} active={isActive(item)} />
+            ))}
+          </div>
+        ) : null}
+        {groups.map((g) => {
+          const items = g.items.filter(matches);
+          const inactive = g.inactive.filter(matches);
+          if (items.length === 0 && inactive.length === 0) return null;
+          const collapsed = q === "" && collapsedGroups.includes(g.group);
+          const count = g.items.length + g.inactive.length;
+          return (
+            <div key={g.group}>
+              {q === "" ? (
+                <button
+                  type="button"
+                  className="nav-section"
+                  aria-expanded={!collapsed}
+                  onClick={() => toggleGroup(g.group)}
+                >
+                  <Icon
+                    name="chevronDown"
+                    size={14}
+                    className={collapsed ? "nav-chevron nav-chevron-collapsed" : "nav-chevron"}
+                  />
+                  <span className="nav-section-label">{g.group}</span>
+                  <span className="nav-count">{count}</span>
+                </button>
+              ) : (
+                <div className="nav-section nav-section-static">{g.group}</div>
+              )}
+              {collapsed ? null : (
+                <>
+                  {items.map((item) => (
+                    <SidebarLink key={item.hash} item={item} active={isActive(item)} />
+                  ))}
+                  {inactive.map((item) => (
+                    <InactiveSidebarLink key={item.hash} item={item} />
+                  ))}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </>
+    );
+  };
+
   return (
     <ToastProvider>
-    <div className={`app-shell${navOpen ? " nav-open" : ""}`}>
-      {navOpen ? (
-        <button
-          type="button"
-          className="sidebar-scrim"
-          aria-label="Close navigation"
-          onClick={() => setNavOpen(false)}
-        />
-      ) : null}
+    <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
           <LogoMark size={40} />
@@ -635,32 +721,7 @@ export function App(): React.ReactElement {
             <p>{settings?.siteTitle ?? "Admin"}</p>
           </div>
         </div>
-        <nav>
-          {NAV_GROUP_ORDER.map((group) => {
-            const items = NAV.filter(
-              (item) =>
-                item.group === group &&
-                (item.suite === undefined || suiteActive(item.suite, v3Plugins)) &&
-                (item.hash !== "#/ai" || !aiOff),
-            );
-            if (items.length === 0) return null;
-            return (
-              <div key={group}>
-                <div className="nav-section">{group}</div>
-                {items.map((item) => (
-                  <a
-                    key={item.hash}
-                    href={item.hash}
-                    className={section === item.hash.replace("#/", "") ? "active" : ""}
-                  >
-                    <Icon name={item.icon} size={18} />
-                    {item.label}
-                  </a>
-                ))}
-              </div>
-            );
-          })}
-        </nav>
+        <nav aria-label="Main">{renderNavGroups()}</nav>
         <div className="side-foot">
           <div className="side-user">
             <span className="avatar" aria-hidden="true">
@@ -686,11 +747,19 @@ export function App(): React.ReactElement {
             type="button"
             className="menu-btn icon-btn"
             aria-label="Open navigation"
-            onClick={() => setNavOpen(true)}
+            onClick={() => setSheetOpen(true)}
           >
             <Icon name="menu" size={20} />
           </button>
           <h2>{pageTitle(route)}</h2>
+          <button
+            type="button"
+            className="topbar-search-btn icon-btn"
+            aria-label="Search pages and commands"
+            onClick={() => setPaletteOpen(true)}
+          >
+            <Icon name="search" size={20} />
+          </button>
           <span className="search-box input-icon">
             <Icon name="search" size={16} />
             <input
@@ -761,19 +830,24 @@ export function App(): React.ReactElement {
           </span>
         </header>
         <main className="content">
-          <Suspense
-            fallback={
-              <div className="spinner-row">
-                <span className="spinner" aria-hidden="true" />
-                <span>Loading page…</span>
-              </div>
-            }
-          >
-            {page}
-          </Suspense>
+          <PageErrorBoundary resetKey={route}>
+            <Suspense
+              fallback={
+                <div className="spinner-row">
+                  <span className="spinner" aria-hidden="true" />
+                  <span>Loading page…</span>
+                </div>
+              }
+            >
+              {page}
+            </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
-      {/* P1 phone-first: bottom navigation. Desktop keeps the left nav. */}
+      {/* Phone navigation: four everyday jobs on the bottom bar, and a
+        Menu button that opens a real sheet — search, create actions,
+        often-used pages, then the groups — instead of dumping the
+        whole desktop list. */}
       <nav className="bottom-nav" aria-label="Primary">
         {BOTTOM_NAV.map((item) => (
           <a
@@ -785,11 +859,60 @@ export function App(): React.ReactElement {
             {item.label}
           </a>
         ))}
-        <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu">
+        <button type="button" onClick={() => setSheetOpen(true)} aria-label="Open menu" aria-expanded={sheetOpen}>
           <Icon name="menu" size={20} />
           Menu
         </button>
       </nav>
+      {sheetOpen ? (
+        <>
+          <button
+            type="button"
+            className="sheet-scrim"
+            aria-label="Close navigation"
+            onClick={() => setSheetOpen(false)}
+          />
+          <div className="mobile-sheet" role="dialog" aria-modal="true" aria-label="Navigation">
+            <div className="sheet-grab" aria-hidden="true" />
+            <span className="sheet-search input-icon">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                placeholder="Search pages…"
+                aria-label="Search pages"
+                value={sheetQuery}
+                onChange={(e) => setSheetQuery(e.target.value)}
+                autoFocus
+              />
+            </span>
+            <button
+              type="button"
+              className="sheet-search-all"
+              onClick={() => {
+                setSheetOpen(false);
+                setPaletteOpen(true);
+              }}
+            >
+              <Icon name="search" size={16} /> Search everything — posts, products, users…
+            </button>
+            <div className="sheet-create">
+              <span className="sheet-create-label">Create</span>
+              <a href="#/posts/new">
+                <Icon name="plus" size={16} /> New post
+              </a>
+              <a href="#/pages/new">
+                <Icon name="fileText" size={16} /> New page
+              </a>
+              <a href="#/media">
+                <Icon name="upload" size={16} /> Upload media
+              </a>
+            </div>
+            <nav className="sheet-nav" aria-label="Main">
+              {renderNavGroups(sheetQuery)}
+            </nav>
+          </div>
+        </>
+      ) : null}
     </div>
     <CommandPalette
       open={paletteOpen}

@@ -318,6 +318,9 @@ export interface DashboardData {
   pendingApprovals: number | null;
   activity: ActivityItem[] | null;
   health: HealthCheck[] | null;
+  /** When the health report was fetched (client clock) — the API
+   *  sends no timestamp, so "last checked" is the fetch time. */
+  healthFetchedAt: number | null;
   orders: Order[] | null;
   orderTotal: number | null;
   pendingOrderTotal: number | null;
@@ -342,6 +345,7 @@ export function emptyDashboardData(): DashboardData {
     pendingApprovals: null,
     activity: null,
     health: null,
+    healthFetchedAt: null,
     orders: null,
     orderTotal: null,
     pendingOrderTotal: null,

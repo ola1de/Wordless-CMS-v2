@@ -19,7 +19,6 @@ import type {
   ActivityList,
   CommentList,
   CommunityDashboardStats,
-  HealthCheck,
   OrderList,
   PostList,
   SchoolCourseList,
@@ -60,6 +59,8 @@ import {
 } from "../components/DashboardWidgets";
 import { THEMES, applyTheme, getRoleDefaultTheme, saveTheme, themeById } from "../lib/theme";
 import type { ThemeId, ThemePersistence } from "../lib/theme";
+import { formatLastChecked, normalizeSiteHealth } from "../lib/health";
+import type { RawHealthCheck } from "../lib/health";
 
 /** One source's failure hides its widget; it never kills the page. */
 async function settled<T>(promise: Promise<T>): Promise<T | null> {
@@ -101,7 +102,7 @@ export function DashboardPage({ timezone, plugins }: { timezone: string; plugins
         health, posts, drafts, comments, approvals, activity, meRes,
         pendingOrders, allOrders, courses, grading, schoolStats, communityStats, mailQueued, mailFailed, analytics,
       ] = await Promise.all([
-        settled(api.get<{ checks: HealthCheck[] }>("/api/site-health")),
+        settled(api.get<{ checks: RawHealthCheck[] }>("/api/site-health")),
         settled(api.get<PostList>("/api/posts?per_page=5")),
         settled(api.get<PostList>("/api/posts?status=draft&per_page=5")),
         settled(api.get<CommentList>("/api/comments?status=pending&per_page=5")),
@@ -123,6 +124,9 @@ export function DashboardPage({ timezone, plugins }: { timezone: string; plugins
         settled(api.getAnalyticsStatus()),
       ]);
       if (cancelled) return;
+      // The API sends pass/fail + detail; normalize once here so
+      // every count on this page reads the real checks.
+      const normalizedHealth = normalizeSiteHealth(health);
       if (health === null) errors.push("Site health");
       if (posts === null) errors.push("Posts");
       if (drafts === null) errors.push("Content queue");
@@ -144,7 +148,8 @@ export function DashboardPage({ timezone, plugins }: { timezone: string; plugins
         pendingCommentTotal: comments?.total ?? null,
         pendingApprovals: approvals?.total ?? null,
         activity: activity?.entries ?? null,
-        health: health?.checks ?? null,
+        health: normalizedHealth?.checks ?? null,
+        healthFetchedAt: normalizedHealth?.fetchedAt ?? null,
         orders: pendingOrders?.orders ?? null,
         orderTotal: allOrders?.total ?? null,
         pendingOrderTotal: pendingOrders?.total ?? null,
@@ -197,6 +202,19 @@ export function DashboardPage({ timezone, plugins }: { timezone: string; plugins
   const attention = data !== null ? attentionItems(data) : [];
   const critical = data?.health?.filter((c) => c.status === "critical").length ?? 0;
   const recommended = data?.health?.filter((c) => c.status === "recommended").length ?? 0;
+  const good = data?.health?.filter((c) => c.status === "good").length ?? 0;
+  // No health claim until the report actually loads — "everything is
+  // healthy" was the old default when the checks had never run.
+  const healthLine =
+    data?.health === null || data?.health === undefined
+      ? null
+      : critical > 0
+        ? `${critical} critical health issue${critical === 1 ? "" : "s"} need${critical === 1 ? "s" : ""} attention.`
+        : recommended > 0
+          ? `Everything is up. ${recommended} recommended health fix${recommended === 1 ? "" : "es"} outstanding.`
+          : data.healthFetchedAt !== null
+            ? `${good} of ${data.health.length} checks passed · ${formatLastChecked(data.healthFetchedAt)}.`
+            : `${good} of ${data.health.length} checks passed.`;
   const addable = layout !== null ? addableWidgets(layout, role, active) : [];
 
   const widgetControls = (id: WidgetId, index: number): React.ReactElement | undefined => {
@@ -242,7 +260,7 @@ export function DashboardPage({ timezone, plugins }: { timezone: string; plugins
         return <MailFailuresWidget queued={data.mailQueued} failed={data.mailFailed} controls={controls} />;
       case "site-health":
         if (data.health === null) return null;
-        return <SiteHealthWidget health={data.health} controls={controls} />;
+        return <SiteHealthWidget health={data.health} fetchedAt={data.healthFetchedAt} controls={controls} />;
       case "analytics":
         if (data.analytics === null) return null;
         return <AnalyticsWidget analytics={data.analytics} controls={controls} />;
@@ -270,11 +288,7 @@ export function DashboardPage({ timezone, plugins }: { timezone: string; plugins
       <div className="page-head">
         <h2>{me !== null ? `Good to see you, ${me.displayName}` : "Dashboard"}</h2>
         <p>
-          {critical > 0
-            ? `${critical} critical health issue${critical === 1 ? "" : "s"} need${critical === 1 ? "s" : ""} attention.`
-            : recommended > 0
-              ? `Everything is up. ${recommended} recommended health fix${recommended === 1 ? "" : "es"} outstanding.`
-              : "Everything is healthy."}{" "}
+          {healthLine !== null ? <>{healthLine} </> : null}
           {attention.length > 0 ? `${attention.length} thing${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} your eye.` : ""}
         </p>
       </div>

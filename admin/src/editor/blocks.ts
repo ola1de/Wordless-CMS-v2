@@ -3,8 +3,9 @@
  *
  * Supported blocks (lossless round-trip): paragraph, heading (h2/h3),
  * list (ordered/unordered), quote, image (by attachment id), code,
- * separator. Any other `wp:*` block — and any HTML that is not inside a
- * block comment — is kept as a `raw` block: it is preserved verbatim on
+ * separator, poll (by poll id — the Polls plugin renders it). Any
+ * other `wp:*` block — and any HTML that is not inside a block
+ * comment — is kept as a `raw` block: it is preserved verbatim on
  * serialize and is editable as HTML source, never dropped.
  *
  * Inline formatting inside paragraph/heading/list/quote text is kept as
@@ -20,6 +21,7 @@ export type BlockType =
   | "image"
   | "code"
   | "separator"
+  | "poll"
   | "raw";
 
 export interface Block {
@@ -41,6 +43,8 @@ export interface Block {
   code?: string;
   /** Quote citation. */
   cite?: string;
+  /** Poll: the poll's id (0 when unknown). */
+  pollId?: number;
   /** Raw block: verbatim HTML, including its block comments. */
   raw?: string;
 }
@@ -196,6 +200,14 @@ function toBlock(name: string, attrs: Record<string, unknown>, inner: string, ve
     }
     case "separator":
       return makeBlock({ type: "separator" });
+    case "poll": {
+      // `<!-- wp:poll {"pollId":12} /-->` — the number is the poll.
+      // A missing or non-numeric id stays a raw block, so a bad
+      // paste is never silently turned into a poll.
+      const id = typeof attrs.pollId === "number" ? attrs.pollId : 0;
+      if (id <= 0) return makeBlock({ type: "raw", raw: verbatim });
+      return makeBlock({ type: "poll", pollId: id });
+    }
     default:
       return makeBlock({ type: "raw", raw: verbatim });
   }
@@ -313,6 +325,8 @@ function serializeBlock(block: Block): string {
       return `<!-- wp:code -->\n<pre class="wp-block-code"><code>${escapeHtml(block.code ?? "")}</code></pre>\n<!-- /wp:code -->`;
     case "separator":
       return `<!-- wp:separator -->\n<hr class="wp-block-separator has-alpha-channel-opacity"/>\n<!-- /wp:separator -->`;
+    case "poll":
+      return `<!-- wp:poll {"pollId":${block.pollId ?? 0}} /-->`;
     case "raw":
       return block.raw ?? "";
   }

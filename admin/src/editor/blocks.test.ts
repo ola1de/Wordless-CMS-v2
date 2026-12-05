@@ -116,4 +116,23 @@ describe("block parse/serialize round-trip", () => {
     expect(blocks[0]?.items).toEqual(["One"]);
     expect(serializeBlocks(blocks)).toContain('{"ordered":true}');
   });
+
+  it("parses a poll block by id and round-trips it", () => {
+    const blocks = parseBlocks(
+      `<!-- wp:paragraph -->\n<p>Before</p>\n<!-- /wp:paragraph -->\n<!-- wp:poll {"pollId":12} /-->\n<!-- wp:paragraph -->\n<p>After</p>\n<!-- /wp:paragraph -->`,
+    );
+    expect(blocks).toHaveLength(3);
+    expect(blocks[1]?.type).toBe("poll");
+    expect(blocks[1]?.pollId).toBe(12);
+    const out = serializeBlocks(blocks);
+    expect(out).toContain('<!-- wp:poll {"pollId":12} /-->');
+    expect(parseBlocks(out)[1]?.type).toBe("poll");
+  });
+
+  it("keeps a poll block without a usable id as raw, never inventing one", () => {
+    const blocks = parseBlocks(`<!-- wp:poll {} /-->`);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.type).toBe("raw");
+    expect(serializeBlocks(blocks)).toContain("<!-- wp:poll {} /-->");
+  });
 });

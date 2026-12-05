@@ -9,12 +9,35 @@
  * via the API; the server-side preview token renders the public site
  * with unsaved overrides in an iframe.
  *
+ * Theme settings (03 §5): when the active theme declares a
+ * `wordless.customizer` schema, its settings render as typed
+ * controls (colour, font, select, range, toggle) driven by that
+ * schema — applied through the same mapping as the Rust
+ * `apply_schema_setting` (`admin/src/lib/themeCustomizer.ts`), so
+ * the admin and the server agree. Each installed theme also has a
+ * Preview card (palette, layouts, widget areas, suite slots) that
+ * shows what the theme ships without activating it — cross-theme
+ * iframe preview is not possible (preview tokens apply to the active
+ * theme only), so the card previews the theme's tokens and structure
+ * instead. The active theme's widget areas are listed with a link to
+ * the Layout editor, where they are filled.
+ *
  * Full site-template editing is out of scope — templates are edited
  * by importing a new theme version.
  */
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { ThemeDetail, ThemeRecord, ThemeVariation } from "../lib/types";
+import {
+  applyCustomizerSetting,
+  customizerSettingValue,
+  parseCustomizerSchema,
+  themePurpose,
+  themeSuiteSlots,
+  themeWidgetAreas,
+  validateCustomizerSchema,
+  type CustomizerSetting,
+} from "../lib/themeCustomizer";
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton, Toggle } from "../components/elements";
 import { LayoutDiagram } from "../components/LayoutDiagram";
 import type { HeaderFooterConfig, LayoutsResponse } from "../lib/layouts";
@@ -148,6 +171,119 @@ function PresetList({ title, rows, valueField, valueLabel, onChange }: PresetLis
   );
 }
 
+/** One schema-driven settings section (03 §5): typed controls for the
+ *  theme's declared `wordless.customizer` settings, grouped by the
+ *  schema's own `section`. Values come from `customizerSettingValue`
+ *  (the current effective settings) and changes go through
+ *  `onApply`, which applies the Rust mapping — the raw palette /
+ *  font / spacing lists below stay as the escape hatch. */
+function ThemeSettingsCard({
+  schema,
+  settings,
+  fontStacks,
+  onApply,
+}: {
+  schema: CustomizerSetting[];
+  settings: Settings;
+  fontStacks: string[];
+  onApply: (key: string, value: unknown) => void;
+}): React.ReactElement {
+  const groups: Array<{ section: string; settings: CustomizerSetting[] }> = [];
+  for (const s of schema) {
+    const section = s.section ?? "Settings";
+    const group = groups.find((g) => g.section === section);
+    if (group) group.settings.push(s);
+    else groups.push({ section, settings: [s] });
+  }
+  return (
+    <>
+      {groups.map((group) => (
+        <Card key={group.section} title={group.section} sub="Declared by this theme — these are the settings the theme is built to honour.">
+          {group.settings.map((s) => {
+            const value = customizerSettingValue(settings, s.key, s.default);
+            if (s.type === "color") {
+              const hex = typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000";
+              return (
+                <div key={s.key} className="field">
+                  <label htmlFor={`schema-${s.key}`}>{s.label}</label>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input
+                      id={`schema-${s.key}`}
+                      type="color"
+                      value={hex}
+                      onChange={(e) => onApply(s.key, e.target.value)}
+                      aria-label={s.label}
+                    />
+                    <Input
+                      label={`${s.label} (hex)`}
+                      value={hex}
+                      onChange={(e) => onApply(s.key, e.target.value)}
+                    />
+                  </div>
+                  {s.help !== undefined ? <span className="hint">{s.help}</span> : null}
+                </div>
+              );
+            }
+            if (s.type === "font") {
+              const stack = typeof value === "string" ? value : "";
+              const options = fontStacks.includes(stack) ? fontStacks : [stack, ...fontStacks].filter((x) => x !== "");
+              return (
+                <Select key={s.key} label={s.label} value={stack} hint={s.help} onChange={(e) => onApply(s.key, e.target.value)}>
+                  {options.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </Select>
+              );
+            }
+            if (s.type === "select") {
+              return (
+                <Select key={s.key} label={s.label} value={typeof value === "string" ? value : String(s.default ?? "")} hint={s.help} onChange={(e) => onApply(s.key, e.target.value)}>
+                  {(s.options ?? []).map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </Select>
+              );
+            }
+            if (s.type === "range") {
+              const num = typeof value === "number" ? value : typeof s.default === "number" ? s.default : s.min ?? 0;
+              return (
+                <div key={s.key} className="field">
+                  <label htmlFor={`schema-${s.key}`}>{s.label} — {num}px</label>
+                  <input
+                    id={`schema-${s.key}`}
+                    type="range"
+                    min={s.min}
+                    max={s.max}
+                    step={s.step ?? 1}
+                    value={num}
+                    onChange={(e) => onApply(s.key, Number(e.target.value))}
+                    aria-label={s.label}
+                  />
+                  {s.help !== undefined ? <span className="hint">{s.help}</span> : null}
+                </div>
+              );
+            }
+            if (s.type === "boolean") {
+              return (
+                <Toggle key={s.key} label={s.label} checked={value === true} onChange={(checked) => onApply(s.key, checked)} />
+              );
+            }
+            return (
+              <Input
+                key={s.key}
+                label={s.label}
+                value={typeof value === "string" || typeof value === "number" ? String(value) : ""}
+                hint={s.help}
+                onChange={(e) => onApply(s.key, s.type === "number" ? Number(e.target.value) : e.target.value)}
+              />
+            );
+          })}
+        </Card>
+      ))}
+    </>
+  );
+}
+
 export function ThemeEditorPage(): React.ReactElement {
   const [themes, setThemes] = useState<ThemeRecord[] | null>(null);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
@@ -166,6 +302,10 @@ export function ThemeEditorPage(): React.ReactElement {
   const [layouts, setLayouts] = useState<LayoutsResponse | null>(null);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig | null>(null);
   const [hfSaving, setHfSaving] = useState(false);
+  // Per-theme preview (03 §5): the detail of the theme being previewed
+  // from the list — tokens, layouts and widget areas, without activating.
+  const [previewTheme, setPreviewTheme] = useState<ThemeDetail | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const load = async (): Promise<void> => {
@@ -249,6 +389,23 @@ export function ThemeEditorPage(): React.ReactElement {
       setError(err instanceof Error ? err.message : "Activation failed.");
     } finally {
       setWorking(false);
+    }
+  };
+
+  const doPreviewTheme = async (slug: string): Promise<void> => {
+    if (previewTheme?.slug === slug) {
+      setPreviewTheme(null);
+      return;
+    }
+    setError(null);
+    setPreviewLoading(true);
+    try {
+      const det = await api.getTheme(slug);
+      setPreviewTheme(det);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Preview failed.");
+    } finally {
+      setPreviewLoading(false);
     }
   };
 
@@ -393,6 +550,26 @@ export function ThemeEditorPage(): React.ReactElement {
   const buttonBg = getNested(settings, ["styles", "blocks", "core/button", "color", "background"]) || primary;
   const buttonText = getNested(settings, ["styles", "blocks", "core/button", "color", "text"]) || "#ffffff";
 
+  // Theme settings schema (03 §5): the active theme's declared
+  // customizer settings, plus any validation issues to surface.
+  const schema = detail !== null ? parseCustomizerSchema(detail.themeJson) : [];
+  const rawSchema =
+    detail !== null && isRecord(detail.themeJson) && isRecord(detail.themeJson.wordless) && Array.isArray(detail.themeJson.wordless.customizer)
+      ? detail.themeJson.wordless.customizer
+      : null;
+  const schemaIssues = rawSchema === null ? [] : validateCustomizerSchema(rawSchema);
+  const fontStacks = [...new Set([
+    ...listOf(settings, "typography", "fontFamilies").map((r) => str(r.fontFamily)).filter((s) => s !== ""),
+    ...schema.filter((s) => s.type === "font").map((s) => (typeof s.default === "string" ? s.default : "")).filter((s) => s !== ""),
+  ])];
+  const applySchema = (key: string, value: unknown): void => {
+    try {
+      setSettings(applyCustomizerSetting(settings, key, value));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid value.");
+    }
+  };
+
   return (
     <div>
       {error !== null ? <Alert tone="err" title="Themes" onDismiss={() => setError(null)}>{error}</Alert> : null}
@@ -421,6 +598,7 @@ export function ThemeEditorPage(): React.ReactElement {
                   {conversion !== null ? <span className="hint">Auto-convert on import — PHP: {conversion.converted} converted · {conversion.partial} partial · {conversion.blocked} blocked; settings carried over: {conversion.settingsCarried}. Converted code is stored, never executed.</span> : null}
                 </span>
                 <span className="actions">
+                  <Button size="small" disabled={working || previewLoading} onClick={() => void doPreviewTheme(t.slug)}>{previewTheme?.slug === t.slug ? "Hide preview" : "Preview"}</Button>
                   {t.status !== "active" ? <Button size="small" variant="primary" disabled={working} onClick={() => void doActivate(t.slug)}>Activate</Button> : null}
                   {t.status !== "active" && t.slug !== "wordless-default" ? <Button size="small" variant="danger" disabled={working} onClick={() => void doDelete(t.slug)}>Delete</Button> : null}
                   {t.slug === "wordless-default" && t.status === "active" ? <span className="muted">Built-in default — cannot be deleted.</span> : null}
@@ -430,6 +608,48 @@ export function ThemeEditorPage(): React.ReactElement {
           })}
         </Card>
       )}
+
+      {previewTheme !== null ? (
+        <Card
+          title={`Preview — ${previewTheme.name}`}
+          sub={`${themePurpose(previewTheme.slug)} Cross-theme iframe preview is not possible (preview tokens apply to the active theme only), so this shows what the theme ships: its tokens, layouts and widget areas. Activate it to see it on the live site.`}
+        >
+          <div className="palette-dots" aria-label={`${previewTheme.name} palette`}>
+            {listOf(
+              (isRecord(previewTheme.themeJson) && isRecord(previewTheme.themeJson.settings)
+                ? (previewTheme.themeJson.settings as Settings)
+                : {}) as Settings,
+              "color",
+              "palette",
+            ).map((row) => (
+              <span key={str(row.slug)} className="palette-dot" style={{ background: str(row.color) }} title={`${str(row.slug)}: ${str(row.color)}`} />
+            ))}
+          </div>
+          <p className="muted">
+            Layouts: {(() => {
+              const wl = isRecord(previewTheme.themeJson) ? (previewTheme.themeJson.wordless as Record<string, unknown> | undefined) : undefined;
+              const lays = Array.isArray(wl?.layouts) ? (wl.layouts as Array<Record<string, unknown>>) : [];
+              return lays.length === 0 ? "none declared (kernel defaults)" : `${lays.length} — ${lays.map((l) => str(l.slug)).join(", ")}`;
+            })()}
+          </p>
+          {themeWidgetAreas(previewTheme.themeJson).map((area) => (
+            <p key={area.region} className="muted">
+              <strong>{area.region}:</strong> {area.declared ? (area.areas.join(", ") || "no areas") : "not declared by this theme"}
+            </p>
+          ))}
+          {themeSuiteSlots(previewTheme.themeJson).map((slot) => (
+            <p key={slot.suite} className="muted">
+              <strong>{slot.suite}:</strong> {slot.templates.join(", ")} {slot.areas.length > 0 ? `(${slot.areas.join(", ")})` : ""}
+            </p>
+          ))}
+          <div className="actions">
+            {previewTheme.status !== "active" ? (
+              <Button variant="primary" disabled={working} onClick={() => void doActivate(previewTheme.slug)}>Activate {previewTheme.name}</Button>
+            ) : null}
+            <Button variant="ghost" onClick={() => setPreviewTheme(null)}>Close preview</Button>
+          </div>
+        </Card>
+      ) : null}
 
       <h2>Layouts</h2>
       <p className="hint">Every theme declares its layouts — the arrangements of header, hero, content, sidebar and footer a page can use. The diagrams below are generated from the declared layouts. Plugin layouts appear when their plugin is active; a fallback layout is used (and labelled) when the theme has none for that kind.</p>
@@ -458,6 +678,34 @@ export function ThemeEditorPage(): React.ReactElement {
             </Card>
           ))}
         </>
+      )}
+
+      <h2>Widget areas</h2>
+      <p className="hint">The widget areas the active theme declares (contract 03 §4) — the places widgets and gadgets can go. A region the theme does not declare has no sidebar there. Fill these areas in the Layout editor; suite areas (course list, featured products, member directory) render only while their plugin is active.</p>
+      {detail === null ? (
+        <p className="muted">Load an active theme to see its widget areas.</p>
+      ) : (
+        <Card title={`Widget areas — ${active?.name ?? activeSlug ?? ""}`}>
+          {themeWidgetAreas(detail.themeJson).map((area) => (
+            <div key={area.region} className="theme-row">
+              <span className="action-body">
+                <strong>{area.region}</strong>{" "}
+                <span className="muted">{area.declared ? (area.areas.join(", ") || "declared, no areas") : "Not declared by this theme — no sidebar here."}</span>
+              </span>
+            </div>
+          ))}
+          {themeSuiteSlots(detail.themeJson).map((slot) => (
+            <div key={slot.suite} className="theme-row">
+              <span className="action-body">
+                <strong>{slot.suite} suite</strong>{" "}
+                <span className="muted">templates {slot.templates.join(", ")}{slot.areas.length > 0 ? ` · areas ${slot.areas.join(", ")}` : ""}</span>
+              </span>
+            </div>
+          ))}
+          <div className="actions">
+            <Button variant="primary" icon="external" onClick={() => { window.location.hash = "#/layout-editor"; }}>Open the Layout editor</Button>
+          </div>
+        </Card>
       )}
 
       <h2>Header &amp; footer</h2>
@@ -591,6 +839,15 @@ export function ThemeEditorPage(): React.ReactElement {
                 ))}
               </div>
             </Card>
+
+            {schema.length > 0 ? (
+              <>
+                {schemaIssues.length > 0 ? (
+                  <Alert tone="warn">This theme&apos;s customizer schema has {schemaIssues.length} issue(s): {schemaIssues.join("; ")} — the controls below still work, but the theme should be fixed.</Alert>
+                ) : null}
+                <ThemeSettingsCard schema={schema} settings={settings} fontStacks={fontStacks} onApply={applySchema} />
+              </>
+            ) : null}
 
             <PresetList title="Colour palette" rows={listOf(settings, "color", "palette")} valueField="color" valueLabel="#rrggbb" onChange={(rows) => setSettings(setList(settings, "color", "palette", rows))} />
             <PresetList title="Font sizes" rows={listOf(settings, "typography", "fontSizes")} valueField="size" valueLabel="Size (e.g. 1.25rem)" onChange={(rows) => setSettings(setList(settings, "typography", "fontSizes", rows))} />

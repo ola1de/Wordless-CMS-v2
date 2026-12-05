@@ -10,6 +10,7 @@
  */
 import type { ReactNode } from "react";
 import { formatDateTime } from "../lib/format";
+import { formatLastChecked, summarizeHealth } from "../lib/health";
 import type { AttentionItem, QuickAction } from "../lib/dashboard";
 import type {
   ActivityItem,
@@ -407,35 +408,54 @@ export function MailFailuresWidget({
 
 export function SiteHealthWidget({
   health,
+  fetchedAt,
   controls,
 }: {
   health: HealthCheck[];
+  /** When the report was fetched — shown so "all clear" is a real
+   *  reading, not a permanent default. */
+  fetchedAt?: number | null;
   controls?: ReactNode;
 }): React.ReactElement {
-  const critical = health.filter((c) => c.status === "critical").length;
+  const summary = summarizeHealth(health);
+  const { critical, failing } = summary;
   const recommended = health.filter((c) => c.status === "recommended").length;
+  const checkedLine = fetchedAt !== null && fetchedAt !== undefined ? formatLastChecked(fetchedAt) : null;
   return (
     <WidgetCard
       title="Site health"
-      sub={critical > 0 ? `${critical} critical, ${recommended} recommended.` : recommended > 0 ? `${recommended} recommended fix${recommended === 1 ? "" : "es"} outstanding.` : "Everything is healthy."}
+      sub={
+        critical > 0
+          ? `${critical} critical, ${recommended} recommended.`
+          : recommended > 0
+            ? `${recommended} recommended fix${recommended === 1 ? "" : "es"} outstanding.`
+            : checkedLine !== null
+              ? `${summary.passing} of ${summary.total} checks passed · ${checkedLine}.`
+              : `${summary.passing} of ${summary.total} checks passed.`
+      }
       controls={controls}
     >
-      {critical === 0 && recommended === 0 ? (
-        <EmptyState icon="checkCircle" title="Everything is healthy" description="No critical or recommended health issues on this site." />
+      {failing.length === 0 ? (
+        <EmptyState
+          icon="checkCircle"
+          title={`${summary.passing} of ${summary.total} checks passed`}
+          description={
+            checkedLine !== null
+              ? `Nothing needs attention right now — ${checkedLine}.`
+              : "No critical or recommended health issues on this site."
+          }
+        />
       ) : (
         <ul className="row-list">
-          {health
-            .filter((c) => c.status !== "good")
-            .slice(0, 5)
-            .map((c) => (
-              <li key={c.name}>
-                <span>
-                  {c.status === "critical" ? "Critical: " : "Recommended: "}
-                  {c.name}
-                </span>
-                <span className="muted">{c.message}</span>
-              </li>
-            ))}
+          {failing.slice(0, 5).map((c) => (
+            <li key={c.name}>
+              <span>
+                {c.status === "critical" ? "Critical: " : "Recommended: "}
+                {c.name}
+              </span>
+              <span className="muted">{c.message}</span>
+            </li>
+          ))}
         </ul>
       )}
       <div className="actions" style={{ marginTop: 12 }}>

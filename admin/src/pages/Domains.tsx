@@ -71,17 +71,20 @@ export function DomainsPage({ siteId }: { siteId: number }): React.ReactElement 
   const [renameLabel, setRenameLabel] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
+  // 15s ceiling with one retry (see lib/api.ts): a stalled call
+  // surfaces an error with a Retry button instead of leaving this
+  // page on its skeleton forever.
   const load = useCallback(async () => {
+    setError(null);
     try {
-      setData(await api.listDomains(siteId));
-      setError(null);
+      setData(await api.listDomains(siteId, { timeoutMs: 15_000 }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load domains.");
     }
     // Network list: only network admins see it; anyone else gets a
     // 403 and the section simply stays hidden.
     try {
-      setAllDomains(await api.listAllDomains());
+      setAllDomains(await api.listAllDomains({ timeoutMs: 15_000 }));
     } catch {
       setAllDomains(null);
     }
@@ -228,6 +231,19 @@ export function DomainsPage({ siteId }: { siteId: number }): React.ReactElement 
 
   if (data === null && error === null) {
     return <Skeleton height={220} label="Loading domains" />;
+  }
+
+  if (data === null) {
+    return (
+      <div>
+        <Alert tone="err" title="Domains couldn't load" onDismiss={() => setError(null)}>
+          {error ?? "Failed to load domains."} Nothing was changed — try again.
+        </Alert>
+        <Button variant="primary" onClick={() => void load()}>
+          Try again
+        </Button>
+      </div>
+    );
   }
 
   const domains = data?.domains ?? [];

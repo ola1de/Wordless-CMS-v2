@@ -133,6 +133,7 @@ use wordless_seo_core::head::{build_page_seo, Breadcrumb, PageKind, PageSeoConte
 use wordless_seo_core::meta::get_post_seo;
 use wordless_themes::customizer::{
     create_preview, delete_variation, get_variation, resolve_variation, save_variation,
+    sidebar_position_default,
 };
 use wordless_themes::registry::{
     activate_theme, delete_theme, ensure_default_theme, get_active_stylesheet,
@@ -592,34 +593,41 @@ pub(crate) async fn render_opts(ctx: &Ctx) -> RenderOptions {
         .await
         .ok()
         .flatten();
-    let theme =
-        match ctx.media.clone() {
-            Some(store) => {
-                let loaded =
-                    match load_active_theme(ctx.db.as_ref(), ctx.site_id, store.as_ref(), variation.as_ref())
+    let loaded = match ctx.media.clone() {
+        Some(store) => {
+            match load_active_theme(ctx.db.as_ref(), ctx.site_id, store.as_ref(), variation.as_ref()).await {
+                Ok(l) => Some(l),
+                Err(_) => {
+                    // The default theme row may not exist yet (fresh
+                    // install): create it once and retry, then give up
+                    // to the M2 layout.
+                    let _ = ensure_default_theme(ctx.db.as_ref()).await;
+                    load_active_theme(ctx.db.as_ref(), ctx.site_id, store.as_ref(), variation.as_ref())
                         .await
-                    {
-                        Ok(l) => Some(l),
-                        Err(_) => {
-                            // The default theme row may not exist yet (fresh
-                            // install): create it once and retry, then give up
-                            // to the M2 layout.
-                            let _ = ensure_default_theme(ctx.db.as_ref()).await;
-                            load_active_theme(ctx.db.as_ref(), ctx.site_id, store.as_ref(), variation.as_ref())
-                                .await
-                                .ok()
-                        }
-                    };
-                loaded.map(|l| ThemeView {
-                    kind: l.record.kind.clone(),
-                    files: l.files.into_iter().collect::<BTreeMap<String, String>>(),
-                    stylesheet_hash: l.stylesheet_hash.clone(),
-                })
+                        .ok()
+                }
             }
-            None => None,
-        };
+        }
+        None => None,
+    };
+    // Theme pack: the active theme's customizer sidebar_position is
+    // the site-wide default sidebar side for layout resolution — the
+    // saved variation wins over the theme.json default, and a page's
+    // stored _wl_layout choice still wins over both (contract 05 §5;
+    // wordless-render applies it in resolve_page_layout).
+    let theme_sidebar_default = loaded
+        .as_ref()
+        .and_then(|l| l.parsed.as_ref())
+        .and_then(|parsed| sidebar_position_default(&parsed.theme, variation.as_ref()))
+        .and_then(|pos| wordless_layouts::SidebarSide::parse(&pos));
+    let theme = loaded.map(|l| ThemeView {
+        kind: l.record.kind.clone(),
+        files: l.files.into_iter().collect::<BTreeMap<String, String>>(),
+        stylesheet_hash: l.stylesheet_hash.clone(),
+    });
     RenderOptions {
         theme,
+        theme_sidebar_default,
         seo: None,
         preview_token,
         // Split (2026-11-20): Elementor rendering goes through the
@@ -646,7 +654,26 @@ pub(crate) async fn render_opts(ctx: &Ctx) -> RenderOptions {
         // that renders a plugin kind (e.g. the product page sets the
         // Market fallback); the default is none.
         plugin_fallback_template: None,
+        // Ads (docs/v3/10-ads-contract.md §3, §5): the request's ad
+        // context — settings + enabled units, loaded best-effort
+        // only while the plugin is active (inactive = zero queries).
+        // The visitor's consent comes from the `wl_consent` cookie;
+        // unknown means "not decided yet" and tracking units render
+        // deferred. `render_post_page` filters this further per post.
+        ads: load_ads_context(ctx).await,
     }
+}
+
+/// Load the site-wide ads context for one public render, or `None`
+/// when the plugin is inactive or nothing is configured.
+async fn load_ads_context(ctx: &Ctx) -> Option<wordless_ads::AdsPageContext> {
+    if !crate::routes_np::plugin_active(ctx.db.as_ref(), ctx.site_id, "ads").await {
+        return None;
+    }
+    let consent = wordless_ads::ConsentState::from_cookie_header(ctx.header("cookie"));
+    wordless_ads::context::load_ads_context(ctx.db.as_ref(), ctx.site_id, None, "", consent)
+        .await
+        .ok()
 }
 
 /// Attach a precomputed SEO head to `opts` (best-effort: on any error
@@ -698,6 +725,23 @@ async fn render_post_page(ctx: &Ctx, post: &CmsPost) -> HandlerResult {
         post.content = crate::routes_np::paywall_content(&post.excerpt, &decision);
     }
     let mut opts = render_opts(ctx).await;
+    // Ads (docs/v3/10-ads-contract.md §3, §7): filter the site-wide
+    // context for this post — `show_on` (posts / pages) and the
+    // post's own `_wl_ads` choice. Best-effort: a failure leaves the
+    // site-wide context in place rather than failing the page.
+    if let Some(ads) = opts.ads.take() {
+        let kind = if post.post_type == "page" { "page" } else { "post" };
+        opts.ads = Some(
+            wordless_ads::context::filter_context_for_post(
+                ctx.db.as_ref(),
+                ctx.site_id,
+                post.id,
+                kind,
+                ads,
+            )
+            .await,
+        );
+    }
     // Layouts (05 §5): the page's stored `_wl_layout` choice. An
     // invalid value is ignored at resolve time, never a 500.
     opts.layout_choice = get_post_meta(
@@ -4102,6 +4146,15 @@ pub fn build_router() -> Router<Ctx> {
     // New-plugins builder #1 (Newsletter / Forms / Events) — routes
     // in `routes_newplugins.rs`, gated per plugin by activation.
     crate::routes_newplugins::register_newplugins_routes(&mut router);
+
+    // Polls (Package B) — the inbuilt Poll gadget, routes in
+    // `routes_polls.rs`, gated by Polls activation.
+    crate::routes_polls::register_polls_routes(&mut router);
+
+    // Shared sign-in / registration pages for the suite frontends
+    // (`/login`, `/register`, `/logout`) live in
+    // `routes_auth_pages.rs`.
+    crate::routes_auth_pages::register_auth_page_routes(&mut router);
 
     // P7 + P8 + P9 routes (social, WooCommerce, school) moved to
     // their own Workers in the 2026-11-20 size remedy. The routes are

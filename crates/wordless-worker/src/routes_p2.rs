@@ -43,7 +43,7 @@ use crate::context::Ctx;
 use crate::routes::{ok, ok_json, parse_id};
 
 /// The seven first-party slugs, in dashboard order.
-const FIRST_PARTY_ORDER: [&str; 10] = ["writer", "edu", "market", "socio", "seo", "membership", "analytics", "newsletter", "forms", "events"];
+const FIRST_PARTY_ORDER: [&str; 11] = ["writer", "edu", "market", "socio", "seo", "membership", "analytics", "newsletter", "forms", "events", "ads"];
 
 /// One plugin's admin payload: manifest facts + per-site activation
 /// state + the approval summary the owner reviews before activating.
@@ -269,6 +269,25 @@ pub fn register_p2_routes(router: &mut Router<Ctx>) {
                     0,
                 )
                 .await;
+                // Polls: activation registers the `poll` Builder
+                // element, so it appears in the palette while Polls
+                // is active. The palette gate hides it again on
+                // deactivation (the row stays, the extension status
+                // stops being `loaded`), so no deactivation hook is
+                // needed. Best-effort: a registration failure never
+                // fails the activation.
+                if slug == "polls" {
+                    let _ = wordless_builder::register_widget(
+                        ctx.db.as_ref(),
+                        "polls",
+                        wordless_polls::POLL_TYPE,
+                        wordless_polls::POLL_WIDGET_LABEL,
+                        wordless_polls::POLL_WIDGET_ICON,
+                        wordless_polls::POLL_WIDGET_DESCRIPTION,
+                        wordless_polls::POLL_WIDGET_SCHEMA_JSON,
+                    )
+                    .await;
+                }
                 ok(a, 200)
             })
         },

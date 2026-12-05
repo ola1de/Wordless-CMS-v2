@@ -15,6 +15,9 @@ import type {
   AltTextSuggestion,
   AnalyticsStatus,
   AnalyticsSummary,
+  AdSettings,
+  AdUnit,
+  AdPlacementInventory,
   CalendarPost,
   ChannelStatus,
   EntityRevision,
@@ -115,6 +118,8 @@ import type {
   WordlessForm,
   FormEntry,
   FormField,
+  WordlessPoll,
+  PollResults,
   WordlessEvent,
   EventSlot,
   EventBooking,
@@ -167,26 +172,68 @@ export function setCurrentSite(id: number | null): void {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      ...(currentSiteId !== null ? { "X-Wordless-Site": String(currentSiteId) } : {}),
-      ...(init?.headers ?? {}),
-    },
-    ...init,
-  });
-  let body: Envelope<T>;
-  try {
-    body = (await res.json()) as Envelope<T>;
-  } catch {
-    throw new ApiError(res.status, `Request failed (${res.status}).`);
+import { fetchWithTimeout, isTimeoutError } from "./http";
+
+/** Every API call stops after 15s instead of hanging forever — a
+ *  stalled call surfaces an error the page can show (and, for GETs,
+ *  one retry) rather than an eternal skeleton. Calls that genuinely
+ *  take longer (AI work, sending a campaign, running a conversion)
+ *  pass their own `timeoutMs`. */
+const DEFAULT_TIMEOUT_MS = 15_000;
+const SLOW_TIMEOUT_MS = 120_000;
+
+export interface RequestOptions {
+  timeoutMs?: number;
+}
+
+async function request<T>(path: string, init?: RequestInit, opts?: RequestOptions): Promise<T> {
+  const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const method = init?.method ?? "GET";
+  // GETs are safe to repeat; a write is never retried — the first
+  // attempt may have landed server-side.
+  const attempts = method === "GET" ? 2 : 1;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        path,
+        {
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            ...(currentSiteId !== null ? { "X-Wordless-Site": String(currentSiteId) } : {}),
+            ...(init?.headers ?? {}),
+          },
+          ...init,
+        },
+        timeoutMs,
+      );
+      let body: Envelope<T>;
+      try {
+        body = (await res.json()) as Envelope<T>;
+      } catch {
+        throw new ApiError(res.status, `Request failed (${res.status}).`);
+      }
+      if (!res.ok || !body.ok) {
+        throw new ApiError(res.status, body.error?.message ?? `Request failed (${res.status}).`);
+      }
+      return body.data as T;
+    } catch (err) {
+      lastError = err;
+      // A server answer (ApiError) is final. A dropped connection or
+      // a stall is worth one more try, after a short pause.
+      const retryable = err instanceof TypeError || isTimeoutError(err);
+      if (attempt + 1 < attempts && retryable) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      if (isTimeoutError(err)) {
+        throw new ApiError(0, "The server took too long to answer. Check your connection and try again.");
+      }
+      throw err;
+    }
   }
-  if (!res.ok || !body.ok) {
-    throw new ApiError(res.status, body.error?.message ?? `Request failed (${res.status}).`);
-  }
-  return body.data as T;
+  throw lastError instanceof Error ? lastError : new Error("Request failed.");
 }
 
 export const api = {
@@ -403,7 +450,7 @@ export const api = {
     return request<ConversionJob>("/api/conversion/jobs", {
       method: "POST",
       body: JSON.stringify({ fixture }),
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   async uploadPhpFile(file: File): Promise<ConversionJob> {
     const form = new FormData();
@@ -598,11 +645,11 @@ export const api = {
   /** P2: Domains (Settings > Domains). The site id in the path is the
    *  site being administered; the current site travels in the
    *  X-Wordless-Site header (see request() above). */
-  listDomains(siteId: number): Promise<SiteDomains> {
-    return request<SiteDomains>(`/api/sites/${siteId}/domains`);
+  listDomains(siteId: number, opts?: RequestOptions): Promise<SiteDomains> {
+    return request<SiteDomains>(`/api/sites/${siteId}/domains`, undefined, opts);
   },
-  listAllDomains(): Promise<DomainRecord[]> {
-    return request<DomainRecord[]>("/api/domains");
+  listAllDomains(opts?: RequestOptions): Promise<DomainRecord[]> {
+    return request<DomainRecord[]>("/api/domains", undefined, opts);
   },
   checkSubdomain(siteId: number, label: string): Promise<SubdomainCheck> {
     return request<SubdomainCheck>(`/api/sites/${siteId}/domains/check?label=${encodeURIComponent(label)}`);
@@ -717,7 +764,7 @@ export const api = {
   testAiProvider(id: string): Promise<{ ok: boolean; message: string }> {
     return request<{ ok: boolean; message: string }>(`/api/ai/providers/${encodeURIComponent(id)}/test`, {
       method: "POST",
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   getAiMode(): Promise<AiModeResponse> {
     return request<AiModeResponse>("/api/ai/mode");
@@ -729,7 +776,7 @@ export const api = {
     return request<AgentInfo[]>("/api/ai/agents");
   },
   createAiTask(input: { agent: string; input: string; mode?: AiMode }): Promise<AiTask> {
-    return request<AiTask>("/api/ai/tasks", { method: "POST", body: JSON.stringify(input) });
+    return request<AiTask>("/api/ai/tasks", { method: "POST", body: JSON.stringify(input) }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   listAiTasks(): Promise<AiTaskList> {
     return request<AiTaskList>("/api/ai/tasks");
@@ -757,7 +804,7 @@ export const api = {
     return request<{ deleted: boolean }>(`/api/ai/memory/notes/${id}`, { method: "DELETE" });
   },
   rebuildAiMemory(): Promise<{ facts: number; notes: number }> {
-    return request<{ facts: number; notes: number }>("/api/ai/memory/rebuild", { method: "POST" });
+    return request<{ facts: number; notes: number }>("/api/ai/memory/rebuild", { method: "POST" }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
 
   /** Kernel 3: AI writer assistant inside Writer Studio (outline,
@@ -773,7 +820,7 @@ export const api = {
     return request<WriterAssistResult>("/api/ai/writer/assist", {
       method: "POST",
       body: JSON.stringify({ kind, title, content, focusKeyword: focusKeyword ?? "" }),
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   /** Kernel 3: turn writer output into a draft proposal. It waits
    *  in Command Centre approvals — approving it creates the draft.
@@ -782,7 +829,7 @@ export const api = {
     return request<AiApproval>("/api/ai/writer/propose", {
       method: "POST",
       body: JSON.stringify({ title, content, summary: summary ?? "" }),
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   /** Kernel 3: AI site setup — describe the site, get a starter
    *  plan. Nothing is created until the owner approves the plan. */
@@ -790,7 +837,7 @@ export const api = {
     return request<SiteSetupPlan>("/api/ai/site-setup", {
       method: "POST",
       body: JSON.stringify({ description }),
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   /** Kernel 3: apply an approved site-setup plan. Pages are created
    *  as drafts only; theme and plugin choices are returned for the
@@ -799,7 +846,7 @@ export const api = {
     return request<{ created: unknown[]; theme: string; plugins: string[] }>("/api/ai/site-setup/apply", {
       method: "POST",
       body: JSON.stringify(plan),
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
 
   /** SEO (Milestone 7). */
@@ -1079,7 +1126,7 @@ export const api = {
     return request<MailSendOutcome>("/api/mail/test", {
       method: "POST",
       body: JSON.stringify({ to }),
-    });
+    }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   retryMailDue(): Promise<MailRetryOutcome> {
     return request<MailRetryOutcome>("/api/mail/retry-due", { method: "POST" });
@@ -1114,7 +1161,7 @@ export const api = {
     return request<NewsletterCampaign>("/api/newsletter/campaigns", { method: "POST", body: JSON.stringify(data) });
   },
   sendNewsletterCampaign(id: number): Promise<{ sent: boolean; recipients: number; delivered: number; queued: number; note: string }> {
-    return request(`/api/newsletter/campaigns/${id}/send`, { method: "POST" });
+    return request(`/api/newsletter/campaigns/${id}/send`, { method: "POST" }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   listNewsletterSeries(listId = 0): Promise<{ series: NewsletterSeries[] }> {
     const q = listId > 0 ? `?listId=${listId}` : "";
@@ -1127,7 +1174,7 @@ export const api = {
     return request<{ id: number }>(`/api/newsletter/series/${seriesId}/steps`, { method: "POST", body: JSON.stringify(data) });
   },
   processDueNewsletterSeries(): Promise<{ processed: number; sent: number; skipped: number }> {
-    return request("/api/newsletter/series/process-due", { method: "POST" });
+    return request("/api/newsletter/series/process-due", { method: "POST" }, { timeoutMs: SLOW_TIMEOUT_MS });
   },
   // ---- New-plugins builder #2: Membership / Analytics / Notifications ----
   listMembershipPlans(): Promise<{ plans: MembershipPlan[] }> {
@@ -1154,6 +1201,27 @@ export const api = {
   },
   getAnalyticsSummary(days = 30): Promise<AnalyticsSummary> {
     return request<AnalyticsSummary>(`/api/analytics/summary?days=${days}`);
+  },
+  getAdsSettings(): Promise<AdSettings> {
+    return request<AdSettings>("/api/ads/settings");
+  },
+  saveAdsSettings(patch: Record<string, unknown>): Promise<AdSettings> {
+    return request<AdSettings>("/api/ads/settings", { method: "PUT", body: JSON.stringify(patch) });
+  },
+  listAdUnits(): Promise<AdUnit[]> {
+    return request<AdUnit[]>("/api/ads/units");
+  },
+  createAdUnit(input: Record<string, unknown>): Promise<AdUnit> {
+    return request<AdUnit>("/api/ads/units", { method: "POST", body: JSON.stringify(input) });
+  },
+  updateAdUnit(id: number, patch: Record<string, unknown>): Promise<AdUnit> {
+    return request<AdUnit>(`/api/ads/units/${id}`, { method: "PUT", body: JSON.stringify(patch) });
+  },
+  deleteAdUnit(id: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/ads/units/${id}`, { method: "DELETE" });
+  },
+  getAdsInventory(): Promise<AdPlacementInventory[]> {
+    return request<AdPlacementInventory[]>("/api/ads/inventory");
   },
   listNotifications(): Promise<{ notifications: KernelNotification[]; unread: number }> {
     return request<{ notifications: KernelNotification[]; unread: number }>("/api/notifications");
@@ -1194,6 +1262,30 @@ export const api = {
   },
   deleteFormEntry(entryId: number): Promise<{ deleted: boolean }> {
     return request<{ deleted: boolean }>(`/api/forms/entries/${entryId}`, { method: "DELETE" });
+  },
+  listPolls(): Promise<{ polls: WordlessPoll[] }> {
+    return request<{ polls: WordlessPoll[] }>("/api/polls");
+  },
+  createPoll(data: { question: string; description?: string; choice?: string; status?: string; allowChange?: boolean; resultsVisibility?: string; endsAt?: string | null; options: { label: string; description?: string; imageUrl?: string }[] }): Promise<WordlessPoll> {
+    return request<WordlessPoll>("/api/polls", { method: "POST", body: JSON.stringify(data) });
+  },
+  getPoll(id: number): Promise<WordlessPoll> {
+    return request<WordlessPoll>(`/api/polls/${id}`);
+  },
+  updatePoll(id: number, data: { question?: string; description?: string; choice?: string; status?: string; allowChange?: boolean; resultsVisibility?: string; endsAt?: string | null; options?: { label: string; description?: string; imageUrl?: string }[] }): Promise<WordlessPoll> {
+    return request<WordlessPoll>(`/api/polls/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
+  deletePoll(id: number): Promise<{ deleted: boolean }> {
+    return request<{ deleted: boolean }>(`/api/polls/${id}`, { method: "DELETE" });
+  },
+  getPollResults(id: number): Promise<PollResults> {
+    return request<PollResults>(`/api/polls/${id}/results`);
+  },
+  closePoll(id: number): Promise<WordlessPoll> {
+    return request<WordlessPoll>(`/api/polls/${id}/close`, { method: "POST" });
+  },
+  reopenPoll(id: number): Promise<WordlessPoll> {
+    return request<WordlessPoll>(`/api/polls/${id}/reopen`, { method: "POST" });
   },
   listEvents(): Promise<{ events: WordlessEvent[] }> {
     return request<{ events: WordlessEvent[] }>("/api/events");

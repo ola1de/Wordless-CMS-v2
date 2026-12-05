@@ -225,7 +225,12 @@ export function stripMarkers(text: string): string {
 export function htmlToMarkers(html: string): string {
   let out = html;
   out = out.replace(/<br\s*\/?>/gi, " ");
-  out = out.replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, " ");
+  // Block boundaries are word boundaries on BOTH sides of the tag:
+  // the browser's Enter inside a contentEditable paragraph inserts
+  // an opening <div> (not a closing one), so replacing only the
+  // closer glued the two halves together ("works.Second") on commit.
+  // The whitespace collapse below keeps a lone <p>…</p> exact.
+  out = out.replace(/<\/?(p|div|li|h[1-6]|blockquote)[^>]*>/gi, " ");
   out = inlineHtmlToMarkers(out);
   return decodeEntities(out).replace(/\s+/g, " ").trim();
 }
@@ -248,6 +253,104 @@ function stripTags(html: string): string {
 
 function stripParagraphTags(html: string): string {
   return html.replace(/<\/?p[^>]*>/gi, "");
+}
+
+// ------------------------------------------------------------------
+// Block splitting — Enter in the editor (WordPress behaviour).
+// ------------------------------------------------------------------
+
+export interface SplitFocus {
+  /** Id of the block to put the caret in after the split. */
+  blockId: string;
+  /** List item index to focus, when the caret lands in a list item. */
+  itemIndex?: number;
+}
+
+export interface SplitBlockResult {
+  doc: V3Document;
+  focus: SplitFocus;
+}
+
+/**
+ * Split a text block at the caret: the text before the caret stays in
+ * the block, the text after it becomes a new block below, and the
+ * caret moves into the new block. A heading tail becomes a paragraph
+ * (headings are single-line, and a second H1 would fail validation);
+ * a paragraph or quote tail keeps its type and attributes. Returns
+ * null when the block is not a text block or is not found.
+ */
+export function splitBlockInDocument(
+  doc: V3Document,
+  id: string,
+  before: string,
+  after: string,
+): SplitBlockResult | null {
+  const idx = doc.blocks.findIndex((b) => b.id === id);
+  if (idx < 0) return null;
+  const target = doc.blocks[idx];
+  if (target === undefined) return null;
+  if (target.type !== "paragraph" && target.type !== "heading" && target.type !== "quote") return null;
+  const tailType: DocBlockType = target.type === "heading" ? "paragraph" : target.type;
+  const tail: DocBlock = {
+    id: newDocBlockId(),
+    type: tailType,
+    // A heading tail is a fresh paragraph: its level must not ride
+    // along (an unknown field on a paragraph fails validation).
+    attrs: target.type === "heading" ? {} : { ...target.attrs },
+    content: after,
+  };
+  const blocks = [...doc.blocks];
+  blocks[idx] = {
+    ...target,
+    content: target.type === "heading" ? stripMarkers(before) : before,
+  };
+  blocks.splice(idx + 1, 0, tail);
+  return { doc: { ...doc, blocks }, focus: { blockId: tail.id } };
+}
+
+export interface SplitListItemResult {
+  doc: V3Document;
+  focus: SplitFocus;
+}
+
+/**
+ * Split a list item at the caret (Enter in a list item): the text
+ * after the caret becomes a new item below. Enter on an empty item
+ * leaves the list — the empty item is removed and a new empty
+ * paragraph below takes the caret; when it was the only item, the
+ * list block itself becomes that paragraph.
+ */
+export function splitListItemInDocument(
+  doc: V3Document,
+  id: string,
+  index: number,
+  before: string,
+  after: string,
+): SplitListItemResult | null {
+  const idx = doc.blocks.findIndex((b) => b.id === id);
+  if (idx < 0) return null;
+  const target = doc.blocks[idx];
+  if (target === undefined || target.type !== "list") return null;
+  const items = [...((target.attrs.items as string[] | undefined) ?? [""])];
+  if (index < 0 || index >= items.length) return null;
+  if (before === "" && after === "") {
+    items.splice(index, 1);
+    if (items.length === 0) {
+      const blocks = [...doc.blocks];
+      blocks[idx] = { id: target.id, type: "paragraph", attrs: {}, content: "" };
+      return { doc: { ...doc, blocks }, focus: { blockId: target.id } };
+    }
+    const tail = emptyParagraphBlock();
+    const blocks = [...doc.blocks];
+    blocks[idx] = { ...target, attrs: { ...target.attrs, items } };
+    blocks.splice(idx + 1, 0, tail);
+    return { doc: { ...doc, blocks }, focus: { blockId: tail.id } };
+  }
+  items[index] = before;
+  items.splice(index + 1, 0, after);
+  const blocks = [...doc.blocks];
+  blocks[idx] = { ...target, attrs: { ...target.attrs, items } };
+  return { doc: { ...doc, blocks }, focus: { blockId: target.id, itemIndex: index + 1 } };
 }
 
 // ------------------------------------------------------------------

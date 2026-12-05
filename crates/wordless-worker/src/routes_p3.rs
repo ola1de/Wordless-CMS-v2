@@ -77,6 +77,7 @@ use wordless_integrations::marketplace::{
 };
 use wordless_integrations::registry::list_integrations;
 use wordless_integrations::WorkerHttpClient;
+use wordless_kernel::capabilities::user_can;
 use wordless_kernel::envelope::RouteResponse;
 use wordless_kernel::error::{bad_request, internal_error, not_found, WordlessError};
 use wordless_kernel::router::{read_json_body, RequestContext, RouteOptions, Router};
@@ -87,8 +88,9 @@ use wordless_media::service::get_media_record;
 use wordless_render::blocks::plain_text_excerpt;
 use wordless_render::feeds::site_url;
 use wordless_render::shop::{
-    render_cart_page, render_checkout_result, render_product_page, render_shop,
-    render_test_checkout,
+    list_category_products, render_account_order_page, render_account_page, render_cart_page,
+    render_category_page, render_checkout_result, render_product_page, render_shop,
+    render_test_checkout, render_vendor_page, vendor_stats,
 };
 use wordless_security::security_overview;
 use wordless_seo_core::head::{Breadcrumb, PageKind, ProductSeo};
@@ -2355,6 +2357,219 @@ pub fn register_p3_routes(router: &mut Router<Ctx>) {
                 .await;
                 let rendered =
                     render_checkout_result(ctx.db.as_ref(), ctx.site_id, order.as_ref(), &opts).await?;
+                Ok(html_page(rendered))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    // ------------------------------------------------- suite frontend: Market
+    // Category pages, customer account and the seller dashboard.
+    // Registered BEFORE `/shop/:slug` so the literal segments win.
+    // Every handler starts with the Market gate: an inactive plugin
+    // answers 404 before any shop table is touched.
+    router.get(
+        "/shop/category/:slug",
+        |ctx| {
+            Box::pin(async move {
+                require_market(ctx).await?;
+                let slug = ctx.param("slug").unwrap_or("").to_string();
+                let page = page_param(ctx)?;
+                let Some((category, result)) =
+                    list_category_products(ctx.db.as_ref(), &slug, page, 20).await?
+                else {
+                    return crate::routes::render_not_found_page(ctx).await;
+                };
+                let tagline = get_settings(ctx.db.as_ref(), ctx.site_id)
+                    .await
+                    .map(|s| s.site_tagline)
+                    .unwrap_or_default();
+                let opts = with_seo(
+                    ctx,
+                    render_opts(ctx).await,
+                    PageKind::Page,
+                    category.name.clone(),
+                    tagline,
+                    Some(format!("/shop/category/{}", category.slug)),
+                    None,
+                    vec![
+                        Breadcrumb {
+                            name: "Shop".to_string(),
+                            path: "/shop".to_string(),
+                        },
+                        Breadcrumb {
+                            name: category.name.clone(),
+                            path: format!("/shop/category/{}", category.slug),
+                        },
+                    ],
+                    None,
+                )
+                .await;
+                let rendered = render_category_page(
+                    ctx.db.as_ref(),
+                    ctx.site_id,
+                    &category,
+                    &result,
+                    page,
+                    &opts,
+                )
+                .await?;
+                Ok(html_page(rendered))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/shop/account",
+        |ctx| {
+            Box::pin(async move {
+                require_market(ctx).await?;
+                let Some(user) = ctx.user().cloned() else {
+                    return Ok(see_other_response("/login?next=/shop/account"));
+                };
+                let page = page_param(ctx)?;
+                let tagline = get_settings(ctx.db.as_ref(), ctx.site_id)
+                    .await
+                    .map(|s| s.site_tagline)
+                    .unwrap_or_default();
+                let opts = with_seo(
+                    ctx,
+                    render_opts(ctx).await,
+                    PageKind::Page,
+                    "My account".to_string(),
+                    tagline,
+                    Some("/shop/account".to_string()),
+                    None,
+                    vec![
+                        Breadcrumb {
+                            name: "Shop".to_string(),
+                            path: "/shop".to_string(),
+                        },
+                        Breadcrumb {
+                            name: "My account".to_string(),
+                            path: "/shop/account".to_string(),
+                        },
+                    ],
+                    None,
+                )
+                .await;
+                let rendered = render_account_page(
+                    ctx.db.as_ref(),
+                    ctx.site_id,
+                    &user.email,
+                    &user.display_name,
+                    page,
+                    &opts,
+                )
+                .await?;
+                Ok(html_page(rendered))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/shop/account/orders/:id",
+        |ctx| {
+            Box::pin(async move {
+                require_market(ctx).await?;
+                let Some(user) = ctx.user().cloned() else {
+                    return Ok(see_other_response("/login?next=/shop/account"));
+                };
+                let id = ctx.param("id").unwrap_or("").to_string();
+                // A customer reads only their own order; anyone else
+                // gets the same 404 as a missing order (no leaking).
+                let order = get_order(ctx.db.as_ref(), &id).await?;
+                let allowed = match &order {
+                    Some(o) => {
+                        o.customer_email.eq_ignore_ascii_case(&user.email)
+                            || user_can(&user, "manage_options")
+                    }
+                    None => false,
+                };
+                let Some(order) = order.filter(|_| allowed) else {
+                    return crate::routes::render_not_found_page(ctx).await;
+                };
+                let tagline = get_settings(ctx.db.as_ref(), ctx.site_id)
+                    .await
+                    .map(|s| s.site_tagline)
+                    .unwrap_or_default();
+                let opts = with_seo(
+                    ctx,
+                    render_opts(ctx).await,
+                    PageKind::Page,
+                    format!("Order {}", order.id),
+                    tagline,
+                    Some(format!("/shop/account/orders/{}", order.id)),
+                    None,
+                    vec![
+                        Breadcrumb {
+                            name: "Shop".to_string(),
+                            path: "/shop".to_string(),
+                        },
+                        Breadcrumb {
+                            name: "My account".to_string(),
+                            path: "/shop/account".to_string(),
+                        },
+                    ],
+                    None,
+                )
+                .await;
+                let rendered =
+                    render_account_order_page(ctx.db.as_ref(), ctx.site_id, &order, &opts).await?;
+                Ok(html_page(rendered))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/shop/vendor",
+        |ctx| {
+            Box::pin(async move {
+                require_market(ctx).await?;
+                // The seller dashboard is for whoever can manage shop
+                // content. A signed-out visitor goes to sign in; a
+                // signed-in customer without that capability gets 403.
+                let Some(user) = ctx.user().cloned() else {
+                    return Ok(see_other_response("/login?next=/shop/vendor"));
+                };
+                if !user_can(&user, "edit_posts") {
+                    return Err(WordlessError::new(
+                        "forbidden",
+                        403,
+                        "The seller dashboard is for shop managers.",
+                    ));
+                }
+                let tagline = get_settings(ctx.db.as_ref(), ctx.site_id)
+                    .await
+                    .map(|s| s.site_tagline)
+                    .unwrap_or_default();
+                let opts = with_seo(
+                    ctx,
+                    render_opts(ctx).await,
+                    PageKind::Page,
+                    "Seller dashboard".to_string(),
+                    tagline,
+                    Some("/shop/vendor".to_string()),
+                    None,
+                    vec![
+                        Breadcrumb {
+                            name: "Shop".to_string(),
+                            path: "/shop".to_string(),
+                        },
+                        Breadcrumb {
+                            name: "Seller dashboard".to_string(),
+                            path: "/shop/vendor".to_string(),
+                        },
+                    ],
+                    None,
+                )
+                .await;
+                let stats = vendor_stats(ctx.db.as_ref()).await?;
+                let rendered =
+                    render_vendor_page(ctx.db.as_ref(), ctx.site_id, &stats, &opts).await?;
                 Ok(html_page(rendered))
             })
         },

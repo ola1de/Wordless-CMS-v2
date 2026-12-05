@@ -1,11 +1,16 @@
 /**
  * Site Health (§6.3) — every check with its real status and message,
  * critical first. Stat cards count what the API returned; nothing
- * is summarised away.
+ * is summarised away. The API sends `pass`/`fail` + `detail`
+ * (health.rs); lib/health.ts translates that into the `good` /
+ * `critical` + `message` shape this page renders, and stamps when
+ * the report was fetched so the page can say so honestly.
  */
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { HealthCheck, SiteHealth } from "../lib/types";
+import type { HealthCheck } from "../lib/types";
+import { formatLastChecked, normalizeSiteHealth, summarizeHealth } from "../lib/health";
+import type { NormalizedSiteHealth } from "../lib/health";
 import { Alert, Badge, Card, EmptyState, Skeleton, StatCard, Table } from "../components/elements";
 
 function statusTone(s: string): "teal" | "amber" | "red" | "grey" {
@@ -18,15 +23,15 @@ function statusTone(s: string): "teal" | "amber" | "red" | "grey" {
 const ORDER: Record<string, number> = { critical: 0, recommended: 1, good: 2 };
 
 export function HealthPage(): React.ReactElement {
-  const [checks, setChecks] = useState<HealthCheck[] | null>(null);
+  const [health, setHealth] = useState<NormalizedSiteHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api
-      .get<SiteHealth>("/api/site-health")
+      .get<{ checks: Array<{ name: string; status: string; detail?: string; message?: string }> }>("/api/site-health")
       .then((h) => {
-        if (!cancelled) setChecks(h.checks);
+        if (!cancelled) setHealth(normalizeSiteHealth(h));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load site health.");
@@ -36,10 +41,16 @@ export function HealthPage(): React.ReactElement {
     };
   }, []);
 
-  const critical = checks?.filter((c) => c.status === "critical").length ?? 0;
+  const checks: HealthCheck[] | null = health?.checks ?? null;
+  const summary = checks !== null ? summarizeHealth(checks) : null;
+  const critical = summary?.critical ?? 0;
   const recommended = checks?.filter((c) => c.status === "recommended").length ?? 0;
-  const good = checks?.filter((c) => c.status === "good").length ?? 0;
+  const good = summary?.passing ?? 0;
   const sorted = [...(checks ?? [])].sort((a, b) => (ORDER[a.status] ?? 3) - (ORDER[b.status] ?? 3));
+  const checkedLine =
+    health !== null && checks !== null
+      ? `${good} of ${checks.length} checks passed · ${formatLastChecked(health.fetchedAt)}`
+      : undefined;
 
   return (
     <div>
@@ -57,7 +68,16 @@ export function HealthPage(): React.ReactElement {
           <StatCard label="Checks passing" value={String(good)} icon="checkCircle" />
         </div>
       )}
-      <Card title="Health checks" sub={critical > 0 ? "Fix the critical items first — they can break the site." : "No critical issues."}>
+      <Card
+        title="Health checks"
+        sub={
+          checks === null
+            ? undefined
+            : critical > 0
+              ? `Fix the critical items first — they can break the site. ${checkedLine ?? ""}`
+              : `${checkedLine ?? "No critical issues."}`
+        }
+      >
         {checks === null ? (
           <Skeleton height={180} label="Loading health checks" />
         ) : checks.length === 0 ? (

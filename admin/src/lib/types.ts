@@ -1188,6 +1188,46 @@ export interface FormEntry {
   createdAt: string;
 }
 
+export interface PollOption {
+  id: number;
+  label: string;
+  description: string;
+  imageUrl: string;
+  sortOrder: number;
+  votes: number;
+}
+
+export type PollChoice = "single" | "multiple";
+export type PollStatus = "draft" | "published" | "closed";
+export type PollResultsVisibility = "always" | "after_vote" | "after_close";
+
+export interface WordlessPoll {
+  id: number;
+  question: string;
+  description: string;
+  choice: PollChoice;
+  status: PollStatus;
+  allowChange: boolean;
+  resultsVisibility: PollResultsVisibility;
+  endsAt: string | null;
+  options: PollOption[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PollResultOption {
+  optionId: number;
+  label: string;
+  votes: number;
+  percentage: number;
+}
+
+export interface PollResults {
+  pollId: number;
+  totalBallots: number;
+  options: PollResultOption[];
+}
+
 export interface EventSlot {
   id: number;
   eventId: number;
@@ -2233,6 +2273,56 @@ export interface AnalyticsSummary {
   topPosts: Array<{ postId: number; title: string; views: number }>;
   topProducts: Array<{ productId: number; name: string; views: number }>;
   topReferrers: Array<{ host: string; views: number }>;
+}
+
+/** One ad unit (GET /api/ads/units). JSON keys are snake_case, as
+ *  the Rust structs serialise them; writes send camelCase. */
+export interface AdUnit {
+  id: number;
+  site_id: number;
+  name: string;
+  placement: string;
+  network: string;
+  slot: string;
+  format: string;
+  width: number | null;
+  height: number | null;
+  layout_key: string;
+  custom_code: string;
+  script_url: string;
+  house_image_url: string;
+  house_link_url: string;
+  house_alt: string;
+  after_paragraphs: number | null;
+  every_n: number | null;
+  show_on: string;
+  enabled: boolean;
+  house_clicks: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdSettings {
+  adsense_publisher_id: string;
+  auto_ads: boolean;
+  consent_mode: string;
+  medianet_customer_id: string;
+  ezoic_script_url: string;
+  default_in_content_after: number;
+  default_in_feed_every: number;
+}
+
+export interface AdUnitReporting {
+  unit_id: number;
+  impressions: number | null;
+  clicks: number | null;
+  note: string;
+}
+
+export interface AdPlacementInventory {
+  placement: string;
+  units: AdUnit[];
+  reporting: AdUnitReporting[];
 }
 
 /** One kernel notification (GET /api/notifications). */

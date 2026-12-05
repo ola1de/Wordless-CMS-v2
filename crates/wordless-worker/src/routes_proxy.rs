@@ -16,7 +16,7 @@
 //! The sub-worker enforces the same guards itself from the forwarded
 //! session cookie, so auth is checked twice and can never drift.
 //!
-//! Social: 43 routes. WooCommerce: 47 routes. School: 42 routes.
+//! Social: 54 routes. WooCommerce: 47 routes. School: 106 routes.
 //! SEO: 31 routes.
 
 use wordless_kernel::envelope::RouteResponse;
@@ -90,10 +90,26 @@ const SOCIAL_ROUTES: &[ProxyRoute] = &[
     // P4: the numbers behind the `community` dashboard widget.
     ("GET", "/api/social/dashboard", false, Some("manage_options")),
     ("GET", "/members", false, None),
+    // Suite frontend: Socio — member dashboard, friends, messages,
+    // notifications, posting from the feed. `require_auth: false`
+    // on purpose: the handler itself redirects an anonymous visitor
+    // to /login (a router 401 would be a JSON error on an HTML page).
+    // `/members/me` is registered BEFORE `/members/:id`, or "me"
+    // would match as a member id.
+    ("GET", "/members/me", false, None),
     ("GET", "/members/:id", false, None),
     ("GET", "/groups", false, None),
     ("GET", "/groups/:slug", false, None),
     ("GET", "/activity", false, None),
+    ("GET", "/socio/friends", false, None),
+    ("POST", "/socio/friends/accept", false, None),
+    ("POST", "/socio/friends/decline", false, None),
+    ("GET", "/socio/messages", false, None),
+    ("GET", "/socio/messages/:id", false, None),
+    ("POST", "/socio/messages/:id/send", false, None),
+    ("GET", "/socio/notifications", false, None),
+    ("POST", "/socio/notifications/read-all", false, None),
+    ("POST", "/activity", false, None),
 ];
 
 /// P8 WooCommerce routes (moved to `wordless-woocommerce-worker`).
@@ -551,6 +567,14 @@ const SCHOOL_ROUTES: &[ProxyRoute] = &[
     ("GET", "/school/results/check", false, None),
     ("GET", "/school/report-cards/:studentId", false, None),
     ("GET", "/school/fees/receipts/:reference", false, None),
+    // Suite frontend: Edu — role dashboards. `require_auth: false`
+    // on purpose: the handler itself redirects an anonymous visitor
+    // to /login (a router 401 would be a JSON error on an HTML page).
+    ("GET", "/school/dashboard", false, None),
+    ("GET", "/school/dashboard/student", false, None),
+    ("GET", "/school/dashboard/tutor", false, None),
+    ("GET", "/school/dashboard/parent", false, None),
+    ("GET", "/school/dashboard/admin", false, None),
 ];
 
 /// P10 SEO routes (moved to `wordless-seo-worker`).
@@ -746,5 +770,75 @@ pub fn register_proxy_routes(router: &mut Router<Ctx>) {
                 capability: *capability,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn has(table: &[ProxyRoute], method: &str, path: &str) -> bool {
+        table
+            .iter()
+            .any(|(m, p, _, _)| *m == method && *p == path)
+    }
+
+    #[test]
+    fn suite_frontend_routes_are_proxied_behind_the_plugin_gate() {
+        // Edu dashboards (role pages live in the school Worker; the
+        // main Worker gates + forwards, so an inactive Edu plugin
+        // answers 404 before any school table is touched).
+        for path in [
+            "/school/dashboard",
+            "/school/dashboard/student",
+            "/school/dashboard/tutor",
+            "/school/dashboard/parent",
+            "/school/dashboard/admin",
+        ] {
+            assert!(has(SCHOOL_ROUTES, "GET", path), "{path} missing from SCHOOL_ROUTES");
+        }
+        // Socio frontend: the member dashboard lives under the
+        // grandfathered /members prefix; the rest under /socio/
+        // (contract 02 §4.1: new routes use /<slug>/).
+        for (method, path) in [
+            ("GET", "/members/me"),
+            ("GET", "/socio/friends"),
+            ("POST", "/socio/friends/accept"),
+            ("POST", "/socio/friends/decline"),
+            ("GET", "/socio/messages"),
+            ("GET", "/socio/messages/:id"),
+            ("POST", "/socio/messages/:id/send"),
+            ("GET", "/socio/notifications"),
+            ("POST", "/socio/notifications/read-all"),
+            ("POST", "/activity"),
+        ] {
+            assert!(has(SOCIAL_ROUTES, method, path), "{method} {path} missing from SOCIAL_ROUTES");
+        }
+        // The frontend pages take `require_auth: false` so the
+        // sub-worker can redirect an anonymous visitor to /login
+        // instead of answering a JSON 401 on an HTML page.
+        for (method, path) in [
+            ("GET", "/school/dashboard"),
+            ("GET", "/members/me"),
+            ("GET", "/socio/friends"),
+        ] {
+            let table = if path.starts_with("/school") { SCHOOL_ROUTES } else { SOCIAL_ROUTES };
+            let entry = table
+                .iter()
+                .find(|(m, p, _, _)| *m == method && *p == path)
+                .unwrap();
+            assert!(!entry.2, "{method} {path} must not require auth at the router");
+        }
+        // `/members/me` precedes `/members/:id`: the router returns
+        // the first match, so "me" must not be read as a member id.
+        let me_at = SOCIAL_ROUTES
+            .iter()
+            .position(|(_, p, _, _)| *p == "/members/me")
+            .unwrap();
+        let id_at = SOCIAL_ROUTES
+            .iter()
+            .position(|(_, p, _, _)| *p == "/members/:id")
+            .unwrap();
+        assert!(me_at < id_at, "/members/me must precede /members/:id");
     }
 }

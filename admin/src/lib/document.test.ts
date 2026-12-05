@@ -7,6 +7,8 @@ import {
   isV3Document,
   markersToHtml,
   plainTextOfDocument,
+  splitBlockInDocument,
+  splitListItemInDocument,
   stripMarkers,
   v2BlocksToDocument,
   validateDocumentClient,
@@ -104,5 +106,85 @@ describe("counts and client validation", () => {
       { id: "b02", type: "paragraph", attrs: {}, content: "Body text." },
     ];
     expect(validateDocumentClient(doc)).toEqual([]);
+  });
+});
+
+describe("Enter in the editor", () => {
+  it("keeps a space at a <div> block boundary on commit (the Enter div)", () => {
+    // Chromium's Enter inside a contentEditable <p> inserts a <div>;
+    // the opening tag is the boundary — dropping it glued the two
+    // halves together ("works.Second") when the blur commit ran.
+    expect(htmlToMarkers("First sentence.<div>Second sentence.</div>")).toBe(
+      "First sentence. Second sentence.",
+    );
+    expect(htmlToMarkers("<p>One</p><p>Two</p>")).toBe("One Two");
+    expect(htmlToMarkers("One<br>Two")).toBe("One Two");
+    expect(htmlToMarkers("<p>Hello <strong>world</strong></p>")).toBe("Hello *world*");
+  });
+
+  it("splits a paragraph at the caret into two paragraphs", () => {
+    const doc = emptyDocument();
+    doc.blocks = [{ id: "b01", type: "paragraph", attrs: { align: "center" }, content: "First half. Second half." }];
+    const result = splitBlockInDocument(doc, "b01", "First half.", "Second half.");
+    expect(result).not.toBeNull();
+    expect(result?.doc.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
+    expect(result?.doc.blocks[0]?.content).toBe("First half.");
+    expect(result?.doc.blocks[1]?.content).toBe("Second half.");
+    // The tail keeps the paragraph's attributes; the caret lands in it.
+    expect(result?.doc.blocks[1]?.attrs).toEqual({ align: "center" });
+    expect(result?.focus.blockId).toBe(result?.doc.blocks[1]?.id);
+    // The original document is untouched.
+    expect(doc.blocks).toHaveLength(1);
+  });
+
+  it("splits a heading into a heading and a paragraph, never two headings", () => {
+    const doc = emptyDocument();
+    doc.blocks = [{ id: "b01", type: "heading", attrs: { level: 1 }, content: "Title part" }];
+    const result = splitBlockInDocument(doc, "b01", "Title *bold* part", "rest of it");
+    expect(result?.doc.blocks.map((b) => b.type)).toEqual(["heading", "paragraph"]);
+    expect(result?.doc.blocks[0]?.content).toBe("Title bold part");
+    expect(result?.doc.blocks[0]?.attrs).toEqual({ level: 1 });
+    expect(result?.doc.blocks[1]?.content).toBe("rest of it");
+    expect(result?.doc.blocks[1]?.attrs).toEqual({});
+    expect(validateDocumentClient(result?.doc ?? doc)).toEqual([]);
+  });
+
+  it("splits a quote into two quotes and refuses other block types", () => {
+    const doc = emptyDocument();
+    doc.blocks = [
+      { id: "b01", type: "quote", attrs: {}, content: "To be, or not to be." },
+      { id: "b02", type: "image", attrs: { mediaId: 7 }, content: "" },
+    ];
+    const quote = splitBlockInDocument(doc, "b01", "To be,", "or not to be.");
+    expect(quote?.doc.blocks.map((b) => b.type)).toEqual(["quote", "quote", "image"]);
+    expect(splitBlockInDocument(doc, "b02", "", "")).toBeNull();
+    expect(splitBlockInDocument(doc, "missing", "", "")).toBeNull();
+  });
+
+  it("splits a list item at the caret into two items", () => {
+    const doc = emptyDocument();
+    doc.blocks = [{ id: "b01", type: "list", attrs: { ordered: false, items: ["First item", "Second"] }, content: "" }];
+    const result = splitListItemInDocument(doc, "b01", 0, "First", "item");
+    expect(result?.doc.blocks[0]?.attrs.items).toEqual(["First", "item", "Second"]);
+    expect(result?.focus).toEqual({ blockId: "b01", itemIndex: 1 });
+  });
+
+  it("leaves the list on Enter in an empty item", () => {
+    const doc = emptyDocument();
+    doc.blocks = [{ id: "b01", type: "list", attrs: { ordered: false, items: ["One", ""] }, content: "" }];
+    const result = splitListItemInDocument(doc, "b01", 1, "", "");
+    expect(result?.doc.blocks.map((b) => b.type)).toEqual(["list", "paragraph"]);
+    expect(result?.doc.blocks[0]?.attrs.items).toEqual(["One"]);
+    expect(result?.doc.blocks[1]?.content).toBe("");
+    expect(result?.focus.blockId).toBe(result?.doc.blocks[1]?.id);
+  });
+
+  it("turns a one-item list into a paragraph on Enter in its empty item", () => {
+    const doc = emptyDocument();
+    doc.blocks = [{ id: "b01", type: "list", attrs: { ordered: false, items: [""] }, content: "" }];
+    const result = splitListItemInDocument(doc, "b01", 0, "", "");
+    expect(result?.doc.blocks.map((b) => b.type)).toEqual(["paragraph"]);
+    expect(result?.focus).toEqual({ blockId: "b01" });
+    expect(splitListItemInDocument(doc, "b01", 5, "", "")).toBeNull();
   });
 });

@@ -46,10 +46,13 @@ import {
   plainTextOfDocument,
   readingTimeMinutes,
   saveLocalDraft,
+  splitBlockInDocument,
+  splitListItemInDocument,
   stripMarkers,
   validateDocumentClient,
   wordCountOfDocument,
 } from "../lib/document";
+import { focusEditable, splitEditableAtCaret } from "../editor/caret";
 import type { DocBlock, LocalDraft, V3Document } from "../lib/document";
 
 export interface WriterSettings {
@@ -313,6 +316,10 @@ export function WriterStudioPage({
   const [convertedNote, setConvertedNote] = useState<string | null>(null);
   const [mediaCache, setMediaCache] = useState<Record<number, MediaItem>>({});
   const dirtyRef = useRef(false);
+  // After an Enter split, the caret moves into the new block (or the
+  // next list item). The focus effect below applies this once the
+  // re-render that mounts the new block has run.
+  const pendingFocusRef = useRef<{ blockId: string; itemIndex?: number } | null>(null);
   // The keyboard handler is registered once; it calls through this ref
   // so Ctrl+S always saves the latest state, not first-render state.
   const saveRef = useRef<(mode: "draft" | "publish" | "schedule") => Promise<void>>(async () => {});
@@ -581,6 +588,22 @@ export function WriterStudioPage({
     return () => window.clearTimeout(timer);
   }, [doc, title, excerpt, slug, type]);
 
+  // Enter-split focus: after the document re-renders with the new
+  // block, put the caret at the start of it (or of the next list
+  // item). Runs only when a split asked for it — every other edit
+  // leaves focus exactly where the writer put it.
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    const selector =
+      pending.itemIndex === undefined
+        ? `[data-block-id="${pending.blockId}"] [contenteditable]`
+        : `[data-block-id="${pending.blockId}"] [contenteditable][data-item-index="${pending.itemIndex}"]`;
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el) focusEditable(el, "start");
+  }, [doc]);
+
   // Keyboard-first (04 §6): Ctrl/Cmd+B bold, Ctrl/Cmd+I italic,
   // Ctrl/Cmd+K link, Ctrl/Cmd+S save a revision (a draft save).
   useEffect(() => {
@@ -639,6 +662,30 @@ export function WriterStudioPage({
       return { ...prev, blocks };
     });
     setActiveBlockId(block.id);
+  };
+
+  /** Enter in a text block splits it at the caret (WordPress
+   *  behaviour): the text after the caret becomes a new block below
+   *  and the caret moves into it. `before`/`after` are the marker
+   *  text either side of the caret, converted from the live DOM. */
+  const splitBlock = (id: string, before: string, after: string): void => {
+    const result = splitBlockInDocument(stateRef.current.doc, id, before, after);
+    if (!result) return;
+    markDirty();
+    setDoc(result.doc);
+    setActiveBlockId(result.focus.blockId);
+    pendingFocusRef.current = result.focus;
+  };
+
+  /** Enter in a list item splits the item, or leaves the list when
+   *  the item is empty. */
+  const splitListItem = (id: string, index: number, before: string, after: string): void => {
+    const result = splitListItemInDocument(stateRef.current.doc, id, index, before, after);
+    if (!result) return;
+    markDirty();
+    setDoc(result.doc);
+    setActiveBlockId(result.focus.blockId);
+    pendingFocusRef.current = result.focus;
   };
 
   const replaceBlock = (id: string, type: DocBlock["type"]): void => {
@@ -1763,6 +1810,8 @@ export function WriterStudioPage({
                       content: b.type === "heading" ? stripMarkers(markers) : markers,
                     }));
                   }}
+                  onSplitBlock={splitBlock}
+                  onSplitListItem={splitListItem}
                   onChange={(patch) => updateBlock(block.id, patch)}
                   onMove={(dir) => moveBlock(block.id, dir)}
                   onDelete={() => deleteBlock(block.id)}
@@ -1853,6 +1902,8 @@ function DocBlockView({
   mediaCache,
   onFocus,
   onCommitHtml,
+  onSplitBlock,
+  onSplitListItem,
   onChange,
   onMove,
   onDelete,
@@ -1875,6 +1926,8 @@ function DocBlockView({
   mediaCache: Record<number, MediaItem>;
   onFocus: () => void;
   onCommitHtml: (html: string) => void;
+  onSplitBlock: (id: string, before: string, after: string) => void;
+  onSplitListItem: (id: string, index: number, before: string, after: string) => void;
   onChange: (patch: Partial<DocBlock>) => void;
   onMove: (dir: -1 | 1) => void;
   onDelete: () => void;
@@ -1894,6 +1947,29 @@ function DocBlockView({
     slashQuery === null
       ? []
       : SLASHABLE.filter((a) => a.label.toLowerCase().includes(slashQuery.toLowerCase()) || a.type.startsWith(slashQuery.toLowerCase()));
+
+  // Enter in a text block splits it at the caret (WordPress
+  // behaviour). Without this the browser inserts a <div> inside the
+  // <p> — invalid HTML the blur commit then flattened back into one
+  // paragraph, so a writer could never have two paragraphs. Shift,
+  // Ctrl, Cmd and Alt+Enter are left to the browser: Shift+Enter is
+  // a soft break inside the paragraph (it flattens to a space on
+  // commit, as the single-line marker model requires).
+  const onTextKeyDown = (e: React.KeyboardEvent<HTMLElement>): void => {
+    if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (slashQuery !== null) {
+      // The / menu is open: Enter picks its first match instead of
+      // splitting the block.
+      const first = slashMatches[0];
+      if (first) onSlashSelect(first.type);
+      else onSlashClose();
+      return;
+    }
+    const split = splitEditableAtCaret(e.currentTarget);
+    if (!split) return;
+    onSplitBlock(block.id, htmlToMarkers(split.beforeHtml), htmlToMarkers(split.afterHtml));
+  };
 
   const onTextInput = (e: React.FormEvent<HTMLElement>): void => {
     if (block.type !== "paragraph" && block.type !== "heading" && block.type !== "quote") return;
@@ -1978,6 +2054,7 @@ function DocBlockView({
 
   const wrapProps = {
     className: "block",
+    "data-block-id": block.id,
     onDragOver: (e: React.DragEvent) => {
       e.preventDefault();
       onDragOver();
@@ -2005,6 +2082,7 @@ function DocBlockView({
             suppressContentEditableWarning
             dangerouslySetInnerHTML={{ __html: markersToHtml(block.content) }}
             onInput={onTextInput}
+            onKeyDown={onTextKeyDown}
             onFocus={onFocus}
             onBlur={(e) => onCommitHtml(e.currentTarget.innerHTML)}
             data-placeholder={block.type === "paragraph" ? "Write… (type / for blocks)" : ""}
@@ -2039,7 +2117,15 @@ function DocBlockView({
                 contentEditable
                 suppressContentEditableWarning
                 dangerouslySetInnerHTML={{ __html: markersToHtml(item) }}
+                data-item-index={i}
                 onFocus={onFocus}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+                  e.preventDefault();
+                  const split = splitEditableAtCaret(e.currentTarget);
+                  if (!split) return;
+                  onSplitListItem(block.id, i, htmlToMarkers(split.beforeHtml), htmlToMarkers(split.afterHtml));
+                }}
                 onBlur={(e) => {
                   const next = [...items];
                   next[i] = htmlToMarkers(e.currentTarget.innerHTML);

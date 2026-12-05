@@ -19,6 +19,7 @@ use wordless_builder::{
     delete_widget, list_widgets, loaded_widgets, palette_json, register_widget,
     validate_layout, BuilderWidget, BUILDER_DEVICES,
 };
+use wordless_db::{row::row_int, Param};
 use wordless_cms::postmeta::get_post_meta_map;
 use wordless_cms::posts::get_post_by_id;
 use wordless_kernel::error::{bad_request, not_found, WordlessError};
@@ -36,10 +37,44 @@ pub fn register_p11_routes(router: &mut Router<Ctx>) {
             Box::pin(async move {
                 let loaded = loaded_widgets(ctx.db.as_ref()).await?;
                 let mut palette = palette_json();
-                let ext: Vec<Value> = loaded
+                let mut ext: Vec<Value> = loaded
                     .iter()
                     .map(|w| extension_widget_json(w, false))
                     .collect();
+                // Polls: the `poll` element's `pollId` field is a
+                // select whose options are the site's votable polls
+                // (published or closed — a closed poll still shows
+                // its results). Filled here, at palette time, so the
+                // list is always current; a missing polls table
+                // (plugin never activated) leaves the options empty
+                // and never fails the palette.
+                let poll_ids: Vec<String> = ctx
+                    .db
+                    .query_all(
+                        "SELECT id FROM wl_polls_polls WHERE site_id = ? AND status != 'draft' ORDER BY created_at DESC, id DESC LIMIT 50",
+                        &[Param::Integer(ctx.site_id)],
+                    )
+                    .await
+                    .map(|rows| rows.iter().map(|r| row_int(r, "id").to_string()).collect())
+                    .unwrap_or_default();
+                if !poll_ids.is_empty() {
+                    for w in ext.iter_mut() {
+                        let is_poll = w.get("extensionSlug").and_then(|v| v.as_str()) == Some("polls")
+                            && w.get("type").and_then(|v| v.as_str()) == Some("poll");
+                        if !is_poll {
+                            continue;
+                        }
+                        if let Some(fields) = w.get_mut("fields").and_then(|f| f.as_array_mut()) {
+                            for f in fields.iter_mut() {
+                                if f.get("key").and_then(|v| v.as_str()) == Some("pollId") {
+                                    f["options"] = Value::Array(
+                                        poll_ids.iter().map(|id| Value::String(id.clone())).collect(),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 palette["extensionWidgets"] = Value::Array(ext);
                 ok_json(palette, 200)
             })
@@ -221,6 +256,12 @@ fn body_str(body: &Value, key: &str) -> String {
 fn extension_widget_json(w: &BuilderWidget, include_status: bool) -> Value {
     let schema: Value =
         serde_json::from_str(&w.settings_schema_json).unwrap_or(Value::Array(vec![]));
+    // The Polls `poll` element is the one extension widget that
+    // renders on the public site (the Elementor renderer has a
+    // `poll` arm that emits the placeholder, and the client script
+    // hydrates it). Every other extension widget still renders
+    // nothing publicly in P11.
+    let renders_publicly = w.extension_slug == "polls" && w.widget_type == "poll";
     let mut out = json!({
         "extensionSlug": w.extension_slug,
         "type": w.widget_type,
@@ -228,7 +269,7 @@ fn extension_widget_json(w: &BuilderWidget, include_status: bool) -> Value {
         "icon": w.icon,
         "description": w.description,
         "fields": schema,
-        "rendersPublicly": false,
+        "rendersPublicly": renders_publicly,
     });
     if include_status {
         out["extensionStatus"] = Value::String(w.extension_status.clone());

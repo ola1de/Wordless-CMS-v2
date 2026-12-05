@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import type { Post, PostList } from "../lib/types";
+import type { MediaItem, MediaList, Post, PostList } from "../lib/types";
 import {
   addWidgetToColumn,
+  applyTemplate,
+  createContainerSection,
   createEmptyLayout,
   createSection,
   createWidgetNode,
@@ -10,11 +12,13 @@ import {
   findNode,
   getSetting,
   knownWidgetTypes,
+  lastHolderId,
   mapNodes,
   moveWidget,
   moveWidgetTo,
   parseLayout,
   removeNode,
+  SECTION_TEMPLATES,
   setSetting,
   unsupportedInLayout,
   updateNodeSettings,
@@ -44,9 +48,11 @@ function go(hash: string): void {
 function labelFor(node: BuilderNode, palette: BuilderPalette | null): string {
   if (node.elType === "section") return "Section";
   if (node.elType === "column") return "Column";
+  if (node.elType === "container") return "Container";
   const item =
     palette?.widgets.find((w) => w.type === node.widgetType) ??
     palette?.elements.find((w) => w.type === node.widgetType) ??
+    palette?.adminComponents.find((w) => w.type === node.widgetType) ??
     palette?.extensionWidgets.find((w) => w.type === node.widgetType);
   return item?.label ?? node.widgetType ?? "Widget";
 }
@@ -54,7 +60,7 @@ function labelFor(node: BuilderNode, palette: BuilderPalette | null): string {
 /** First short text setting, shown as a subtitle on the canvas block. */
 function previewText(node: BuilderNode): string {
   const settings = node.settings ?? {};
-  for (const key of ["title", "text", "heading", "label", "content", "url", "src"]) {
+  for (const key of ["title", "title_text", "text", "heading", "label", "name", "content", "anchor", "pollId", "target_date", "url", "src"]) {
     const value = settings[key];
     if (typeof value === "string" && value.trim() !== "") return value.trim().slice(0, 60);
   }
@@ -188,7 +194,7 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
   const [device, setDevice] = useState("desktop");
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [paletteTab, setPaletteTab] = useState<"widgets" | "elements" | "extensions" | "icons">("widgets");
+  const [paletteTab, setPaletteTab] = useState<"widgets" | "elements" | "admin" | "extensions" | "icons">("widgets");
   const [paletteQuery, setPaletteQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -280,20 +286,15 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
     const item =
       palette?.widgets.find((w) => w.type === type) ??
       palette?.elements.find((w) => w.type === type) ??
+      palette?.adminComponents.find((w) => w.type === type) ??
       palette?.extensionWidgets.find((w) => w.type === type);
     if (!item) return;
     const node = createWidgetNode(type, defaultSettings(item as PaletteItem));
-    let target = columnId;
-    if (!target) {
-      const lastSection = [...layout].reverse().find((s) => s.elType === "section");
-      const lastColumn = lastSection?.elements?.[lastSection.elements.length - 1];
-      target = lastColumn?.id;
-    }
+    let target = columnId ?? lastHolderId(layout);
     let next = layout;
     if (!target) {
       next = [...layout, createSection(1)];
-      const lastSection = next[next.length - 1];
-      target = lastSection?.elements?.[0]?.id;
+      target = lastHolderId(next);
     }
     if (!target) return;
     next = addWidgetToColumn(next, target, node);
@@ -329,6 +330,9 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
   function changeSectionColumns(sectionId: string, count: number): void {
     const next = mapNodes(layout, (node) => {
       if (node.id !== sectionId || node.elType !== "section") return node;
+      // Column counts only apply to all-column sections; a section
+      // holding a container is laid out by the container instead.
+      if (!(node.elements ?? []).every((c) => c.elType === "column")) return node;
       const cols = [...(node.elements ?? [])];
       while (cols.length < count) cols.push({ id: `wl-col-${Date.now()}-${cols.length}`, elType: "column", elements: [] });
       while (cols.length > count) {
@@ -429,6 +433,7 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
               [
                 ["widgets", `Widgets (${palette.widgets.length})`],
                 ["elements", `Elements (${palette.elements.length})`],
+                ["admin", `Admin components (${palette.adminComponents.length})`],
                 ["extensions", `Extensions (${palette.extensionWidgets.length})`],
                 ["icons", `Icons (${palette.icons.length})`],
               ] as const
@@ -484,7 +489,9 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
                   ? filterItems(palette.widgets)
                   : paletteTab === "elements"
                     ? filterItems(palette.elements)
-                    : filterItems(
+                    : paletteTab === "admin"
+                      ? filterItems(palette.adminComponents)
+                      : filterItems(
                         palette.extensionWidgets.map((w) => ({
                           type: w.type,
                           label: w.label,
@@ -503,6 +510,18 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
         </aside>
 
         <main className="builder-canvas-wrap">
+          <div className="builder-templates card">
+            <h3>Start from a template</h3>
+            <p className="muted">Add a ready-made section, then edit it — faster than a blank canvas.</p>
+            <div className="builder-template-row">
+              {SECTION_TEMPLATES.map((t) => (
+                <Button key={t.id} variant="ghost" size="small" onClick={() => commit(applyTemplate(layout, t.id))} title={t.description}>
+                  {t.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
           <div className="builder-canvas" aria-label="Layout canvas">
             {layout.map((section) => (
               <BuilderSection
@@ -519,9 +538,14 @@ function BuilderEditor({ postId }: { postId: number }): React.ReactElement {
                 onColumns={(count) => changeSectionColumns(section.id, count)}
               />
             ))}
-            <Button variant="ghost" icon="plus" onClick={() => commit([...layout, createSection(1)])}>
-              Add section
-            </Button>
+            <div className="builder-add-row">
+              <Button variant="ghost" icon="plus" onClick={() => commit([...layout, createSection(1)])}>
+                Add section
+              </Button>
+              <Button variant="ghost" icon="plus" onClick={() => commit([...layout, createContainerSection()])}>
+                Add container section
+              </Button>
+            </div>
           </div>
 
           <section className="builder-preview card" aria-label="Live preview">
@@ -630,28 +654,31 @@ function BuilderSection({
   onMove: (id: string, dir: -1 | 1) => void;
   onColumns: (count: number) => void;
 }): React.ReactElement {
-  const columns = section.elements ?? [];
-  const columnCount = columns.length;
+  const holders = section.elements ?? [];
+  const holderCount = holders.length;
+  const allColumns = holders.every((h) => h.elType === "column");
   return (
     <div
       className={`builder-section${selectedId === section.id ? " selected" : ""}`}
       onClick={(e) => { e.stopPropagation(); onSelect(section.id); }}
     >
       <div className="builder-node-bar">
-        <span>Section — {columnCount} column{columnCount === 1 ? "" : "s"}</span>
+        <span>Section — {holderCount} {allColumns ? `column${holderCount === 1 ? "" : "s"}` : `holder${holderCount === 1 ? "" : "s"}`}</span>
         <span>
-          <label>
-            Columns
-            <select
-              value={columnCount}
-              onChange={(e) => onColumns(Number(e.target.value))}
-              aria-label="Number of columns"
-            >
-              {[1, 2, 3, 4].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-          </label>
+          {allColumns ? (
+            <label>
+              Columns
+              <select
+                value={holderCount}
+                onChange={(e) => onColumns(Number(e.target.value))}
+                aria-label="Number of columns"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <button type="button" className="builder-mini-btn" onClick={(e) => { e.stopPropagation(); onRemove(section.id); }} aria-label="Delete section">
             Delete
           </button>
@@ -659,12 +686,12 @@ function BuilderSection({
       </div>
       <div
         className="builder-columns"
-        style={{ gridTemplateColumns: `repeat(${Math.max(1, columnCount)}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${Math.max(1, holderCount)}, minmax(0, 1fr))` }}
       >
-        {columns.map((column) => (
+        {holders.map((column) => (
           <div
             key={column.id}
-            className={`builder-column${selectedId === column.id ? " selected" : ""}`}
+            className={`builder-column${column.elType === "container" ? " builder-container" : ""}${selectedId === column.id ? " selected" : ""}`}
             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }}
             onDrop={(e) => onColumnDrop(e, column.id)}
             onClick={(e) => { e.stopPropagation(); onSelect(column.id); }}
@@ -729,6 +756,7 @@ function BuilderSettings({
   onColumns?: (count: number) => void;
   onDelete?: () => void;
 }): React.ReactElement {
+  const [settingsTab, setSettingsTab] = useState<"content" | "style" | "responsive">("content");
   if (node === null) {
     return (
       <div>
@@ -739,17 +767,18 @@ function BuilderSettings({
   }
   if (node.elType === "section") {
     const count = (node.elements ?? []).length;
+    const allColumns = (node.elements ?? []).every((c) => c.elType === "column");
     return (
       <div>
         <h3>Section settings</h3>
-        {onColumns ? (
+        {onColumns && allColumns ? (
           <Select label="Columns" value={String(count)} onChange={(e) => onColumns(Number(e.target.value))}>
-            {[1, 2, 3, 4].map((n) => (
+            {[1, 2, 3, 4, 5, 6].map((n) => (
               <option key={n} value={String(n)}>{n}</option>
             ))}
           </Select>
         ) : null}
-        <p className="muted">Sections hold columns; widgets live inside columns. Drag a widget between columns to move it.</p>
+        <p className="muted">Sections hold columns or containers; widgets live inside them. Drag a widget between holders to move it.</p>
       </div>
     );
   }
@@ -762,10 +791,20 @@ function BuilderSettings({
       </div>
     );
   }
+  if (node.elType === "container") {
+    return (
+      <div>
+        <h3>Container settings</h3>
+        <p className="muted">A container holds widgets, sections and columns. Drop widgets here or move them with the ↑ ↓ buttons.</p>
+        {onDelete ? <Button variant="ghost" onClick={onDelete}>Delete container</Button> : null}
+      </div>
+    );
+  }
 
   const item =
     palette.widgets.find((w) => w.type === node.widgetType) ??
     palette.elements.find((w) => w.type === node.widgetType) ??
+    palette.adminComponents.find((w) => w.type === node.widgetType) ??
     palette.extensionWidgets.find((w) => w.type === node.widgetType);
   if (!item) {
     return (
@@ -780,15 +819,45 @@ function BuilderSettings({
     );
   }
 
-  const fields: PaletteField[] = (item.fields ?? []) as PaletteField[];
+  const contentFields: PaletteField[] = (item.fields ?? []) as PaletteField[];
+  const styleFields: PaletteField[] = ((item as PaletteItem).styleFields ?? []) as PaletteField[];
+  const responsiveFields: PaletteField[] = ((item as PaletteItem).responsiveFields ?? []) as PaletteField[];
+  const visibleFields =
+    settingsTab === "content" ? contentFields : settingsTab === "style" ? styleFields : responsiveFields;
   return (
     <div>
       <h3>{item.label} settings</h3>
       <p className="muted">{item.description}</p>
-      {fields.length === 0 ? (
-        <p className="muted">This widget has no settings.</p>
+      <div className="builder-tabs" role="tablist" aria-label="Setting groups">
+        {(
+          [
+            ["content", "Content"],
+            ["style", "Style"],
+            ["responsive", "Responsive"],
+          ] as const
+        ).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={settingsTab === tab}
+            className={settingsTab === tab ? "active" : ""}
+            onClick={() => setSettingsTab(tab)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {settingsTab === "style" ? (
+        <p className="muted">Colours, type, spacing, border, shadow and hover. Empty means inherit.</p>
+      ) : null}
+      {settingsTab === "responsive" ? (
+        <p className="muted">Tablet (up to 1024px) and phone (up to 767px) overrides. Empty means same as desktop.</p>
+      ) : null}
+      {visibleFields.length === 0 ? (
+        <p className="muted">This widget has no {settingsTab} settings.</p>
       ) : (
-        fields.map((field) => (
+        visibleFields.map((field) => (
           <SettingField
             key={field.key}
             field={field}
@@ -813,6 +882,7 @@ function SettingField({
 }): React.ReactElement {
   const [draft, setDraft] = useState<string>(() => fieldValueToText(field, value));
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     setDraft(fieldValueToText(field, value));
@@ -828,6 +898,61 @@ function SettingField({
     }
   }
 
+  if (field.kind === "color") {
+    const hex = /^#[0-9a-fA-F]{6}$/.test(draft) ? draft : "#000000";
+    return (
+      <div className="field">
+        <label>{field.label}</label>
+        <div className="builder-color-row">
+          <input
+            type="color"
+            aria-label={field.label}
+            value={hex}
+            onChange={(e) => { setDraft(e.target.value); onCommit(e.target.value); }}
+          />
+          <input
+            type="text"
+            value={draft}
+            placeholder="#000000"
+            aria-label={`${field.label} (hex value)`}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => commitText(draft)}
+          />
+        </div>
+        <div className="hint">Empty means inherit.</div>
+      </div>
+    );
+  }
+  if (field.kind === "media") {
+    return (
+      <div className="field">
+        <label>{field.label}</label>
+        <input
+          type="url"
+          value={draft}
+          placeholder={field.placeholder}
+          aria-label={field.label}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => commitText(draft)}
+        />
+        {draft !== "" ? (
+          <div className="builder-media-preview">
+            <img src={draft} alt="" />
+          </div>
+        ) : null}
+        <div className="builder-media-actions">
+          <Button variant="ghost" size="small" onClick={() => setPickerOpen((open) => !open)}>
+            {pickerOpen ? "Close media library" : "Choose from media library"}
+          </Button>
+        </div>
+        {pickerOpen ? (
+          <MediaPicker
+            onPick={(url) => { setDraft(url); onCommit(url); setPickerOpen(false); }}
+          />
+        ) : null}
+      </div>
+    );
+  }
   if (field.kind === "checkbox") {
     return <Toggle label={field.label} checked={value === true} onChange={(checked) => onCommit(checked)} />;
   }
@@ -835,7 +960,7 @@ function SettingField({
     return (
       <Select label={field.label} value={typeof value === "string" ? value : field.options[0] ?? ""} onChange={(e) => onCommit(e.target.value)}>
         {field.options.map((opt) => (
-          <option key={opt} value={opt}>{opt}</option>
+          <option key={opt} value={opt}>{opt === "" ? "Inherit" : opt}</option>
         ))}
       </Select>
     );
@@ -889,6 +1014,49 @@ function SettingField({
       onBlur={() => commitText(draft)}
       error={fieldError ?? undefined}
     />
+  );
+}
+
+/** The media-library picker for `media` fields: images from
+ *  /api/media, click one to use its URL. Paste-a-URL still works
+ *  in the text field above it. */
+function MediaPicker({ onPick }: { onPick: (url: string) => void }): React.ReactElement {
+  const [items, setItems] = useState<MediaItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<MediaList>("/api/media?per_page=24")
+      .then((list) => {
+        if (!cancelled) setItems(list.media.filter((m) => m.mimeType.startsWith("image/")));
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load media.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (error !== null) return <Alert tone="err">{error}</Alert>;
+  if (items === null) return <p className="muted">Loading media…</p>;
+  if (items.length === 0) return <p className="muted">No images in the media library yet.</p>;
+  return (
+    <div className="builder-media-grid">
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="builder-media-cell"
+          title={item.title || item.filename}
+          onClick={() => onPick(item.url)}
+        >
+          <img src={item.url} alt={item.alt || item.title || item.filename} loading="lazy" />
+          <span>{item.title || item.filename}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
