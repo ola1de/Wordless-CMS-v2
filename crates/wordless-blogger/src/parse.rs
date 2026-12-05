@@ -178,6 +178,61 @@ pub fn substitute_skin_variables(css: &str, variables: &[BloggerVariable]) -> (S
     (out, unknown)
 }
 
+/// Find the first node with this name anywhere under `node`,
+/// depth-first, in file order. Real templates do not always put
+/// `b:skin` under `<head>`: the Azuranook template (Dec 2026) has
+/// its `<head>` tags escaped as text while `<b:skin>` and
+/// `<b:template-skin>` sit as direct children of `<html>`, so a
+/// head-only lookup loses the whole skin.
+fn find_anywhere<'a>(node: &'a XmlNode, name: &str) -> Option<&'a XmlNode> {
+    if node.name == name {
+        return Some(node);
+    }
+    node.children.iter().find_map(|c| find_anywhere(c, name))
+}
+
+/// Every node with this name anywhere under `node`, in file order.
+fn find_all_named<'a>(node: &'a XmlNode, name: &str, out: &mut Vec<&'a XmlNode>) {
+    if node.name == name {
+        out.push(node);
+    }
+    for child in &node.children {
+        find_all_named(child, name, out);
+    }
+}
+
+/// The blog's own title: the `og:title` meta content when the
+/// template carries one, else the first literal `<title>` whose
+/// text is non-empty and holds no `data:` reference. `og:title`
+/// wins because a Blogger template's `<title>` is usually dynamic
+/// (`<data:blog.pageTitle/>`) or conditional (an error-page branch
+/// titled "Page not found"), while `og:title` is the title the blog
+/// owner set for the site. Returns the title and whether it came
+/// from `og:title`.
+fn blog_title(root: &XmlNode) -> (Option<String>, bool) {
+    let mut metas: Vec<&XmlNode> = Vec::new();
+    find_all_named(root, "meta", &mut metas);
+    for meta in metas {
+        if meta.attr("property") == Some("og:title") {
+            if let Some(content) = meta.attr("content") {
+                let title = content.trim();
+                if !title.is_empty() {
+                    return (Some(title.to_string()), true);
+                }
+            }
+        }
+    }
+    let mut titles: Vec<&XmlNode> = Vec::new();
+    find_all_named(root, "title", &mut titles);
+    for title in titles {
+        let text = title.text.trim();
+        if !text.is_empty() && !text.contains("data:") {
+            return (Some(text.to_string()), false);
+        }
+    }
+    (None, false)
+}
+
 fn parse_widget(node: &XmlNode) -> BloggerWidget {
     let mut settings = Vec::new();
     if let Some(settings_node) = find_child(node, "b:widget-settings") {
@@ -298,8 +353,9 @@ pub fn parse_blogger_xml(xml: &str) -> Result<BloggerTheme, BloggerError> {
         .attrs
         .iter()
         .any(|(n, _)| n.starts_with("b:") || n.starts_with("xmlns:b"));
-    let head = find_child(&root, "head");
-    let has_skin = head.map(|h| find_child(h, "b:skin").is_some()).unwrap_or(false);
+    // The skin is usually under <head>, but real templates put it
+    // elsewhere (see find_anywhere): search the whole tree.
+    let has_skin = find_anywhere(&root, "b:skin").is_some();
     if !has_blogger_attr && !has_skin {
         return Err(BloggerError::NotBlogger(
             "No Blogger markers found — no b:* attributes and no <b:skin>. This looks like plain HTML, not a Blogger template.".to_string(),
@@ -321,14 +377,14 @@ pub fn parse_blogger_xml(xml: &str) -> Result<BloggerTheme, BloggerError> {
     let mut expression_count = 0usize;
     inventory(&root, &mut includable_ids, &mut samples, &mut expression_count);
 
-    let (skin_css, template_skin_css, head_title) = match head {
-        Some(h) => (
-            h.child("b:skin").map(|n| n.text.clone()).unwrap_or_default(),
-            h.child("b:template-skin").map(|n| n.text.clone()),
-            h.child("title").map(|n| n.text.trim().to_string()),
-        ),
-        None => (String::new(), None, None),
-    };
+    // Skin and title are found anywhere in the tree, not only
+    // under <head> (see find_anywhere / blog_title): real templates
+    // escape their <head> tags or move the skin out of the head.
+    let skin_css = find_anywhere(&root, "b:skin")
+        .map(|n| n.text.clone())
+        .unwrap_or_default();
+    let template_skin_css = find_anywhere(&root, "b:template-skin").map(|n| n.text.clone());
+    let (head_title, title_from_og_title) = blog_title(&root);
     let variables = parse_skin_variables(&skin_css);
 
     Ok(BloggerTheme {
@@ -344,6 +400,7 @@ pub fn parse_blogger_xml(xml: &str) -> Result<BloggerTheme, BloggerError> {
         expression_samples: samples,
         expression_count,
         head_title,
+        title_from_og_title,
     })
 }
 
@@ -412,6 +469,44 @@ body { color: $(linkColor); background: $(bgColor); }
         let theme = parse_blogger_xml(SIMPLE).expect("parse");
         assert!(theme.expression_count >= 1, "{}", theme.expression_count);
         assert!(theme.includable_ids.contains(&"main".to_string()));
+    }
+
+    #[test]
+    fn skin_outside_an_escaped_head_and_og_title_fallback() {
+        // The real Azuranook template (Dec 2026): its <head> tags
+        // are escaped as text, the meta tags inside are real
+        // elements, and <b:skin> / <b:template-skin> sit as direct
+        // children of <html>. The old head-only lookup lost the
+        // whole skin and the title.
+        let xml = r##"<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:version="2" b:responsive="true" xmlns:b="http://www.google.com/2005/gml/b">
+&lt;head&gt;
+<meta content="Azura Nook" property="og:title"/>
+<title>Page not found</title>
+<title><data:blog.pageName/></title>
+&lt;/head&gt;
+<b:template-skin><![CDATA[ .x { color: red; } ]]></b:template-skin>
+<b:skin><![CDATA[ body { color: #333; font-family: 'Montserrat', arial, sans-serif; } ]]></b:skin>
+<body>
+<b:section class="main" id="main" name="Main" showaddelement="yes">
+  <b:widget id="Blog1" type="Blog" locked="true" title="Blog Posts" />
+</b:section>
+</body>
+</html>"##;
+        let theme = parse_blogger_xml(xml).expect("parse");
+        assert!(theme.skin_css.contains("#333"), "{}", theme.skin_css);
+        assert!(theme.template_skin_css.is_some());
+        assert_eq!(theme.head_title.as_deref(), Some("Azura Nook"));
+        assert!(theme.title_from_og_title);
+        assert_eq!(theme.sections.len(), 1);
+    }
+
+    #[test]
+    fn literal_title_used_when_no_og_title() {
+        let theme = parse_blogger_xml(SIMPLE).expect("parse");
+        assert_eq!(theme.head_title.as_deref(), Some("My Blog"));
+        assert!(!theme.title_from_og_title);
     }
 
     #[test]

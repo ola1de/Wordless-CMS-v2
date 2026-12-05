@@ -70,9 +70,10 @@ pub use patterns::{
 };
 pub use registry::{
     activate_theme, delete_theme, ensure_default_theme, get_active_stylesheet,
-    get_active_theme_slug, get_theme, get_theme_detail, import_classic_theme, import_theme,
+    get_active_theme_asset, get_active_theme_slug, get_theme, get_theme_detail, import_classic_theme, import_theme,
     import_theme_auto, list_themes, load_active_theme, ActiveStylesheet, AutoImportResult,
-    ClassicImportResult, ImportResult, LoadedTheme, ThemeDetail, ThemeRecord,
+    ClassicImportResult, ImportResult, LoadedTheme, ThemeAsset, ThemeDetail, ThemeRecord,
+    THEME_ASSET_EXTENSIONS,
     ACTIVE_THEME_OPTION, DEFAULT_THEME_AUTHOR, DEFAULT_THEME_FILES, DEFAULT_THEME_JSON,
     DEFAULT_THEME_NAME, DEFAULT_THEME_SLUG, DEFAULT_THEME_STYLE_CSS, DEFAULT_THEME_VERSION,
     CAMPUS_THEME_AUTHOR, CAMPUS_THEME_FILES, CAMPUS_THEME_JSON, CAMPUS_THEME_NAME,
@@ -84,6 +85,9 @@ pub use registry::{
     PORTFOLIO_THEME_VERSION, BLANK_CANVAS_THEME_AUTHOR, BLANK_CANVAS_THEME_FILES,
     BLANK_CANVAS_THEME_JSON, BLANK_CANVAS_THEME_NAME, BLANK_CANVAS_THEME_SLUG,
     BLANK_CANVAS_THEME_STYLE_CSS, BLANK_CANVAS_THEME_VERSION,
+    AZURANOOK_THEME_AUTHOR, AZURANOOK_THEME_FILES, AZURANOOK_THEME_JSON,
+    AZURANOOK_THEME_NAME, AZURANOOK_THEME_SLUG, AZURANOOK_THEME_STYLE_CSS,
+    AZURANOOK_THEME_VERSION, AZURANOOK_THEME_ASSETS,
 };
 pub use themejson::{
     generate_theme_css, generate_theme_css_with_variation, merge_theme_settings, parse_theme_json,

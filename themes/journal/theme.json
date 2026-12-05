@@ -289,7 +289,6 @@
         "regions": [
           "header",
           "content",
-          "sidebar-right",
           "after-content",
           "footer"
         ],
@@ -337,7 +336,7 @@
         "kinds": [
           "page"
         ],
-        "template": "page.html",
+        "template": "page-landing.html",
         "regions": [
           "header",
           "hero",

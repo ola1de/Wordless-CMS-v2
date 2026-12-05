@@ -86,8 +86,8 @@ const DEFINITIONS: [Definition; 8] = [
         id: "analytics",
         name: "Analytics",
         kind: IntegrationKind::Analytics,
-        description: "Page-view analytics (Google Analytics 4 or Plausible). Counts live in the provider's dashboard, never in Wordless.",
-        setup_hint: "Choose a provider and enter its measurement ID (GA4) or domain (Plausible) in the config below. No snippet is injected until then.",
+        description: "Page-view analytics, counted by the WORDLESS-native Analytics plugin (server-side, no cookie, no third-party script). A stored Google Analytics 4 / Plausible provider is inert and never injected.",
+        setup_hint: "Nothing to set up: views are counted by the native Analytics plugin. A stored GA4 / Plausible provider is inert — no snippet is ever injected.",
     },
     Definition {
         id: "social",
@@ -184,21 +184,26 @@ pub async fn list_integrations(
                 "Not configured: set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET with `wrangler secret put`.",
             ),
             "analytics" => {
+                // 2026-12-05 self-hosting rule: a stored GA4 /
+                // Plausible provider is inert — views are counted by
+                // the native Analytics plugin, and no third-party
+                // script is ever injected. The stored setting is
+                // reported honestly rather than hidden.
                 let provider = config_str(&config, "provider");
                 let id = config_str(&config, "measurementId");
                 if (provider == "ga4" || provider == "plausible") && !id.is_empty() {
                     (
                         true,
                         if provider == "ga4" {
-                            format!("Google Analytics 4 is configured ({id}).")
+                            format!("Google Analytics 4 is stored ({id}) but no longer used — views are counted by the native Analytics plugin; no Google script is injected.")
                         } else {
-                            format!("Plausible is configured ({id}).")
+                            format!("Plausible is stored ({id}) but no longer used — views are counted by the native Analytics plugin; no Plausible script is injected.")
                         },
                     )
                 } else {
                     (
                         false,
-                        "No analytics provider is configured — public pages carry no tracking snippet.".to_string(),
+                        "No analytics provider is configured — page views are counted by the native Analytics plugin; public pages carry no tracking snippet.".to_string(),
                     )
                 }
             }
