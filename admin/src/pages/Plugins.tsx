@@ -591,6 +591,7 @@ export function PluginsPage(): React.ReactElement {
         <Card title="Installed plugins">
           <Table
             caption="Installed plugins"
+            className="table-plugins"
             columns={[
               { key: "plugin", label: "Plugin" },
               { key: "version", label: "Version" },

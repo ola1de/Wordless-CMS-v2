@@ -21,6 +21,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::import::BloggerImport;
+use crate::selfhost::{AZURANOOK_LOGO_ASSET, AZURANOOK_LOGO_URL, SELF_HOSTED_FONTS};
 
 /// What the export could not carry over cleanly.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,8 +45,35 @@ fn blogger_setting_name(kind: wordless_layouts::WidgetKind, key: &str) -> String
         (WidgetKind::Feed, "count") => "numItemsToShow".to_string(),
         (WidgetKind::AdSlot, "clientId") => "adClientId".to_string(),
         (WidgetKind::AdSlot, "slotId") => "adSlotId".to_string(),
+        (WidgetKind::Header, "imageUrl") => "displayUrl".to_string(),
+        (WidgetKind::Header, "logoWidth") => "displayWidth".to_string(),
+        (WidgetKind::Header, "logoHeight") => "displayHeight".to_string(),
+        (WidgetKind::Image, "imageUrl") => "displayUrl".to_string(),
+        (WidgetKind::Image, "linkUrl") => "link".to_string(),
+        (WidgetKind::BlogPosts, "dateFormat") => "timestampLabel".to_string(),
         _ => key.to_string(),
     }
+}
+
+/// Expand a LinkList's `links` value — one link per line, `title,
+/// url` — back into Blogger's `link-N` / `text-N` pairs. The
+/// import folds the pairs into `links` (see `mapping.rs`); the
+/// export unfolds them, so a re-import finds the same links.
+fn linklist_pairs(links: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (i, line) in links.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (text, url) = match line.split_once(',') {
+            Some((t, u)) => (t.trim().to_string(), u.trim().to_string()),
+            None => (line.to_string(), String::new()),
+        };
+        out.push((format!("text-{i}"), text));
+        out.push((format!("link-{i}"), url));
+    }
+    out
 }
 
 fn escape_attr(value: &str) -> String {
@@ -116,6 +144,17 @@ pub fn export_blogger_xml(import: &BloggerImport) -> (String, ExportReport) {
         }
     }
     skin.push_str(skin_css_from_style_css(&import.style_css));
+    // Self-hosting runs the other way on export: the local
+    // /assets/… font paths go back to the Google Fonts URLs Blogger
+    // expects, so a theme exported back to Blogger still loads its
+    // fonts. (The font files themselves live in the WORDLESS theme,
+    // not in this XML — same as the generated block templates.)
+    for (url, asset) in SELF_HOSTED_FONTS {
+        let local = format!("/{asset}");
+        if skin.contains(&local) {
+            skin = skin.replace(&local, url);
+        }
+    }
 
     let mut out = String::new();
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!DOCTYPE html>\n");
@@ -159,11 +198,36 @@ pub fn export_blogger_xml(import: &BloggerImport) -> (String, ExportReport) {
                         if !settings.is_empty() {
                             out.push_str("<b:widget-settings>\n");
                             for (key, value) in settings {
+                                // A LinkList's `links` unfolds into
+                                // link-N / text-N pairs; everything
+                                // else is one setting per line.
+                                if widget.kind == wordless_layouts::WidgetKind::LinkList
+                                    && key == "links"
+                                {
+                                    if let serde_json::Value::String(links) = value {
+                                        for (name, text) in linklist_pairs(links) {
+                                            out.push_str(&format!(
+                                                "<b:widget-setting name=\"{}\">{}</b:widget-setting>\n",
+                                                escape_attr(&name),
+                                                escape_text(&text)
+                                            ));
+                                        }
+                                    }
+                                    continue;
+                                }
                                 let name = blogger_setting_name(widget.kind, key);
-                                let text = match value {
+                                let mut text = match value {
                                     serde_json::Value::String(s) => s.clone(),
                                     other => other.to_string(),
                                 };
+                                // The self-hosted logo goes back to
+                                // its Blogger URL on export, so the
+                                // gadget still shows its image there.
+                                if key == "imageUrl"
+                                    && text == format!("/{AZURANOOK_LOGO_ASSET}")
+                                {
+                                    text = AZURANOOK_LOGO_URL.to_string();
+                                }
                                 out.push_str(&format!(
                                     "<b:widget-setting name=\"{}\">{}</b:widget-setting>\n",
                                     escape_attr(&name),

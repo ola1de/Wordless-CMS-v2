@@ -1,0 +1,46 @@
+<!--
+  Azuranook header (parts/header.html). Mirrors the original
+  Blogger template's page top: the framebar (hamburger, Home,
+  date, dark-mode switch), the running-text notification bar, the
+  mobile menu, the logo + 728x90 header ad, then the two navbars,
+  top ads and the Trending strip. Every slot is a widget area the
+  Layout editor fills from the layout document — nothing here is
+  hard-coded content: the logo comes from the Header widget
+  (swappable in the customiser / editor), the navbars from the
+  label/menu widgets, the ads from the ad widgets. Plain HTML with
+  block comments inline (no wp:group wrapper): the renderer keeps
+  freeform HTML in place, while a group would render its blocks
+  first and the chrome after them.
+-->
+<header class="az-header">
+<div id="framebar"><div id="in-framebar">
+<button class="menu" type="button" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+<div id="Home"><a href="/">Home</a></div>
+<div class="tglhariini" data-wl-widget-area="today-date"></div>
+<div class="modedark"><input class="check" id="modedark" title="Dark mode" type="checkbox"/><label class="iconmode" for="modedark"><span class="openmode"><svg style="width:auto;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,2.5L17.75,4.09Z" fill="currentColor"/></svg></span><span class="closemode"><svg style="width:auto;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A9,9 0 0,0 21,12A9,9 0 0,0 12,3Z" fill="currentColor"/></svg></span></label></div>
+</div></div>
+<div id="running-text" data-wl-widget-area="running-text"></div>
+<div id="menu-mobile" data-wl-widget-area="menu-mobile"></div>
+<div id="header">
+<div id="header-logo" data-wl-widget-area="logo">
+<!-- wp:site-title /-->
+<!-- wp:site-tagline /-->
+</div>
+<div id="header-ads" data-wl-widget-area="header-ad"></div>
+<div class="clear"></div>
+</div>
+<div id="top-container">
+<nav id="navbar-first" data-wl-widget-area="navbar-first">
+<!-- wp:navigation /-->
+</nav>
+<nav id="navbar-second" data-wl-widget-area="navbar-second">
+<!-- wp:navigation {"location":"sidebar"} /-->
+</nav>
+<div id="top-ads-outer">
+<div id="top-ads" data-wl-widget-area="top-ads"></div>
+<div id="top-ads-mobile" data-wl-widget-area="top-ads-mobile"></div>
+</div>
+<div id="top-popular" data-wl-widget-area="top-popular"></div>
+<div class="clear"></div>
+</div>
+</header>

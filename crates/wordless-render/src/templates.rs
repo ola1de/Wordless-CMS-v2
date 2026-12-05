@@ -11,7 +11,12 @@
 //! post-content, post-excerpt, post-date, post-terms, query-title,
 //! query-pagination, search, group, columns, column, pattern, and
 //! every content block `blocks.rs` already knows (paragraph, heading,
-//! list, quote, image, code, separator, spacer).
+//! list, quote, image, code, separator, spacer). Post-page editorial
+//! blocks: post-meta (byline, date, reading time, updated date,
+//! comment count), post-author (author box), post-share (share links
+//! with SVG marks), post-related (same-category keep-reading list),
+//! post-navigation (older/newer), post-comments (the pre-rendered
+//! comments section), sidebar (the resolved layout's sidebar).
 //! `post-featured-image` renders nothing — Wordless has no
 //! featured-image assignment yet. Unknown blocks render their inner
 //! HTML unchanged, same policy as M2.
@@ -112,6 +117,12 @@ impl TemplateLink {
     }
 }
 
+/// One post as the template engine sees it. The `author_*`,
+/// `modified`, `reading_minutes`, `related`, `prev` and `next` fields
+/// are the post page's editorial furniture: byline, updated date,
+/// reading time, keep-reading list and older/newer navigation.
+/// They default to empty when the caller has no post row behind the
+/// data (list cards built without terms, shop fallback posts).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TemplatePostData {
     pub title: String,
@@ -122,6 +133,63 @@ pub struct TemplatePostData {
     pub url: String,
     pub comment_count: i64,
     pub terms: Vec<TemplateTerm>,
+    /// Author display name (`""` when unknown).
+    #[serde(default)]
+    pub author: String,
+    /// Author bio (`wp_usermeta` `description`, `""` when none).
+    #[serde(default)]
+    pub author_bio: String,
+    /// Author archive URL (`/author/<nicename>`, `""` when unknown).
+    #[serde(default)]
+    pub author_url: String,
+    /// Last-modified date (`post_modified`, `""` when unknown).
+    #[serde(default)]
+    pub modified: String,
+    /// Whole-minute reading time (200 wpm); 0 when there is no text.
+    #[serde(default)]
+    pub reading_minutes: u32,
+    /// Same-category posts to keep reading (title/url/date/excerpt).
+    #[serde(default)]
+    pub related: Vec<TemplatePostData>,
+    /// The older post (by date), title + url only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prev: Option<Box<TemplatePostData>>,
+    /// The newer post (by date), title + url only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<Box<TemplatePostData>>,
+}
+
+impl Default for TemplatePostData {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            date: String::new(),
+            excerpt: String::new(),
+            content_html: String::new(),
+            url: String::new(),
+            comment_count: 0,
+            terms: Vec::new(),
+            author: String::new(),
+            author_bio: String::new(),
+            author_url: String::new(),
+            modified: String::new(),
+            reading_minutes: 0,
+            related: Vec::new(),
+            prev: None,
+            next: None,
+        }
+    }
+}
+
+impl TemplatePostData {
+    /// A link-only neighbour (prev/next): title + url, nothing else.
+    pub fn neighbour(title: &str, url: &str) -> Self {
+        Self {
+            title: title.to_string(),
+            url: url.to_string(),
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,6 +217,19 @@ pub struct TemplateContext {
     /// Post ID for the rendered post (M7: SEO lookup); `None` for lists.
     pub post_id: Option<i64>,
     pub posts: Option<Vec<TemplatePostData>>,
+    /// Absolute site URL (scheme + host, no trailing slash), for
+    /// share links; `""` when the caller did not supply one, in which
+    /// case `post-share` renders relative share URLs.
+    pub site_url: String,
+    /// Pre-rendered comments section for the single post, when the
+    /// caller built one (`render_single`). A template that carries a
+    /// `wp:post-comments` block renders this in place; otherwise
+    /// `finish_page` appends it after the template output.
+    pub comments_html: Option<String>,
+    /// Pre-rendered sidebar sections for the resolved layout, when it
+    /// declares a sidebar. A template's `wp:sidebar` block renders
+    /// this; `None` when the layout has no sidebar.
+    pub sidebar_html: Option<String>,
     pub page: i64,
     pub total_pages: i64,
     /// Base URL for pagination links (path + existing query, without `page=`).
@@ -176,6 +257,9 @@ impl TemplateContext {
             post: None,
             post_id: None,
             posts: None,
+            site_url: String::new(),
+            comments_html: None,
+            sidebar_html: None,
             page: 1,
             total_pages: 1,
             base_url: "/".to_string(),
@@ -578,6 +662,256 @@ fn to_content_block(block: &TemplateBlock) -> Block {
     )
 }
 
+/// Percent-encode one URI component (moved from `pages.rs`: the
+/// share block needs it here, and the fallback single page keeps
+/// using it through this crate).
+pub fn encode_uri_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*'
+            | b'\'' | b'(' | b')' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Share links for one page (moved from `pages.rs`, unchanged
+/// targets): X, Facebook, WhatsApp, Telegram. Returns
+/// `(label, url)` pairs.
+pub fn share_links(page_url: &str, title: &str) -> Vec<(String, String)> {
+    let url = encode_uri_component(page_url);
+    let text = encode_uri_component(title);
+    vec![
+        (
+            "X".to_string(),
+            format!("https://twitter.com/intent/tweet?text={text}&url={url}"),
+        ),
+        (
+            "Facebook".to_string(),
+            format!("https://www.facebook.com/sharer/sharer.php?u={url}"),
+        ),
+        (
+            "WhatsApp".to_string(),
+            format!("https://wa.me/?text={text}%20{url}"),
+        ),
+        (
+            "Telegram".to_string(),
+            format!("https://t.me/share/url?url={url}&text={text}"),
+        ),
+    ]
+}
+
+/// Inline SVG mark for a share target. Proper SVG, never emoji: the
+/// share row is UI, and the antialgorithm rule is no emoji as icons.
+/// Each mark is a plain 16×16 glyph in `currentColor`, so the theme
+/// colours it.
+fn share_icon(label: &str) -> &'static str {
+    match label {
+        "X" => "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.8-7.58-6.64 7.58H.47l8.6-9.83L0 1.15h7.59l5.24 6.93 6.07-6.93Zm-1.29 19.5h2.04L6.49 3.24H4.3l13.31 17.41Z\"/></svg>",
+        "Facebook" => "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.7 4.53-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.09 24 18.1 24 12.07Z\"/></svg>",
+        "WhatsApp" => "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.47-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.44-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.5 0 1.47 1.07 2.9 1.22 3.1.15.2 2.11 3.22 5.1 4.51.71.31 1.27.49 1.7.63.72.23 1.37.2 1.88.12.58-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35M12.05 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 1 1 8.38 4.63M12.05 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.9 11.9 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.48-8.41A11.82 11.82 0 0 0 12.05 0\"/></svg>",
+        _ => "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M11.94 0A12 12 0 1 0 24 12 12 12 0 0 0 11.94 0Zm4.89 8.17-1.64 7.73c-.12.55-.45.68-.9.42l-2.5-1.84-1.2 1.16c-.13.13-.24.24-.5.24l.18-2.54 4.62-4.18c.2-.18-.04-.28-.31-.1l-5.72 3.6-2.46-.77c-.54-.17-.55-.54.11-.8l9.62-3.71c.45-.16.84.1.7.79Z\"/></svg>",
+    }
+}
+
+/// The share row for one post: a labelled list of share links with
+/// SVG marks. `site_url` is the absolute site URL; when it is empty
+/// the post's relative URL is used as-is.
+fn post_share_html(post: &TemplatePostData, site_url: &str) -> String {
+    let page_url = if site_url.is_empty() {
+        post.url.clone()
+    } else {
+        format!("{}{}", site_url.trim_end_matches('/'), post.url)
+    };
+    let title = if post.title.is_empty() {
+        "(untitled)"
+    } else {
+        &post.title
+    };
+    let links = share_links(&page_url, title)
+        .into_iter()
+        .map(|(label, url)| {
+            format!(
+                "<li><a class=\"wl-share-link wl-share-{}\" href=\"{}\" target=\"_blank\" rel=\"noreferrer\">{}{}</a></li>",
+                label.to_ascii_lowercase(),
+                escape_html(&url),
+                share_icon(&label),
+                escape_html(&label)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("");
+    format!(
+        "<section class=\"wl-share\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><h2>Share this post</h2><ul>{links}</ul></section>"
+    )
+}
+
+/// The byline + reading meta for one post. Only the parts the post
+/// actually has are shown: author (linked when there is an author
+/// archive), publish date, reading time, updated date when it differs
+/// from the publish date, and the comment count when there is one.
+/// The separator is a middot in the markup, styled by the theme.
+fn post_meta_html(post: &TemplatePostData) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !post.author.is_empty() {
+        let name = escape_html(&post.author);
+        let byline = if post.author_url.is_empty() {
+            format!("<span class=\"wl-byline-author\">{name}</span>")
+        } else {
+            format!(
+                "<a class=\"wl-byline-author\" href=\"{}\">{name}</a>",
+                escape_html(&post.author_url)
+            )
+        };
+        parts.push(format!("<span class=\"wl-meta-byline\">By {byline}</span>"));
+    }
+    if !post.date.is_empty() {
+        let day = post.date.chars().take(10).collect::<String>();
+        parts.push(format!(
+            "<time class=\"wl-meta-date\" datetime=\"{}\">{}</time>",
+            escape_html(&post.date),
+            escape_html(&day)
+        ));
+    }
+    if post.reading_minutes > 0 {
+        let mins = post.reading_minutes;
+        let label = if mins == 1 {
+            "1 min read".to_string()
+        } else {
+            format!("{mins} min read")
+        };
+        parts.push(format!("<span class=\"wl-meta-reading\">{label}</span>"));
+    }
+    if !post.modified.is_empty()
+        && post.modified.chars().take(10).collect::<String>()
+            != post.date.chars().take(10).collect::<String>()
+    {
+        let day = post.modified.chars().take(10).collect::<String>();
+        parts.push(format!(
+            "<span class=\"wl-meta-updated\">Updated <time datetime=\"{}\">{}</time></span>",
+            escape_html(&post.modified),
+            escape_html(&day)
+        ));
+    }
+    if post.comment_count > 0 {
+        let n = post.comment_count;
+        let label = if n == 1 {
+            "1 comment".to_string()
+        } else {
+            format!("{n} comments")
+        };
+        parts.push(format!(
+            "<a class=\"wl-meta-comments\" href=\"#comments\">{label}</a>"
+        ));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<p class=\"wp-block-post-meta\">{}</p>",
+        parts.join(" <span class=\"wl-meta-sep\" aria-hidden=\"true\">·</span> ")
+    )
+}
+
+/// The author box: name (linked when there is an author archive)
+/// plus bio. Renders nothing when there is no author at all.
+fn post_author_html(post: &TemplatePostData) -> String {
+    if post.author.is_empty() {
+        return String::new();
+    }
+    let name = escape_html(&post.author);
+    let heading = if post.author_url.is_empty() {
+        format!("<h2>Written by {name}</h2>")
+    } else {
+        format!(
+            "<h2>Written by <a href=\"{}\">{name}</a></h2>",
+            escape_html(&post.author_url)
+        )
+    };
+    let bio = if post.author_bio.is_empty() {
+        String::new()
+    } else {
+        format!("<p>{}</p>", escape_html(&post.author_bio))
+    };
+    format!(
+        "<section class=\"wl-author-box\" data-wl-region=\"after-content\" aria-label=\"About the author\">{heading}{bio}</section>"
+    )
+}
+
+/// The keep-reading list: same-category posts, newest first. The
+/// heading comes from the block's `heading` attr when set, else
+/// "Keep reading".
+fn post_related_html(post: &TemplatePostData, heading: &str) -> String {
+    if post.related.is_empty() {
+        return String::new();
+    }
+    let heading = if heading.is_empty() {
+        "Keep reading"
+    } else {
+        heading
+    };
+    let items = post
+        .related
+        .iter()
+        .map(|r| {
+            let date = if r.date.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<time datetime=\"{}\">{}</time>",
+                    escape_html(&r.date),
+                    escape_html(&r.date.chars().take(10).collect::<String>())
+                )
+            };
+            let excerpt = if r.excerpt.is_empty() {
+                String::new()
+            } else {
+                format!("<p>{}</p>", escape_html(&r.excerpt))
+            };
+            format!(
+                "<li><h3><a href=\"{}\">{}</a></h3>{date}{excerpt}</li>",
+                escape_html(&r.url),
+                escape_html(if r.title.is_empty() { "(untitled)" } else { &r.title })
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("");
+    format!(
+        "<section class=\"wl-related\" data-wl-region=\"after-content\" aria-label=\"Related posts\"><h2>{}</h2><ul>{items}</ul></section>",
+        escape_html(heading)
+    )
+}
+
+/// Older / newer post navigation. Each side renders only when that
+/// neighbour exists; the labels name the direction, the link names
+/// the post.
+fn post_navigation_html(post: &TemplatePostData) -> String {
+    let older = post.prev.as_ref().map(|p| {
+        format!(
+            "<a class=\"wl-post-nav-older\" href=\"{}\" rel=\"prev\"><span class=\"wl-post-nav-label\">Older post</span><span class=\"wl-post-nav-title\">{}</span></a>",
+            escape_html(&p.url),
+            escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
+        )
+    });
+    let newer = post.next.as_ref().map(|p| {
+        format!(
+            "<a class=\"wl-post-nav-newer\" href=\"{}\" rel=\"next\"><span class=\"wl-post-nav-label\">Newer post</span><span class=\"wl-post-nav-title\">{}</span></a>",
+            escape_html(&p.url),
+            escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
+        )
+    });
+    if older.is_none() && newer.is_none() {
+        return String::new();
+    }
+    format!(
+        "<nav class=\"wl-post-nav\" aria-label=\"More posts\">{}{}</nav>",
+        older.unwrap_or_default(),
+        newer.unwrap_or_default()
+    )
+}
+
 // ------------------------------------------------------------ menus
 //
 // One nav renderer for both render paths (contract §7): the block
@@ -828,7 +1162,7 @@ fn render_template_block(
             if posts.is_empty() {
                 return "<p>No posts found.</p>".to_string();
             }
-            posts
+            let mut out = posts
                 .iter()
                 .map(|post| {
                     let mut post_ctx = ctx.clone();
@@ -839,7 +1173,21 @@ fn render_template_block(
                     )
                 })
                 .collect::<Vec<_>>()
-                .join("\n")
+                .join("\n");
+            // Any other children of the query block (e.g.
+            // query-pagination) render once, after the post list.
+            // Before this, they were silently dropped.
+            let rest: Vec<TemplateBlock> = block
+                .children
+                .iter()
+                .filter(|c| c.name != "post-template")
+                .cloned()
+                .collect();
+            if !rest.is_empty() {
+                out.push('\n');
+                out.push_str(&render_blocks(&rest, ctx, state));
+            }
+            out
         }
         "post-template" => render_blocks(&block.children, ctx, state),
         "post-title" => {
@@ -855,7 +1203,53 @@ fn render_template_block(
             };
             format!("<h{level} class=\"wp-block-post-title\">{inner}</h{level}>")
         }
-        "post-content" => ctx.post.as_ref().map(|p| p.content_html.clone()).unwrap_or_default(),
+        "post-content" => match ctx.post.as_ref().map(|p| p.content_html.clone()).unwrap_or_default() {
+            html if html.is_empty() => String::new(),
+            // The body wrapper is the hook themes style for measure
+            // and line-height; without it every theme's body rules
+            // target a class the renderer never emitted.
+            html => format!("<div class=\"wl-post-body\">{html}</div>"),
+        },
+        // Editorial furniture for the post page. Each renders nothing
+        // when the post has nothing to show for it, so a theme can
+        // list them all and a bare post still renders cleanly.
+        "post-meta" => match &ctx.post {
+            Some(post) => post_meta_html(post),
+            None => String::new(),
+        },
+        "post-author" => match &ctx.post {
+            Some(post) => post_author_html(post),
+            None => String::new(),
+        },
+        "post-share" => match &ctx.post {
+            Some(post) => post_share_html(post, &ctx.site_url),
+            None => String::new(),
+        },
+        "post-related" => match &ctx.post {
+            Some(post) => post_related_html(post, attr_str("heading")),
+            None => String::new(),
+        },
+        "post-navigation" => match &ctx.post {
+            Some(post) => post_navigation_html(post),
+            None => String::new(),
+        },
+        "post-comments" => ctx.comments_html.clone().unwrap_or_default(),
+        // The resolved layout's sidebar, when it declares one. The
+        // content is the fallback shell's sidebar sections (menu,
+        // recent posts, categories); `None` renders nothing.
+        // `{"side":"left"}` marks the left region for themes whose
+        // layout puts the sidebar on the left.
+        "sidebar" => match &ctx.sidebar_html {
+            Some(html) if !html.is_empty() => {
+                let (region, class) = if attr_str("side") == "left" {
+                    ("sidebar-left", "wl-sidebar wl-sidebar--left")
+                } else {
+                    ("sidebar-right", "wl-sidebar")
+                };
+                format!("<aside class=\"{class}\" data-wl-region=\"{region}\">{html}</aside>")
+            }
+            _ => String::new(),
+        },
         "post-excerpt" => match &ctx.post {
             Some(post) if !post.excerpt.is_empty() => {
                 format!("<p class=\"wp-block-post-excerpt\">{}</p>", escape_html(&post.excerpt))
@@ -890,7 +1284,18 @@ fn render_template_block(
                 .map(|t| format!("<a href=\"{}\">{}</a>", escape_html(&t.url), escape_html(&t.name)))
                 .collect::<Vec<_>>()
                 .join(&escape_html(separator));
-            format!("<div class=\"wp-block-post-terms\">{joined}</div>")
+            // `className` lets a theme ask for chips
+            // (`{"className":"wl-term-chips"}`) without a second
+            // block; absent, the plain term list renders as before.
+            let class = {
+                let extra = attr_str("className");
+                if extra.is_empty() {
+                    "wp-block-post-terms".to_string()
+                } else {
+                    format!("wp-block-post-terms {extra}")
+                }
+            };
+            format!("<div class=\"{class}\">{joined}</div>")
         }
         "post-featured-image" => {
             state.warnings.push(
@@ -1203,6 +1608,7 @@ mod tests {
             url: "/hello".to_string(),
             comment_count: 0,
             terms: vec![],
+            ..Default::default()
         }]);
         ctx.page = 1;
         ctx.total_pages = 1;
@@ -1309,6 +1715,128 @@ mod tests {
     }
 
     #[test]
+    fn renders_azuranook_home_and_single_templates() {
+        // The Azuranook replica theme's own files, rendered end to
+        // end: the home stream shows the label chip, title, date
+        // and excerpt in the template's order, and the single post
+        // shows label, title, date, body, tags, share, next/prev,
+        // related and comments — the Blogger `post` includable's
+        // structure, rendered by the WORDLESS blocks.
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        for (path, content) in wordless_themes::AZURANOOK_THEME_FILES {
+            files.insert(path.to_string(), content.to_string());
+        }
+        let mut ctx = ctx_home();
+        ctx.posts = Some(vec![TemplatePostData {
+            title: "Olawande Ft Scarlex Swiss X BlaqPelz - Eksu Anthem".to_string(),
+            date: "2024-08-13T05:35:00-07:00".to_string(),
+            excerpt: "Olawande decides to stoke up the new month.".to_string(),
+            content_html: "<p>Olawande decides to stoke up the new month.</p>".to_string(),
+            url: "/2024/08/music-olawande-ft-scarlex-swiss-x.html".to_string(),
+            comment_count: 3,
+            terms: vec![
+                TemplateTerm { name: "Entertainment".to_string(), url: "/search/label/Entertainment".to_string(), taxonomy: "category".to_string() },
+                TemplateTerm { name: "Music".to_string(), url: "/search/label/Music".to_string(), taxonomy: "post_tag".to_string() },
+            ],
+            author: "Azura Nook".to_string(),
+            ..Default::default()
+        }]);
+        ctx.page = 1;
+        ctx.total_pages = 3;
+        let home = render_template_file("home.html", &files, &ctx);
+        // The only warning is the featured image (not assigned yet);
+        // nothing else in the replica's home template warns.
+        assert!(
+            home.warnings.iter().all(|w| w.contains("post-featured-image")),
+            "{:?}",
+            home.warnings
+        );
+        assert!(home.html.contains("Latest <span>Updates</span>"), "{}", home.html);
+        assert!(
+            home.html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/search/label/Entertainment\">Entertainment</a></div>"),
+            "{}",
+            home.html
+        );
+        assert!(
+            home.html.contains("<h2 class=\"wp-block-post-title\"><a href=\"/2024/08/music-olawande-ft-scarlex-swiss-x.html\">Olawande Ft Scarlex Swiss X BlaqPelz - Eksu Anthem</a></h2>"),
+            "{}",
+            home.html
+        );
+        assert!(home.html.contains("2024-08-13"), "{}", home.html);
+        assert!(
+            home.html.contains("<p class=\"wp-block-post-excerpt\">Olawande decides to stoke up the new month.</p>"),
+            "{}",
+            home.html
+        );
+        assert!(home.html.contains("See More"), "{}", home.html);
+        assert!(home.html.contains("class=\"pagination\""), "{}", home.html);
+        assert!(home.html.contains("framebar"), "{}", home.html);
+        assert!(home.html.contains("navbar-first"), "{}", home.html);
+
+        // Single post: the same post as the page's own post, with a
+        // newer and an older neighbour, a related post and comments.
+        let mut post = ctx.posts.as_ref().unwrap()[0].clone();
+        post.prev = Some(Box::new(TemplatePostData::neighbour(
+            "Older story",
+            "/older",
+        )));
+        post.next = Some(Box::new(TemplatePostData::neighbour(
+            "Newer story",
+            "/newer",
+        )));
+        post.related = vec![TemplatePostData::neighbour("Related story", "/related")];
+        let mut single_ctx = ctx.clone();
+        single_ctx.kind = TemplateKind::Single;
+        single_ctx.post = Some(post);
+        single_ctx.posts = None;
+        single_ctx.comments_html = Some("<section class=\"comments\"><h4>Comments</h4></section>".to_string());
+        single_ctx.site_url = "https://example.com".to_string();
+        let single = render_template_file("single.html", &files, &single_ctx);
+        assert!(single.warnings.is_empty(), "{:?}", single.warnings);
+        assert!(
+            single.html.contains("<h1 class=\"wp-block-post-title\">Olawande Ft Scarlex Swiss X BlaqPelz - Eksu Anthem</h1>"),
+            "{}",
+            single.html
+        );
+        assert!(single.html.contains("2024-08-13"), "{}", single.html);
+        assert!(single.html.contains("Written by Azura Nook"), "{}", single.html);
+        assert!(single.html.contains("<div class=\"wl-post-body\"><p>Olawande decides to stoke up the new month.</p></div>"), "{}", single.html);
+        assert!(single.html.contains("Share this post"), "{}", single.html);
+        assert!(single.html.contains("Older story"), "{}", single.html);
+        assert!(single.html.contains("Newer story"), "{}", single.html);
+        assert!(single.html.contains("Related story"), "{}", single.html);
+        assert!(single.html.contains("<section class=\"comments\">"), "{}", single.html);
+
+        // Self-hosting audit (Dec 2026 rule): the rendered pages
+        // request nothing from a third party — no external src, no
+        // external url(), no <script>, no <iframe>. The share links
+        // are plain <a href> links (fetched only if the reader
+        // clicks them), and the stylesheet's only URLs are its
+        // header comment (Theme URI, licence) — no fetched asset.
+        for html in [&home.html, &single.html] {
+            assert!(!html.contains("<script"), "{}", html);
+            assert!(!html.contains("<iframe"), "{}", html);
+            for needle in [
+                "src=\"http://",
+                "src=\"https://",
+                "url(http://",
+                "url(https://",
+                "poster=\"http",
+                "action=\"http",
+            ] {
+                assert!(!html.contains(needle), "{needle} in {html}");
+            }
+        }
+        let css_body = wordless_themes::AZURANOOK_THEME_STYLE_CSS
+            .splitn(2, "*/")
+            .nth(1)
+            .unwrap_or("");
+        assert!(!css_body.contains("http://") && !css_body.contains("https://"));
+        assert!(!css_body.contains("@import"));
+        assert!(css_body.contains("url(/assets/fonts/montserrat-latin-400.woff2)"));
+    }
+
+    #[test]
     fn real_market_fallback_template_keeps_its_html_comment() {
         // Integration-pass probe: the Market fallback's only marker
         // distinguishing it from the default theme's page.html is
@@ -1358,6 +1886,135 @@ mod tests {
         let rendered = render_template_file("single.html", &files, &ctx_home());
         assert!(rendered.html.is_empty());
         assert!(rendered.warnings.iter().any(|w| w.contains("not found")));
+    }
+
+    #[test]
+    fn post_page_blocks_render_editorial_furniture() {
+        // A full post: byline, date, reading time, updated date,
+        // comment count, author box, share row, related list,
+        // older/newer nav, comments in place, sidebar, and the
+        // body wrapper the themes style for measure.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.site_url = "https://example.com".to_string();
+        ctx.comments_html = Some("<section class=\"comments\" id=\"comments\">C</section>".to_string());
+        ctx.sidebar_html = Some("<section><h2>Recent posts</h2></section>".to_string());
+        ctx.post = Some(TemplatePostData {
+            title: "A long read".to_string(),
+            date: "2026-11-19T00:00:00.000Z".to_string(),
+            excerpt: "Intro.".to_string(),
+            content_html: "<p>Body</p>".to_string(),
+            url: "/a-long-read".to_string(),
+            comment_count: 3,
+            terms: vec![TemplateTerm {
+                name: "News".to_string(),
+                url: "/category/news".to_string(),
+                taxonomy: "category".to_string(),
+            }],
+            author: "Ada Lovelace".to_string(),
+            author_bio: "Writes about computing.".to_string(),
+            author_url: "/author/ada".to_string(),
+            modified: "2026-11-20T00:00:00.000Z".to_string(),
+            reading_minutes: 4,
+            related: vec![TemplatePostData::neighbour("Second post", "/second-post")],
+            prev: Some(Box::new(TemplatePostData::neighbour("First post", "/first-post"))),
+            next: Some(Box::new(TemplatePostData::neighbour(
+                "Third post",
+                "/third-post",
+            ))),
+            ..Default::default()
+        });
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "templates/single.html".to_string(),
+            "<!-- wp:post-title {\"level\":1} /-->\n<!-- wp:post-meta /-->\n<!-- wp:post-content /-->\n<!-- wp:post-terms {\"term\":\"category\",\"className\":\"wl-term-chips\"} /-->\n<!-- wp:post-share /-->\n<!-- wp:post-author /-->\n<!-- wp:post-related /-->\n<!-- wp:post-navigation /-->\n<!-- wp:post-comments /-->\n<!-- wp:sidebar /-->".to_string(),
+        );
+        let rendered = render_template_file("single.html", &files, &ctx);
+        assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+        let html = &rendered.html;
+        // Byline: author linked, date, reading time, updated date,
+        // comment count linking down to the comments.
+        assert!(html.contains("<a class=\"wl-byline-author\" href=\"/author/ada\">Ada Lovelace</a>"), "{html}");
+        assert!(html.contains("<time class=\"wl-meta-date\" datetime=\"2026-11-19T00:00:00.000Z\">2026-11-19</time>"), "{html}");
+        assert!(html.contains("4 min read"), "{html}");
+        assert!(html.contains("Updated <time datetime=\"2026-11-20T00:00:00.000Z\">2026-11-20</time>"), "{html}");
+        assert!(html.contains("<a class=\"wl-meta-comments\" href=\"#comments\">3 comments</a>"), "{html}");
+        // Body wrapper + chips class.
+        assert!(html.contains("<div class=\"wl-post-body\"><p>Body</p></div>"), "{html}");
+        assert!(html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/category/news\">News</a></div>"), "{html}");
+        // Share row: SVG marks, absolute URLs, no emoji.
+        assert!(html.contains("https://twitter.com/intent/tweet?text=A%20long%20read&amp;url=https%3A%2F%2Fexample.com%2Fa-long-read"), "{html}");
+        assert!(html.contains("<svg"), "{html}");
+        assert!(!html.contains("🔗"), "{html}");
+        // Author box, related list, older/newer nav, comments, sidebar.
+        assert!(html.contains("<h2>Written by <a href=\"/author/ada\">Ada Lovelace</a></h2>"), "{html}");
+        assert!(html.contains("Writes about computing."), "{html}");
+        assert!(html.contains("<h2>Keep reading</h2>"), "{html}");
+        assert!(html.contains("<a href=\"/second-post\">Second post</a>"), "{html}");
+        assert!(html.contains("<span class=\"wl-post-nav-label\">Older post</span>"), "{html}");
+        assert!(html.contains("<a class=\"wl-post-nav-older\" href=\"/first-post\""), "{html}");
+        assert!(html.contains("<a class=\"wl-post-nav-newer\" href=\"/third-post\""), "{html}");
+        assert!(html.contains("<section class=\"comments\" id=\"comments\">C</section>"), "{html}");
+        assert!(html.contains("<aside class=\"wl-sidebar\" data-wl-region=\"sidebar-right\">"), "{html}");
+        // Left sidebar variant for themes whose layout puts it left.
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "templates/single.html".to_string(),
+            "<!-- wp:sidebar {\"side\":\"left\"} /-->".to_string(),
+        );
+        let rendered = render_template_file("single.html", &files, &ctx);
+        assert!(
+            rendered.html.contains("<aside class=\"wl-sidebar wl-sidebar--left\" data-wl-region=\"sidebar-left\">"),
+            "{}",
+            rendered.html
+        );
+    }
+
+    #[test]
+    fn post_page_blocks_render_nothing_when_there_is_nothing_to_show() {
+        // A bare post (no author, no related, no neighbours, no
+        // comments, no sidebar) renders a clean page, never empty
+        // sections or broken links.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.post = Some(TemplatePostData {
+            title: "Bare".to_string(),
+            date: "2026-11-19T00:00:00.000Z".to_string(),
+            content_html: "<p>Body</p>".to_string(),
+            url: "/bare".to_string(),
+            ..Default::default()
+        });
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "templates/single.html".to_string(),
+            "<!-- wp:post-meta /-->\n<!-- wp:post-author /-->\n<!-- wp:post-related /-->\n<!-- wp:post-navigation /-->\n<!-- wp:post-comments /-->\n<!-- wp:sidebar /-->".to_string(),
+        );
+        let rendered = render_template_file("single.html", &files, &ctx);
+        let html = &rendered.html;
+        // Only the date shows in the meta line; everything else that
+        // needs data stays out.
+        assert!(html.contains("2026-11-19"), "{html}");
+        assert!(!html.contains("wl-author-box"), "{html}");
+        assert!(!html.contains("wl-related"), "{html}");
+        assert!(!html.contains("wl-post-nav"), "{html}");
+        assert!(!html.contains("wl-sidebar"), "{html}");
+        assert!(!html.contains("min read"), "{html}");
+        // Share still works: it only needs the title and URL.
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "templates/single.html".to_string(),
+            "<!-- wp:post-share /-->".to_string(),
+        );
+        let rendered = render_template_file("single.html", &files, &ctx);
+        assert!(rendered.html.contains("wa.me"), "{}", rendered.html);
     }
 
     #[test]

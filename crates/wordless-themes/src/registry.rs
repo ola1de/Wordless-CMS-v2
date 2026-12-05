@@ -60,7 +60,7 @@ pub const DEFAULT_THEME_AUTHOR: &str = "Wordless";
 /// drawer, footer/side nav (07-menu-contract §7). The bump is the
 /// upgrade path: ensure_default_theme refreshes the stored row only
 /// when the bundled version is newer.
-pub const DEFAULT_THEME_VERSION: &str = "0.8.0";
+pub const DEFAULT_THEME_VERSION: &str = "0.9.0";
 /// Option key holding the active theme's slug.
 pub const ACTIVE_THEME_OPTION: &str = "active_theme";
 
@@ -135,6 +135,10 @@ pub const DEFAULT_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/wordless-default/templates/profile.html"),
     ),
     (
+        "templates/page-landing.html",
+        include_str!("../../../themes/wordless-default/templates/page-landing.html"),
+    ),
+    (
         "parts/footer.html",
         include_str!("../../../themes/wordless-default/parts/footer.html"),
     ),
@@ -154,7 +158,7 @@ pub const DEFAULT_THEME_FILES: &[(&str, &str)] = &[
 /// Campus is the active theme (contract 03 §6).
 pub const CAMPUS_THEME_SLUG: &str = "campus";
 pub const CAMPUS_THEME_NAME: &str = "Campus";
-pub const CAMPUS_THEME_VERSION: &str = "0.2.0";
+pub const CAMPUS_THEME_VERSION: &str = "0.3.0";
 pub const CAMPUS_THEME_AUTHOR: &str = "Wordless";
 pub const CAMPUS_THEME_JSON: &str =
     include_str!("../../../themes/campus/theme.json");
@@ -222,6 +226,10 @@ pub const CAMPUS_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/campus/templates/profile.html"),
     ),
     (
+        "templates/page-landing.html",
+        include_str!("../../../themes/campus/templates/page-landing.html"),
+    ),
+    (
         "templates/dashboard-admin.html",
         include_str!("../../../themes/campus/templates/dashboard-admin.html"),
     ),
@@ -258,7 +266,7 @@ pub const CAMPUS_THEME_FILES: &[(&str, &str)] = &[
 /// (`TemplateKind::Product`).
 pub const STOREFRONT_THEME_SLUG: &str = "storefront";
 pub const STOREFRONT_THEME_NAME: &str = "Storefront";
-pub const STOREFRONT_THEME_VERSION: &str = "0.2.0";
+pub const STOREFRONT_THEME_VERSION: &str = "0.3.0";
 pub const STOREFRONT_THEME_AUTHOR: &str = "Wordless";
 pub const STOREFRONT_THEME_JSON: &str =
     include_str!("../../../themes/storefront/theme.json");
@@ -326,12 +334,16 @@ pub const STOREFRONT_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/storefront/templates/profile.html"),
     ),
     (
-        "templates/category.html",
-        include_str!("../../../themes/storefront/templates/category.html"),
+        "templates/page-landing.html",
+        include_str!("../../../themes/storefront/templates/page-landing.html"),
     ),
     (
         "templates/account.html",
         include_str!("../../../themes/storefront/templates/account.html"),
+    ),
+    (
+        "templates/category.html",
+        include_str!("../../../themes/storefront/templates/category.html"),
     ),
     (
         "templates/vendor.html",
@@ -358,7 +370,7 @@ pub const STOREFRONT_THEME_FILES: &[(&str, &str)] = &[
 /// `feed-column` and `member-directory` hooks.
 pub const COMMUNITY_THEME_SLUG: &str = "community";
 pub const COMMUNITY_THEME_NAME: &str = "Community";
-pub const COMMUNITY_THEME_VERSION: &str = "0.2.0";
+pub const COMMUNITY_THEME_VERSION: &str = "0.3.0";
 pub const COMMUNITY_THEME_AUTHOR: &str = "Wordless";
 pub const COMMUNITY_THEME_JSON: &str =
     include_str!("../../../themes/community/theme.json");
@@ -426,12 +438,16 @@ pub const COMMUNITY_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/community/templates/profile.html"),
     ),
     (
-        "templates/feed.html",
-        include_str!("../../../themes/community/templates/feed.html"),
+        "templates/page-landing.html",
+        include_str!("../../../themes/community/templates/page-landing.html"),
     ),
     (
         "templates/dashboard.html",
         include_str!("../../../themes/community/templates/dashboard.html"),
+    ),
+    (
+        "templates/feed.html",
+        include_str!("../../../themes/community/templates/feed.html"),
     ),
     (
         "templates/friends.html",
@@ -463,7 +479,7 @@ pub const COMMUNITY_THEME_FILES: &[(&str, &str)] = &[
 /// page renders natively under it (contract 03 SS3.2/SS3.3).
 pub const JOURNAL_THEME_SLUG: &str = "journal";
 pub const JOURNAL_THEME_NAME: &str = "Journal";
-pub const JOURNAL_THEME_VERSION: &str = "0.1.0";
+pub const JOURNAL_THEME_VERSION: &str = "0.2.0";
 pub const JOURNAL_THEME_AUTHOR: &str = "Wordless";
 pub const JOURNAL_THEME_JSON: &str =
     include_str!("../../../themes/journal/theme.json");
@@ -531,6 +547,10 @@ pub const JOURNAL_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/journal/templates/profile.html"),
     ),
     (
+        "templates/page-landing.html",
+        include_str!("../../../themes/journal/templates/page-landing.html"),
+    ),
+    (
         "parts/footer.html",
         include_str!("../../../themes/journal/parts/footer.html"),
     ),
@@ -547,7 +567,7 @@ pub const JOURNAL_THEME_FILES: &[(&str, &str)] = &[
 /// page renders natively under it (contract 03 SS3.2/SS3.3).
 pub const PORTFOLIO_THEME_SLUG: &str = "portfolio";
 pub const PORTFOLIO_THEME_NAME: &str = "Portfolio";
-pub const PORTFOLIO_THEME_VERSION: &str = "0.1.0";
+pub const PORTFOLIO_THEME_VERSION: &str = "0.2.0";
 pub const PORTFOLIO_THEME_AUTHOR: &str = "Wordless";
 pub const PORTFOLIO_THEME_JSON: &str =
     include_str!("../../../themes/portfolio/theme.json");
@@ -615,6 +635,10 @@ pub const PORTFOLIO_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/portfolio/templates/profile.html"),
     ),
     (
+        "templates/page-landing.html",
+        include_str!("../../../themes/portfolio/templates/page-landing.html"),
+    ),
+    (
         "parts/footer.html",
         include_str!("../../../themes/portfolio/parts/footer.html"),
     ),
@@ -631,7 +655,7 @@ pub const PORTFOLIO_THEME_FILES: &[(&str, &str)] = &[
 /// page renders natively under it (contract 03 SS3.2/SS3.3).
 pub const BLANK_CANVAS_THEME_SLUG: &str = "blank-canvas";
 pub const BLANK_CANVAS_THEME_NAME: &str = "Blank Canvas";
-pub const BLANK_CANVAS_THEME_VERSION: &str = "0.1.0";
+pub const BLANK_CANVAS_THEME_VERSION: &str = "0.2.0";
 pub const BLANK_CANVAS_THEME_AUTHOR: &str = "Wordless";
 pub const BLANK_CANVAS_THEME_JSON: &str =
     include_str!("../../../themes/blank-canvas/theme.json");
@@ -699,6 +723,10 @@ pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/blank-canvas/templates/profile.html"),
     ),
     (
+        "templates/page-landing.html",
+        include_str!("../../../themes/blank-canvas/templates/page-landing.html"),
+    ),
+    (
         "parts/footer.html",
         include_str!("../../../themes/blank-canvas/parts/footer.html"),
     ),
@@ -707,6 +735,143 @@ pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/blank-canvas/parts/header.html"),
     ),
 ];
+/// Azuranook (Blogger replica): the Azura Nook news-blog
+/// template, replicated as a bundled theme so a site can activate
+/// it out of the box. Same built-in treatment as the theme pack:
+/// embedded with `include_str!`, served from the bundle (not R2),
+/// refreshed only when the bundled version is newer. It ships all
+/// 8 plugin templates, so every suite page renders natively under
+/// it (contract 03 SS3.2/SS3.3). The full replica record — source
+/// file, mapping, substitutions and honest gaps — is in
+/// `docs/v3/11-azuranook-replica.md`.
+pub const AZURANOOK_THEME_SLUG: &str = "azuranook";
+pub const AZURANOOK_THEME_NAME: &str = "Azuranook";
+pub const AZURANOOK_THEME_VERSION: &str = "0.1.0";
+pub const AZURANOOK_THEME_AUTHOR: &str = "Wordless";
+pub const AZURANOOK_THEME_JSON: &str =
+    include_str!("../../../themes/azuranook/theme.json");
+pub const AZURANOOK_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/azuranook/style.css");
+pub const AZURANOOK_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/azuranook/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/azuranook/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/azuranook/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/azuranook/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/azuranook/templates/page.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/azuranook/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/azuranook/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/azuranook/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/azuranook/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/azuranook/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/azuranook/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/azuranook/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/azuranook/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/azuranook/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/azuranook/templates/profile.html"),
+    ),
+    (
+        "templates/page-landing.html",
+        include_str!("../../../themes/azuranook/templates/page-landing.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/azuranook/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/azuranook/parts/header.html"),
+    ),
+];
+
+/// Self-hosted binary assets for the Azuranook theme (Dec 2026):
+/// the fonts the original Blogger template pulled from Google Fonts
+/// (Montserrat + Rubik, latin subsets only — the blog is in English)
+/// and the blog's own header logo, downloaded once from the
+/// template's own URLs and shipped with the theme. Both fonts are
+/// SIL Open Font License; the logo is the blog's own header image.
+/// Served from WORDLESS itself at `/assets/<path>` (see
+/// `theme_asset` in this file and the `/assets/` routes) — the
+/// theme makes no third-party requests. Binary, so these live here
+/// as bytes, not in `AZURANOOK_THEME_FILES` (text only).
+pub const AZURANOOK_THEME_ASSETS: &[(&str, &[u8])] = &[
+    (
+        "assets/fonts/montserrat-latin-400.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/montserrat-latin-400.woff2"),
+    ),
+    (
+        "assets/fonts/montserrat-latin-600.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/montserrat-latin-600.woff2"),
+    ),
+    (
+        "assets/fonts/montserrat-latin-700.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/montserrat-latin-700.woff2"),
+    ),
+    (
+        "assets/fonts/rubik-italic-latin-400.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-italic-latin-400.woff2"),
+    ),
+    (
+        "assets/fonts/rubik-italic-latin-500.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-italic-latin-500.woff2"),
+    ),
+    (
+        "assets/fonts/rubik-latin-400.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-latin-400.woff2"),
+    ),
+    (
+        "assets/fonts/rubik-latin-500.woff2",
+        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-latin-500.woff2"),
+    ),
+    (
+        "assets/images/azura-nook-header.png",
+        include_bytes!("../../../themes/azuranook/assets/images/azura-nook-header.png"),
+    ),
+];
+
 /// One `wl_themes` row, as the API returns it (v1 `ThemeRecord`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThemeRecord {
@@ -1122,6 +1287,29 @@ fn blank_canvas_theme_row(now: &str) -> ThemeRow {
     }
 }
 
+fn azuranook_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value = serde_json::from_str(AZURANOOK_THEME_JSON)
+        .expect("bundled azuranook theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{AZURANOOK_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: AZURANOOK_THEME_SLUG.to_string(),
+        name: AZURANOOK_THEME_NAME.to_string(),
+        version: AZURANOOK_THEME_VERSION.to_string(),
+        author: AZURANOOK_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(AZURANOOK_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
 /// Test-only row seeder (the refresh tests insert stale rows directly).
 #[cfg(test)]
 async fn insert_theme_row(db: &dyn Db, row: &ThemeRow) -> Result<(), WordlessError> {
@@ -1205,6 +1393,7 @@ pub async fn ensure_default_theme(db: &dyn Db) -> Result<(), WordlessError> {
     ensure_builtin_theme(db, journal_theme_row(&now_iso())).await?;
     ensure_builtin_theme(db, portfolio_theme_row(&now_iso())).await?;
     ensure_builtin_theme(db, blank_canvas_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, azuranook_theme_row(&now_iso())).await?;
     Ok(())
 }
 
@@ -1375,6 +1564,15 @@ async fn load_theme_files(
         files.push(("style.css".to_string(), BLANK_CANVAS_THEME_STYLE_CSS.to_string()));
         return Ok(files);
     }
+    if row.slug == AZURANOOK_THEME_SLUG {
+        // Built-in Azuranook (Blogger replica): same bundle treatment.
+        let mut files: Vec<(String, String)> = AZURANOOK_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), AZURANOOK_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
     let prefix = format!("themes/{}/", row.slug);
     let mut files: Vec<(String, String)> = Vec::new();
     let mut cursor: Option<String> = None;
@@ -1461,6 +1659,65 @@ pub async fn get_active_stylesheet(
         hash: loaded.stylesheet_hash,
         slug: loaded.record.slug,
     })
+}
+
+/// A theme asset file, ready to serve: bytes + content type.
+pub struct ThemeAsset {
+    pub bytes: Vec<u8>,
+    pub content_type: &'static str,
+}
+
+/// Extensions the `/assets/` route serves. Media and fonts only —
+/// never theme source (style.css, theme.json, templates, PHP):
+/// those already have their own routes.
+pub const THEME_ASSET_EXTENSIONS: &[&str] = &[
+    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".woff", ".woff2", ".ttf", ".otf",
+];
+
+/// Resolve one asset of the active theme (`assets/<dir>/<file>`),
+/// for the `/assets/` route — the self-hosting route: fonts and
+/// images a theme ships with itself, served from WORDLESS instead
+/// of a third party. Built-in themes serve their embedded assets
+/// (Azuranook's self-hosted fonts and logo); any other theme serves
+/// from R2 under `themes/<slug>/assets/…`, where uploaded theme
+/// ZIPs store their asset files. `None` when the asset does not
+/// exist. Rejects anything outside `assets/` (no `..`, no empty or
+/// dotted segment, no source extension) so the route can never read
+/// theme.json, style.css or a template.
+pub async fn get_active_theme_asset(
+    db: &dyn Db,
+    site_id: i64,
+    store: &dyn ObjectStore,
+    path: &str,
+) -> Result<Option<ThemeAsset>, WordlessError> {
+    let Some(rel) = path.strip_prefix("assets/") else {
+        return Ok(None);
+    };
+    if rel.is_empty()
+        || rel.split('/').any(|s| s.is_empty() || s == "." || s == "..")
+        || !THEME_ASSET_EXTENSIONS
+            .iter()
+            .any(|e| rel.ends_with(e))
+    {
+        return Ok(None);
+    }
+    let slug = get_active_theme_slug(db, site_id).await?;
+    if slug == AZURANOOK_THEME_SLUG {
+        if let Some((_, bytes)) = AZURANOOK_THEME_ASSETS.iter().find(|(p, _)| *p == path) {
+            return Ok(Some(ThemeAsset {
+                bytes: bytes.to_vec(),
+                content_type: content_type_for(path),
+            }));
+        }
+    }
+    let key = format!("themes/{slug}/{path}");
+    match store.get_object(&key).await? {
+        Some((bytes, _)) => Ok(Some(ThemeAsset {
+            content_type: content_type_for(path),
+            bytes,
+        })),
+        None => Ok(None),
+    }
 }
 
 async fn store_theme_files(
@@ -2054,19 +2311,22 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(DEFAULT_THEME_VERSION, "0.8.0");
+        assert_eq!(DEFAULT_THEME_VERSION, "0.9.0");
         // The bundle matches the v1 repo copy except for the v3 menu
         // layer in style.css (0.7.1: dropdowns, mega panel, mobile
         // drawer) and the theme-pack surface (0.8.0: customizer schema,
         // suite templates, flat header) — deliberate divergences; the
         // generated theme.json CSS golden below is updated for them.
-        assert!(DEFAULT_THEME_STYLE_CSS.contains("Version: 0.8.0"));
-        assert_eq!(DEFAULT_THEME_FILES.len(), 17);
+        // 0.9.0 (2026-12-05, de-genericise): editorial post furniture
+        // (meta/author/share/related/nav/comments blocks) and the
+        // landing template; style.css gains the post-design layer.
+        assert!(DEFAULT_THEME_STYLE_CSS.contains("Version: 0.9.0"));
+        assert_eq!(DEFAULT_THEME_FILES.len(), 18);
     }
 
     #[test]
     fn generated_default_theme_css_matches_v1_byte_for_byte() {
-        // Golden values for the theme-pack theme.json (0.8.0): the
+        // Golden values for the theme-pack theme.json (0.9.0): the
         // v1 goldens were 2346 bytes / cyrb53 hash b2f0cc32848c
         // (2026-11-19). The theme pack adds seven settings.custom
         // defaults (header-direction, header-align, footer-columns,
@@ -2087,19 +2347,21 @@ mod tests {
         let db = FakeDb::new();
         let store = FakeStore::new();
         let themes = block_on(list_themes(&db)).unwrap();
-        // Seven built-ins are seeded: the default theme, Campus (P3,
-        // the Edu default), Storefront (P4, the Market default),
-        // Community (P4, the Socio default), and the theme pack
-        // (Journal, Portfolio, Blank Canvas), ordered by slug.
-        assert_eq!(themes.len(), 7);
-        assert_eq!(themes[0].slug, "blank-canvas");
-        assert_eq!(themes[1].slug, "campus");
-        assert_eq!(themes[2].slug, "community");
-        assert_eq!(themes[3].slug, "journal");
-        assert_eq!(themes[4].slug, "portfolio");
-        assert_eq!(themes[5].slug, "storefront");
-        assert_eq!(themes[6].slug, "wordless-default");
-        assert_eq!(themes[6].status, "active");
+        // Eight built-ins are seeded: Azuranook (the Blogger
+        // replica), the default theme, Campus (P3, the Edu default),
+        // Storefront (P4, the Market default), Community (P4, the
+        // Socio default), and the theme pack (Journal, Portfolio,
+        // Blank Canvas), ordered by slug.
+        assert_eq!(themes.len(), 8);
+        assert_eq!(themes[0].slug, "azuranook");
+        assert_eq!(themes[1].slug, "blank-canvas");
+        assert_eq!(themes[2].slug, "campus");
+        assert_eq!(themes[3].slug, "community");
+        assert_eq!(themes[4].slug, "journal");
+        assert_eq!(themes[5].slug, "portfolio");
+        assert_eq!(themes[6].slug, "storefront");
+        assert_eq!(themes[7].slug, "wordless-default");
+        assert_eq!(themes[7].status, "active");
         let loaded = block_on(load_active_theme(&db, 1, &store, None)).unwrap();
         assert!(
             loaded
@@ -2120,9 +2382,9 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(CAMPUS_THEME_VERSION, "0.2.0");
-        assert!(CAMPUS_THEME_STYLE_CSS.contains("Version: 0.2.0"));
-        assert_eq!(CAMPUS_THEME_FILES.len(), 21);
+        assert_eq!(CAMPUS_THEME_VERSION, "0.3.0");
+        assert!(CAMPUS_THEME_STYLE_CSS.contains("Version: 0.3.0"));
+        assert_eq!(CAMPUS_THEME_FILES.len(), 22);
         let paths: Vec<&str> = CAMPUS_THEME_FILES.iter().map(|(p, _)| *p).collect();
         assert!(paths.contains(&"templates/course.html"));
         assert!(paths.contains(&"templates/exam.html"));
@@ -2158,14 +2420,201 @@ mod tests {
     }
 
     #[test]
+    fn bundled_azuranook_theme_parses_cleanly_and_replicates_the_template() {
+        let value: Value = serde_json::from_str(AZURANOOK_THEME_JSON).unwrap();
+        let parsed = parse_theme_json(&value);
+        assert_eq!(parsed.version, 3);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        assert_eq!(AZURANOOK_THEME_VERSION, "0.1.0");
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.1.0"));
+        assert_eq!(AZURANOOK_THEME_FILES.len(), 18);
+        let paths: Vec<&str> = AZURANOOK_THEME_FILES.iter().map(|(p, _)| *p).collect();
+        for t in [
+            "templates/home.html",
+            "templates/single.html",
+            "templates/page.html",
+            "templates/page-landing.html",
+            "templates/archive.html",
+            "templates/search.html",
+            "templates/404.html",
+            "templates/index.html",
+            "templates/product.html",
+            "templates/course.html",
+            "templates/exam.html",
+            "templates/profile.html",
+            "templates/membership.html",
+            "templates/newsletter.html",
+            "templates/form.html",
+            "templates/event.html",
+        ] {
+            assert!(paths.contains(&t), "azuranook is missing {t}");
+        }
+        // The replica's skin: the original's palette and type.
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("#21409A"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("#EF662F"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Montserrat"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("#navbar-first"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains(".runningtext"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("#populer"));
+        // No 800/900 weights (contract 01): the original tops out at 700.
+        assert!(!AZURANOOK_THEME_STYLE_CSS.contains("font-weight: 800"));
+        assert!(!AZURANOOK_THEME_STYLE_CSS.contains("font-weight: 900"));
+        // The home page carries the replica's structure: slider
+        // headline, post stream with label chip, "See More", the
+        // sidebar slots and the multitab popular area.
+        let home = AZURANOOK_THEME_FILES
+            .iter()
+            .find(|(p, _)| *p == "templates/home.html")
+            .unwrap()
+            .1;
+        assert!(home.contains("Latest <span>Updates</span>"));
+        assert!(home.contains("wp:query"));
+        assert!(home.contains("wp:post-terms"));
+        assert!(home.contains("wp:post-title"));
+        assert!(home.contains("wp:post-date"));
+        assert!(home.contains("wp:post-excerpt"));
+        assert!(home.contains("See More"));
+        assert!(home.contains("data-wl-widget-area=\"widgets\""));
+        assert!(home.contains("data-wl-widget-area=\"populer\""));
+        // The single post carries the `post` includable's order:
+        // label, title, date, body, labels, share, next, related,
+        // comments.
+        let single = AZURANOOK_THEME_FILES
+            .iter()
+            .find(|(p, _)| *p == "templates/single.html")
+            .unwrap()
+            .1;
+        for block in [
+            "wp:post-terms",
+            "wp:post-title",
+            "wp:post-date",
+            "wp:post-content",
+            "wp:post-share",
+            "wp:post-navigation",
+            "wp:post-related",
+            "wp:post-comments",
+        ] {
+            assert!(single.contains(block), "single.html is missing {block}");
+        }
+        // The header part carries the framebar, the logo area, the
+        // header ad slot and both navbars — and the logo is a widget
+        // area, never a hard-coded image.
+        let header = AZURANOOK_THEME_FILES
+            .iter()
+            .find(|(p, _)| *p == "parts/header.html")
+            .unwrap()
+            .1;
+        assert!(header.contains("framebar"));
+        assert!(header.contains("data-wl-widget-area=\"logo\""));
+        assert!(header.contains("data-wl-widget-area=\"header-ad\""));
+        assert!(header.contains("navbar-first"));
+        assert!(header.contains("navbar-second"));
+        assert!(header.contains("modedark"));
+        assert!(!header.contains("blogger.googleusercontent.com"));
+        // Seeded and loadable like every other built-in.
+        let db = FakeDb::new();
+        let store = FakeStore::new();
+        block_on(ensure_default_theme(&db)).unwrap();
+        let detail = block_on(get_theme_detail(&db, &store, "azuranook")).unwrap();
+        assert_eq!(detail.record.slug, "azuranook");
+        assert_eq!(detail.record.name, "Azuranook");
+        assert!(detail.files.contains_key("templates/home.html"));
+        assert!(detail.files.contains_key("templates/single.html"));
+        assert!(detail.files.contains_key("parts/header.html"));
+        assert!(detail.files.contains_key("parts/footer.html"));
+        assert!(detail.stylesheet.contains("--wp--preset--color--primary: #21409A;"));
+    }
+
+    #[test]
+    fn azuranook_self_hosted_assets_serve_from_the_active_theme() {
+        // Self-hosting rule (Dec 2026): the Azuranook theme's fonts
+        // and logo are served from WORDLESS itself at /assets/…,
+        // never from Google Fonts or blogger.googleusercontent.com.
+        // The stylesheet references the local copies only.
+        assert!(!AZURANOOK_THEME_STYLE_CSS.contains("fonts.gstatic.com"));
+        assert!(!AZURANOOK_THEME_STYLE_CSS.contains("googleusercontent"));
+        assert!(!AZURANOOK_THEME_STYLE_CSS.contains("fonts.googleapis.com"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-400.woff2"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-600.woff2"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-700.woff2"));
+        assert_eq!(AZURANOOK_THEME_ASSETS.len(), 8);
+        let db = FakeDb::new();
+        let store = FakeStore::new();
+        block_on(activate_theme(&db, 1, "azuranook")).unwrap();
+        for (path, _) in AZURANOOK_THEME_ASSETS {
+            let asset = block_on(get_active_theme_asset(&db, 1, &store, path))
+                .unwrap()
+                .unwrap_or_else(|| panic!("missing asset {path}"));
+            assert!(!asset.bytes.is_empty(), "{path}");
+            if path.ends_with(".woff2") {
+                assert_eq!(&asset.bytes[..4], b"wOF2", "{path}");
+                assert_eq!(asset.content_type, "font/woff2");
+            } else {
+                assert_eq!(&asset.bytes[..8], b"\x89PNG\r\n\x1a\n", "{path}");
+                assert_eq!(asset.content_type, "image/png");
+            }
+        }
+        // The logo is the blog's own 550x98 header image (PNG IHDR
+        // width/height at bytes 16..24).
+        let logo = block_on(get_active_theme_asset(
+            &db,
+            1,
+            &store,
+            "assets/images/azura-nook-header.png",
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(u32::from_be_bytes(logo.bytes[16..20].try_into().unwrap()), 550);
+        assert_eq!(u32::from_be_bytes(logo.bytes[20..24].try_into().unwrap()), 98);
+        // Missing assets, traversal and theme source all resolve to
+        // nothing — the /assets/ route 404s them.
+        for bad in [
+            "assets/fonts/nope.woff2",
+            "assets/../theme.json",
+            "assets/./theme.json",
+            "style.css",
+            "theme.json",
+            "assets/fonts/x.css",
+            "assets/fonts/x.php",
+            "assets/",
+        ] {
+            assert!(
+                block_on(get_active_theme_asset(&db, 1, &store, bad))
+                    .unwrap()
+                    .is_none(),
+                "{bad} should not resolve"
+            );
+        }
+        // Any other theme serves its own assets from the store:
+        // uploaded theme ZIPs store theirs under themes/<slug>/assets/.
+        block_on(activate_theme(&db, 1, "wordless-default")).unwrap();
+        block_on(store.put_object(
+            "themes/wordless-default/assets/fonts/test.woff2",
+            b"wOF2test".to_vec(),
+            "font/woff2",
+        ))
+        .unwrap();
+        let stored = block_on(get_active_theme_asset(
+            &db,
+            1,
+            &store,
+            "assets/fonts/test.woff2",
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(stored.bytes, b"wOF2test");
+        assert_eq!(stored.content_type, "font/woff2");
+    }
+
+    #[test]
     fn bundled_storefront_theme_parses_cleanly_and_ships_product_template() {
         let value: Value = serde_json::from_str(STOREFRONT_THEME_JSON).unwrap();
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(STOREFRONT_THEME_VERSION, "0.2.0");
-        assert!(STOREFRONT_THEME_STYLE_CSS.contains("Version: 0.2.0"));
-        assert_eq!(STOREFRONT_THEME_FILES.len(), 20);
+        assert_eq!(STOREFRONT_THEME_VERSION, "0.3.0");
+        assert!(STOREFRONT_THEME_STYLE_CSS.contains("Version: 0.3.0"));
+        assert_eq!(STOREFRONT_THEME_FILES.len(), 21);
         let paths: Vec<&str> = STOREFRONT_THEME_FILES.iter().map(|(p, _)| *p).collect();
         assert!(paths.contains(&"templates/product.html"));
         // Suite frontend (Market): category, customer account, seller.
@@ -2207,9 +2656,9 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(COMMUNITY_THEME_VERSION, "0.2.0");
-        assert!(COMMUNITY_THEME_STYLE_CSS.contains("Version: 0.2.0"));
-        assert_eq!(COMMUNITY_THEME_FILES.len(), 22);
+        assert_eq!(COMMUNITY_THEME_VERSION, "0.3.0");
+        assert!(COMMUNITY_THEME_STYLE_CSS.contains("Version: 0.3.0"));
+        assert_eq!(COMMUNITY_THEME_FILES.len(), 23);
         let paths: Vec<&str> = COMMUNITY_THEME_FILES.iter().map(|(p, _)| *p).collect();
         assert!(paths.contains(&"templates/profile.html"));
         // Suite frontend (Socio): feed, member dashboard, friends,
@@ -2283,14 +2732,15 @@ mod tests {
             let parsed = parse_theme_json(&value);
             assert_eq!(parsed.version, 3, "{slug}");
             assert!(parsed.errors.is_empty(), "{slug}: {:?}", parsed.errors);
-            assert_eq!(version, "0.1.0", "{slug}");
-            assert!(css.contains("Version: 0.1.0"), "{slug}");
-            assert_eq!(files.len(), 17, "{slug}");
+            assert_eq!(version, "0.2.0", "{slug}");
+            assert!(css.contains("Version: 0.2.0"), "{slug}");
+            assert_eq!(files.len(), 18, "{slug}");
             let paths: Vec<&str> = files.iter().map(|(p, _)| *p).collect();
             for t in [
                 "templates/home.html",
                 "templates/single.html",
                 "templates/page.html",
+                "templates/page-landing.html",
                 "templates/archive.html",
                 "templates/search.html",
                 "templates/404.html",
@@ -2348,6 +2798,7 @@ mod tests {
             JOURNAL_THEME_FILES,
             PORTFOLIO_THEME_FILES,
             BLANK_CANVAS_THEME_FILES,
+            AZURANOOK_THEME_FILES,
         ] {
             let paths: Vec<&str> = files.iter().map(|(p, _)| *p).collect();
             for t in [

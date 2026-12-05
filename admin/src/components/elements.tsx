@@ -353,17 +353,20 @@ export function Table({
   rows,
   empty,
   caption,
+  className,
 }: {
   columns: TableColumn[];
   rows: Array<Record<string, ReactNode>>;
   empty?: ReactNode;
   caption?: string;
+  /** Extra class on the scroll wrapper, e.g. "table-plugins" for page-specific mobile column rules. */
+  className?: string;
 }): React.ReactElement {
   if (rows.length === 0 && empty !== undefined) {
     return <>{empty}</>;
   }
   return (
-    <div className="table-wrap">
+    <div className={className === undefined ? "table-wrap" : `table-wrap ${className}`}>
       <table>
         {caption !== undefined ? <caption className="sr-only">{caption}</caption> : null}
         <thead>

@@ -265,7 +265,6 @@
         "regions": [
           "header",
           "content",
-          "sidebar-right",
           "after-content",
           "footer"
         ],
@@ -292,11 +291,38 @@
         "regions": [
           "header",
           "content",
+          "sidebar-right",
           "footer"
         ],
         "slug": "page",
         "template": "page.html",
-        "width": "narrow"
+        "width": "wide"
+      },
+      {
+        "breakpoints": {
+          "desktop": 1024,
+          "phone": 0,
+          "tablet": 640
+        },
+        "grid": {
+          "columns": 12,
+          "gap": "24px",
+          "maxWidth": "720px",
+          "wideMaxWidth": "1140px"
+        },
+        "kinds": [
+          "page"
+        ],
+        "name": "Landing",
+        "regions": [
+          "header",
+          "hero",
+          "content",
+          "footer"
+        ],
+        "slug": "landing",
+        "template": "page-landing.html",
+        "width": "full"
       },
       {
         "breakpoints": {

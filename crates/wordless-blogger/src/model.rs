@@ -165,9 +165,18 @@ pub struct BloggerTheme {
     /// (the samples above are capped at 20).
     #[serde(default)]
     pub expression_count: usize,
-    /// The `<title>` text of the template's head, if any.
+    /// The `<title>` text of the template's head, if any — or the
+    /// `og:title` meta content when the template has no usable
+    /// `<title>` (see `parse.rs`: real templates often carry only a
+    /// dynamic `<data:blog.pageTitle/>` title or a conditional
+    /// "Page not found" branch, while the blog's own title sits in
+    /// its `og:title` meta tag).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_title: Option<String>,
+    /// True when `head_title` came from the `og:title` meta tag
+    /// rather than a `<title>` element.
+    #[serde(default)]
+    pub title_from_og_title: bool,
 }
 
 impl BloggerTheme {

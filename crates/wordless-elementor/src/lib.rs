@@ -808,17 +808,28 @@ fn render_widget(widget_type: &str, settings: &Value) -> String {
         }
         "divider" => "<hr class=\"elementor-divider\">".to_string(),
         "video" => {
+            // Self-hosting rule (2026-12-05): converted videos never
+            // embed a third-party player. Same local card as the
+            // document `embed` block: the host is named, the video
+            // opens only when the reader clicks through.
             let vtype = as_str(setting(settings, "video_type"));
             let vtype = if vtype.is_empty() { "youtube" } else { vtype };
+            let facade = |provider: &str, label: &str, watch_url: String| {
+                format!(
+                    "<div class=\"elementor-video wl-embed\" data-wl-embed-provider=\"{provider}\"><p class=\"wl-embed-note\">This video lives on {label}. Nothing loads from there until you open it.</p><p><a href=\"{}\" rel=\"noopener\">Watch on {label}</a></p></div>",
+                    escape_html(&watch_url)
+                )
+            };
             match vtype {
                 "youtube" => {
                     let id = you_tube_id(as_str(setting(settings, "youtube_url")));
                     if id.is_empty() {
                         return String::new();
                     }
-                    format!(
-                        "<div class=\"elementor-video\"><iframe src=\"https://www.youtube.com/embed/{}\" title=\"YouTube video\" frameborder=\"0\" allowfullscreen loading=\"lazy\"></iframe></div>",
-                        escape_html(&id)
+                    facade(
+                        "youtube",
+                        "YouTube",
+                        format!("https://www.youtube.com/watch?v={id}"),
                     )
                 }
                 "vimeo" => {
@@ -826,19 +837,17 @@ fn render_widget(widget_type: &str, settings: &Value) -> String {
                     if id.is_empty() {
                         return String::new();
                     }
-                    format!(
-                        "<div class=\"elementor-video\"><iframe src=\"https://player.vimeo.com/video/{}\" title=\"Vimeo video\" frameborder=\"0\" allowfullscreen loading=\"lazy\"></iframe></div>",
-                        escape_html(&id)
-                    )
+                    facade("vimeo", "Vimeo", format!("https://vimeo.com/{id}"))
                 }
                 "dailymotion" => {
                     let id = dailymotion_id(as_str(setting(settings, "dailymotion_url")));
                     if id.is_empty() {
                         return String::new();
                     }
-                    format!(
-                        "<div class=\"elementor-video\"><iframe src=\"https://www.dailymotion.com/embed/video/{}\" title=\"Dailymotion video\" frameborder=\"0\" allowfullscreen loading=\"lazy\"></iframe></div>",
-                        escape_html(&id)
+                    facade(
+                        "dailymotion",
+                        "Dailymotion",
+                        format!("https://www.dailymotion.com/video/{id}"),
                     )
                 }
                 "hosted" => {
@@ -908,6 +917,9 @@ fn render_widget(widget_type: &str, settings: &Value) -> String {
             }
         }
         "google-maps" => {
+            // Self-hosting rule (2026-12-05): no Google Maps iframe.
+            // A local place card names the address; the map itself
+            // opens only when the reader clicks through.
             let address = as_str(setting(settings, "address"));
             if address.is_empty() {
                 return String::new();
@@ -916,22 +928,16 @@ fn render_widget(widget_type: &str, settings: &Value) -> String {
                 setting(as_settings(setting(settings, "zoom")), "size"),
                 10.0,
             );
-            let height = as_number(
-                setting(as_settings(setting(settings, "height")), "size"),
-                400.0,
-            );
             let zoom_clamped = (zoom.round() as i64).clamp(1, 21);
-            let height_clamped = js_num(height.clamp(100.0, 1200.0));
-            let src = format!(
-                "https://maps.google.com/maps?q={}&z={}&output=embed",
+            let href = format!(
+                "https://maps.google.com/maps?q={}&z={}",
                 encode_uri_component(address),
                 zoom_clamped
             );
             format!(
-                "<div class=\"elementor-google-maps\"><iframe src=\"{}\" style=\"height:{}px;width:100%;border:0\" loading=\"lazy\" title=\"Map: {}\"></iframe></div>",
-                escape_html(&src),
-                height_clamped,
-                escape_html(address)
+                "<div class=\"elementor-google-maps wl-embed\"><p class=\"wl-embed-note\">Map of {}.</p><p><a href=\"{}\" rel=\"noopener\">Open map</a></p></div>",
+                escape_html(address),
+                escape_html(&href)
             )
         }
         // ------------------------------------------------ P11 builder
@@ -2047,9 +2053,13 @@ mod tests {
     #[test]
     fn renders_video_icon_list_image_box_and_google_maps() {
         let result = render_elementor_data_detailed(&fixture());
+        // Videos and maps render as local facades, never an iframe:
+        // the reader clicks through to the host.
+        assert!(result.html.contains("wl-embed"));
+        assert!(!result.html.contains("<iframe"));
         assert!(result
             .html
-            .contains("https://www.youtube.com/embed/dQw4w9WgXcQ"));
+            .contains("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
         assert!(result
             .html
             .contains("<ul class=\"elementor-icon-list\"><li>Fast</li><li>Simple</li></ul>"));
@@ -2440,19 +2450,23 @@ mod tests {
             { "id": "f", "elType": "widget", "widgetType": "video", "settings": { "video_type": "vimeo", "vimeo_url": "https://vimeo.com/channels/staffpicks/not-a-number" } }
         ]);
         let html = render_elementor_data(&data);
-        assert!(html.contains("https://www.youtube.com/embed/dQw4w9WgXcQ"));
-        assert!(html.contains("https://www.youtube.com/embed/abc123"));
-        assert!(html.contains("https://www.youtube.com/embed/xyz789"));
-        assert!(html.contains("https://player.vimeo.com/video/123456789"));
-        assert!(html.contains("https://www.dailymotion.com/embed/video/x8abcde"));
+        // Facades link out to the watch pages; no player iframe is
+        // ever embedded, so nothing loads from the video host.
+        assert!(!html.contains("<iframe"));
+        assert!(html.contains("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(html.contains("https://www.youtube.com/watch?v=abc123"));
+        assert!(html.contains("https://www.youtube.com/watch?v=xyz789"));
+        assert!(html.contains("https://vimeo.com/123456789"));
+        assert!(html.contains("https://www.dailymotion.com/video/x8abcde"));
         assert!(!html.contains("not-a-number"));
     }
 
     #[test]
     fn safe_url_rules_and_spacer_and_maps_clamps() {
-        // Site-relative URL kept; javascript:/data: rejected; spacer and
-        // maps values clamp to the v1 ranges (spacer 0–2000, zoom 1–21,
-        // maps height 100–1200).
+        // Site-relative URL kept; javascript:/data: rejected; spacer
+        // values clamp to the v1 range (0–2000); maps zoom clamps
+        // to 1–21. The maps widget is a local place card now (no
+        // iframe, no height to clamp), linking out to the map.
         let data = json!([
             { "id": "a", "elType": "widget", "widgetType": "image", "settings": { "image": { "url": "/media/hero.jpg", "alt": "Local" } } },
             { "id": "b", "elType": "widget", "widgetType": "image", "settings": { "image": { "url": "data:image/png;base64,AAAA" } } },
@@ -2466,8 +2480,10 @@ mod tests {
         assert!(html.contains("height:0px"));
         assert!(html.contains("height:2000px"));
         assert!(html.contains("z=21"));
-        assert!(html.contains("output=embed"));
-        assert!(html.contains("height:100px"));
+        assert!(html.contains("maps.google.com/maps?q=Abuja"));
+        assert!(html.contains("Open map"));
+        assert!(!html.contains("output=embed"));
+        assert!(!html.contains("<iframe"));
     }
 
     #[test]

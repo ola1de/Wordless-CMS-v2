@@ -276,20 +276,30 @@ pub fn render_block(block: &Value, media_url: &dyn Fn(i64) -> Option<String>) ->
             out
         }
         "embed" => {
+            // Self-hosting rule (2026-12-05): an embedded video never
+            // loads a third-party player on page view. The render is
+            // a local card naming the host with a plain link out —
+            // no `<iframe>`, no request to YouTube/Vimeo/Dailymotion
+            // until the reader chooses to open it. Mirrors the
+            // `embed` case in `tests/golden/render.mjs`.
             let provider = attr_str(block, "provider");
             let url = attr_str(block, "url");
             if url.is_empty() {
                 return String::new();
             }
-            let src = if provider == "youtube" {
-                url.replacen("youtube.com/watch?v=", "youtube-nocookie.com/embed/", 1)
-                    .replacen("youtu.be/", "youtube-nocookie.com/embed/", 1)
-            } else {
-                url.to_string()
+            let label = match provider {
+                "youtube" => "YouTube",
+                "vimeo" => "Vimeo",
+                "dailymotion" => "Dailymotion",
+                "" => "the original site",
+                other => other,
             };
             format!(
-                "<iframe src=\"{}\" loading=\"lazy\" allowfullscreen></iframe>",
-                escape_html(&src)
+                "<div class=\"wl-embed\" data-wl-embed-provider=\"{}\"><p class=\"wl-embed-note\">This video lives on {}. Nothing loads from there until you open it.</p><p><a href=\"{}\" rel=\"noopener\">Watch on {}</a></p></div>",
+                escape_html(&provider),
+                escape_html(label),
+                escape_html(&url),
+                escape_html(label)
             )
         }
         "quote" => {
@@ -432,7 +442,7 @@ mod tests {
             "<ul><li>One</li><li>Two <strong>bold</strong></li></ul>",
             "<pre><code data-language=\"rust\">fn main() {}</code></pre>",
             "<table><tr><th>Subject</th><th>Score</th></tr><tr><td>Maths</td><td>92</td></tr></table>",
-            "<iframe src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\" loading=\"lazy\" allowfullscreen></iframe>",
+            "<div class=\"wl-embed\" data-wl-embed-provider=\"youtube\"><p class=\"wl-embed-note\">This video lives on YouTube. Nothing loads from there until you open it.</p><p><a href=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\" rel=\"noopener\">Watch on YouTube</a></p></div>",
             "<figure><img src=\"/media/42.jpg\" alt=\"Students\" loading=\"lazy\" decoding=\"async\"><figcaption>Caption</figcaption></figure>",
             "<figure class=\"wl-gallery\" style=\"--wl-gallery-columns:2\"><img src=\"/media/42.jpg\" alt=\"\" loading=\"lazy\" decoding=\"async\"><img src=\"/media/43.jpg\" alt=\"\" loading=\"lazy\" decoding=\"async\"></figure>",
         ]

@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """Regenerate the THEME_FILES embedded arrays in
-crates/wordless-themes/src/registry.rs from themes/<slug>/ on disk.
+crates/wordless-themes/src/registry.rs from themes/<slug>/ on disk,
+plus the AZURANOOK_THEME_ASSETS array from the Azuranook theme's
+self-hosted asset files.
 
 The registry embeds every bundled theme's files with include_str!;
 when the theme pack adds templates, these arrays must grow with them.
 Run after scripts/gen-theme-pack.py; re-running is a no-op.
+
+TEMPLATE_ORDER must list EVERY template name any bundled theme
+ships: the list was missing page-landing and the suite templates
+(dashboard-*, account, category, vendor, feed, friends, messages,
+notifications), so a regen silently dropped them from the registry
+(Dec 2026 — the parallel de-genericise work had to restore them).
+If a theme gains a new template name, add it here first.
 """
 import re
 from pathlib import Path
@@ -14,7 +23,11 @@ REG = ROOT / "crates/wordless-themes/src/registry.rs"
 
 TEMPLATE_ORDER = ["404", "archive", "home", "index", "page", "search", "single",
                   "course", "event", "exam", "form", "membership",
-                  "newsletter", "product", "profile"]
+                  "newsletter", "product", "profile", "page-landing",
+                  "dashboard", "dashboard-admin", "dashboard-parent",
+                  "dashboard-student", "dashboard-tutor", "account",
+                  "category", "vendor", "feed", "friends", "messages",
+                  "notifications"]
 
 
 def files_for(slug):
@@ -29,11 +42,24 @@ def files_for(slug):
     return names
 
 
+def assets_for(slug):
+    """Self-hosted binary asset files (fonts, images) under
+    themes/<slug>/assets/, sorted — the AZURANOOK_THEME_ASSETS array."""
+    d = ROOT / "themes" / slug / "assets"
+    if not d.is_dir():
+        return []
+    return sorted(
+        f"assets/{p.relative_to(d).as_posix()}"
+        for p in d.rglob("*")
+        if p.is_file()
+    )
+
+
 def main():
     src = REG.read_text()
     changed = 0
     for slug in ["wordless-default", "campus", "storefront", "community",
-                 "journal", "portfolio", "blank-canvas"]:
+                 "journal", "portfolio", "blank-canvas", "azuranook"]:
         prefix = {"wordless-default": "DEFAULT"}.get(slug, slug.upper().replace("-", "_"))
         files = files_for(slug)
         entries = "".join(
@@ -57,6 +83,30 @@ def main():
             src = new
             changed += 1
             print(f"{slug}: {len(files)} files")
+    # The Azuranook self-hosted assets (binary — include_bytes!, not
+    # include_str!, so they live in their own array).
+    assets = assets_for("azuranook")
+    entries = "".join(
+        "    (\n"
+        f"        \"{f}\",\n"
+        f"        include_bytes!(\"../../../themes/azuranook/{f}\"),\n"
+        "    ),\n"
+        for f in assets
+    )
+    pattern = re.compile(
+        re.escape("pub const AZURANOOK_THEME_ASSETS: &[(&str, &[u8])] = &[")
+        + r"\n.*?\n\];?",
+        re.DOTALL,
+    )
+    replacement = (
+        "pub const AZURANOOK_THEME_ASSETS: &[(&str, &[u8])] = &[\n" + entries + "];"
+    )
+    new, n = pattern.subn(lambda m: replacement, src, count=1)
+    assert n == 1, "AZURANOOK_THEME_ASSETS block not found"
+    if new != src:
+        src = new
+        changed += 1
+        print(f"azuranook assets: {len(assets)} files")
     REG.write_text(src)
     print(f"{changed} arrays regenerated")
 

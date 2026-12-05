@@ -112,6 +112,136 @@ describe("lookupGadget", () => {
   });
 });
 
+describe("parseBloggerXml Azuranook-shaped file", () => {
+  // The real Azuranook template (Dec 2026): its `<head>` tags are
+  // escaped as text, `<b:skin>` sits as a direct child of `<html>`,
+  // the literal `<title>` is "Page not found", and the blog title
+  // lives in `og:title`. Header and LinkList data are written in
+  // the file. Mirrors the Rust tests in
+  // `crates/wordless-blogger/tests/azuranook.rs`.
+  const AZURANOOK_SHAPED = `<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:version="2" b:layoutsVersion="3" b:defaultwidgetversion="2" b:responsive="true"
+      xmlns:b="http://www.google.com/2005/gml/b" xmlns:data="http://www.google.com/2005/gml/data"
+      xmlns:expr="http://www.google.com/2005/gml/expr">
+&lt;head&gt;
+<meta content="Azura Nook" property="og:title"/>
+<title>Page not found</title>
+&lt;/head&gt;
+<b:skin><![CDATA[
+body { background: #f1f1f1; }
+]]></b:skin>
+<b:template-skin><![CDATA[
+@media (max-width: 768px) { body { font-size: 13px; } }
+]]></b:template-skin>
+<body>
+<b:section class="main" id="main" name="Main" showaddelement="yes">
+  <b:widget id="Blog1" type="Blog" locked="true" title="Blog Posts">
+    <b:widget-settings>
+      <b:widget-setting name="timestampLabel">MMM d, yyyy</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="Header1" type="Header" locked="false" title="Azura Nook">
+    <b:widget-settings>
+      <b:widget-setting name="displayUrl">https://example.com/logo.png</b:widget-setting>
+      <b:widget-setting name="displayWidth">550</b:widget-setting>
+      <b:widget-setting name="displayHeight">98</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="LinkList1" type="LinkList" locked="false" title="Services">
+    <b:widget-settings>
+      <b:widget-setting name="link-1">https://example.com/about</b:widget-setting>
+      <b:widget-setting name="text-1">About</b:widget-setting>
+      <b:widget-setting name="link-0">https://example.com/</b:widget-setting>
+      <b:widget-setting name="text-0">Home</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="Image1" type="Image" locked="false" title="Eyes in the Sky">
+    <b:widget-settings>
+      <b:widget-setting name="displayUrl">https://example.com/sky.png</b:widget-setting>
+      <b:widget-setting name="link">https://example.com/</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+</b:section>
+</body>
+</html>`;
+
+  it("finds the skin outside the escaped head and the title in og:title", () => {
+    const result = parseBloggerXml(AZURANOOK_SHAPED);
+    expect("error" in result).toBe(false);
+    if ("error" in result) return;
+    expect(result.report.name).toBe("Azura Nook");
+    expect(result.report.widgetsTotal).toBe(4);
+    expect(
+      result.report.warnings.some((w) => w.includes("b:template-skin")),
+    ).toBe(true);
+    const blog = result.doc.sections[0]!.widgets.find((w) => w.id === "Blog1")!;
+    expect(blog.settings.dateFormat).toBe("MMM d, yyyy");
+    const header = result.doc.sections[0]!.widgets.find((w) => w.id === "Header1")!;
+    expect(header.settings.imageUrl).toBe("https://example.com/logo.png");
+    expect(header.settings.logoWidth).toBe(550);
+    expect(header.settings.logoHeight).toBe(98);
+    const links = result.doc.sections[0]!.widgets.find((w) => w.id === "LinkList1")!;
+    expect(links.settings.links).toBe(
+      "Home, https://example.com/\nAbout, https://example.com/about",
+    );
+    const image = result.doc.sections[0]!.widgets.find((w) => w.id === "Image1")!;
+    expect(image.settings.imageUrl).toBe("https://example.com/sky.png");
+    expect(image.settings.linkUrl).toBe("https://example.com/");
+  });
+
+  it("self-hosts the Azuranook logo and warns about other remote images", () => {
+    // The fixture above uses example.com images, so those stay
+    // remote and are reported; the real logo URL is rewritten.
+    const shaped = parseBloggerXml(AZURANOOK_SHAPED);
+    expect("error" in shaped).toBe(false);
+    if ("error" in shaped) return;
+    expect(
+      shaped.report.warnings.filter((w) => w.includes("cannot download it")),
+    ).toHaveLength(2);
+    const logoXml = AZURANOOK_SHAPED.replaceAll(
+      "https://example.com/logo.png",
+      "https://blogger.googleusercontent.com/img/a/AVvXsEgaIyjvVs1pxsDIR7Eo0f__pypBFrBND8a1WJBGJ0G5sL0p6HKLOoqymvw70_TueNIsA5oqUtW37sf-Y-JxFTV1o9NzoZcSUOzBjY7HOqruchq5q57brhPLOLptSouuyaEBhBX44lukuHyPNKcJpnOW-oFPm6u8x62iyJpSBWBv-3JPZk_dorDGX3dN1a8=s550",
+    );
+    const result = parseBloggerXml(logoXml);
+    expect("error" in result).toBe(false);
+    if ("error" in result) return;
+    const header = result.doc.sections[0]!.widgets.find((w) => w.id === "Header1")!;
+    expect(header.settings.imageUrl).toBe("/assets/images/azura-nook-header.png");
+    expect(
+      result.report.warnings.filter((w) => w.includes("cannot download it")),
+    ).toHaveLength(1);
+    const exported = exportBloggerXml(result.doc, result.report.name);
+    expect(exported.xml).toContain(
+      "https://blogger.googleusercontent.com/img/a/AVvXsEgaIyjvVs1pxsDIR7Eo0f__pypBFrBND8a1WJBGJ0G5sL0p6HKLOoqymvw70_TueNIsA5oqUtW37sf-Y-JxFTV1o9NzoZcSUOzBjY7HOqruchq5q57brhPLOLptSouuyaEBhBX44lukuHyPNKcJpnOW-oFPm6u8x62iyJpSBWBv-3JPZk_dorDGX3dN1a8=s550",
+    );
+    expect(exported.xml).not.toContain("/assets/images/azura-nook-header.png");
+  });
+
+  it("round-trips the header, image and link list back to Blogger names", () => {
+    const parsed = parseBloggerXml(AZURANOOK_SHAPED);
+    expect("error" in parsed).toBe(false);
+    if ("error" in parsed) return;
+    const exported = exportBloggerXml(parsed.doc, parsed.report.name);
+    expect(exported.xml).toContain('name="displayUrl"');
+    expect(exported.xml).toContain('name="displayWidth"');
+    expect(exported.xml).toContain('name="displayHeight"');
+    expect(exported.xml).toContain('name="timestampLabel"');
+    expect(exported.xml).toContain('name="text-0">Home');
+    expect(exported.xml).toContain('name="link-0">https://example.com/');
+    expect(exported.xml).toContain('name="text-1">About');
+    expect(exported.xml).toContain('name="link-1">https://example.com/about');
+    expect(exported.xml).toContain('name="link">https://example.com/</');
+    const again = parseBloggerXml(exported.xml);
+    expect("error" in again).toBe(false);
+    if ("error" in again) return;
+    const links = again.doc.sections[0]!.widgets.find((w) => w.id === "LinkList1")!;
+    expect(links.settings.links).toBe(
+      "Home, https://example.com/\nAbout, https://example.com/about",
+    );
+  });
+});
+
 describe("exportBloggerXml", () => {
   it("round-trips the minimal template: same widgets, same types", () => {
     const parsed = parseBloggerXml(MINIMAL);

@@ -58,7 +58,7 @@ disagree (§9).
 | `maintenance` | Site | core | off | Destructive. |
 | `coming_soon` | Site | core | off | |
 | `search_indexing` | Site | core | on | |
-| `analytics` | Site | core | on | Needs an analytics provider configured (§2). |
+| `analytics` | Site | core | on | Views are counted by the native Analytics plugin (server-side); no third-party snippet is ever injected. |
 
 A new toggle is added by adding a row here, a registry entry, and a
 fixture row — all three, or the golden harness (§9) and the Rust
@@ -205,7 +205,7 @@ with `toggle_scope_invalid`.
 | `registration` | Public self-registration is allowed. **v3.0 note: no public sign-up page exists yet, so this switch currently changes nothing** — the screen shows that note (`effect_note`) until a sign-up page ships. Admin user creation in Users is unaffected either way. | Public self-registration is refused. |
 | `search_indexing` | Search engines may index the site. | `robots.txt` answers `User-agent: * / Disallow: /`, every sitemap answers 404 `search_indexing_disabled`, and public pages carry `X-Robots-Tag: noindex, nofollow`. |
 | `mail` | Mail sends through the configured provider. | **Mail is queued, never sent and never dropped.** `send_templated` / `send_raw` enqueue with the reason "Mail is switched off in Settings > Toggles" and do not attempt delivery; the retry sweep skips queued mail for that site while the switch is off (attempts are not consumed); switching it back on lets the next sweep deliver the queued mail. The Mail page's queue shows the reason. |
-| `analytics` | The configured analytics snippet is injected into public pages. Needs an analytics provider configured (§2). | No analytics snippet is injected. The Integrations status still reports the configuration honestly; the toggle, not the config, decides injection. |
+| `analytics` | Page views are counted server-side by the native Analytics plugin (no cookie, no third-party script). | Same — counting is server-side; no snippet is injected either way. The Integrations status still reports a stored legacy provider honestly. |
 | `ai` | AI features are available. | Every `/api/ai/*` route answers 403 `ai_disabled`; the Command Centre shows "AI assistance is switched off in Settings > Toggles" instead of its panels, and the Studio's AI draft box is hidden. Writer Studio has no AI surface in v3.0, so there is nothing to hide there. |
 | `public_api` | Anonymous API access works as before. | Anonymous (`user: null`) requests to `/api/*` answer 403 `public_api_disabled`, except `/api/auth/login` and `/api/health`, which must keep working so an admin can sign in and health checks can run. Signed-in requests are unaffected. Public page rendering is not API traffic and is unaffected. |
 | `plugin_<slug>` | The plugin is active on this site: routes, menu, dashboard section, templates. | Within one request the plugin is inert: routes answer 404 `plugin_inactive`, menu and dashboard section hide, zero queries, zero code (§5, 01-design-tokens.md §9). Data is kept. |
