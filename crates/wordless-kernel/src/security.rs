@@ -1,14 +1,17 @@
 //! Security headers, applied to EVERY response.
-//! (Port of v1 `src/modules/security/headers.ts` — byte-identical values.
-//! The `script-src 'unsafe-inline'` caveat from v1 carries over: a
+//! (Port of v1 `src/modules/security/headers.ts`. The 2026-12-05
+//! self-hosting change removed the analytics hosts from
+//! `script-src` / `connect-src` — no third-party script is loaded
+//! any more, so the policy no longer allows any. The
+//! `script-src 'unsafe-inline'` caveat from v1 carries over: a
 //! nonce-based policy is a later hardening step, not claimed here.)
 
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; \
-    script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://plausible.io; \
+    script-src 'self' 'unsafe-inline'; \
     style-src 'self' 'unsafe-inline'; \
     img-src 'self' data: https:; \
     font-src 'self' data:; \
-    connect-src 'self' https://www.google-analytics.com https://plausible.io; \
+    connect-src 'self'; \
     media-src 'self'; \
     object-src 'none'; \
     base-uri 'self'; \

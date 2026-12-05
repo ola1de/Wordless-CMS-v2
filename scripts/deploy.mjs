@@ -204,6 +204,14 @@ async function main() {
   let r = run("python3", ["scripts/gen-pwa-icons.py"], { stdio: "inherit" });
   if (!r.ok) fail("`python3 scripts/gen-pwa-icons.py` failed. Fix the icon generator and retry.");
   ok("PWA icons generated");
+  // v3 Azuranook theme assets: registry.rs embeds the theme's fonts +
+  // header logo via include_bytes!, and the binaries are not committed
+  // (the snapshot push handles text only), so a fresh clone / CI runner
+  // has no asset files until they are fetched. Download them here first
+  // (pure-stdlib, deterministic, SHA256-verified) so `cargo test` can compile.
+  r = run("python3", ["scripts/fetch-azuranook-assets.py"], { stdio: "inherit" });
+  if (!r.ok) fail("`python3 scripts/fetch-azuranook-assets.py` failed. Fix the asset fetcher and retry.");
+  ok("Azuranook theme assets fetched");
   r = run("cargo", ["test", "--workspace", "--lib"], { stdio: "inherit" });
   if (!r.ok) fail("`cargo test --workspace --lib` failed. Fix the failing tests before deploying.");
   ok("Cargo tests pass");

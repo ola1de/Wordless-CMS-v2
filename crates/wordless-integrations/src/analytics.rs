@@ -1,15 +1,15 @@
 //! Analytics (port of v1 `analytics.ts`) — config only, honest
 //! reporting.
 //!
-//! No tracking snippet is injected unless the admin configures a
-//! provider (GA4 measurement ID or Plausible domain) in the
-//! integrations config. The status endpoint reports configured/not
-//! and what the snippet does; there is no analytics data in Wordless
-//! itself — page views, visitors and funnels live in the provider's
-//! dashboard, never invented here. Supported snippets, exactly as
-//! each provider documents them:
-//! * GA4: the gtag.js loader + config call for the measurement ID.
-//! * Plausible: the deferred script tag with `data-domain`.
+//! Page views are counted by the WORDLESS-native Analytics plugin
+//! (`wordless-analytics`): server-side, no cookie, no IP, no
+//! third-party script. No tracking snippet is injected into public
+//! pages any more (2026-12-05 self-hosting rule): a legacy GA4 or
+//! Plausible provider + measurement ID may still be stored in the
+//! integrations config, but the snippet builders return `None` for
+//! it — the setting is inert, kept only so old configs still parse.
+//! The status endpoint reports the stored provider honestly and
+//! says plainly that nothing third-party is injected.
 
 use serde::{Deserialize, Serialize};
 use wordless_db::Db;
@@ -17,7 +17,7 @@ use wordless_kernel::WordlessError;
 
 use crate::{
     config::get_integration_config,
-    util::{escape_html, site_url, url_host},
+    util::{site_url, url_host},
 };
 
 /// Analytics provider (v1 `AnalyticsProvider`).
@@ -59,26 +59,17 @@ async fn read_analytics_config(db: &dyn Db) -> Result<(AnalyticsProvider, String
     Ok((provider, measurement_id))
 }
 
-/// The snippet injected into public pages, or `None` when
-/// unconfigured.
+/// The snippet injected into public pages: always `None`.
+///
+/// The native Analytics plugin counts views server-side, so there
+/// is no snippet to inject. A stored GA4 / Plausible provider is
+/// inert — kept for config compatibility, never emitted.
 ///
 /// # Errors
 /// Returns `Err` only on a database failure.
 pub async fn build_analytics_snippet(db: &dyn Db) -> Result<Option<String>, WordlessError> {
-    let (provider, measurement_id) = read_analytics_config(db).await?;
-    if provider == AnalyticsProvider::None || measurement_id.is_empty() {
-        return Ok(None);
-    }
-    let id = escape_html(&measurement_id);
-    Ok(Some(match provider {
-        AnalyticsProvider::Ga4 => format!(
-            "<script async src=\"https://www.googletagmanager.com/gtag/js?id={id}\"></script>\n<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{id}');</script>"
-        ),
-        AnalyticsProvider::Plausible => format!(
-            "<script defer data-domain=\"{id}\" src=\"https://plausible.io/js/script.js\"></script>"
-        ),
-        AnalyticsProvider::None => unreachable!(),
-    }))
+    let (_provider, _measurement_id) = read_analytics_config(db).await?;
+    Ok(None)
 }
 
 /// Full analytics status (configured state + detail + snippet).
@@ -99,10 +90,10 @@ pub async fn get_analytics_status(db: &dyn Db) -> Result<AnalyticsStatus, Wordle
     }
     let detail = match provider {
         AnalyticsProvider::Ga4 => format!(
-            "Google Analytics 4 is configured (measurement ID {measurement_id}). Page views are counted by Google, not by Wordless."
+            "Google Analytics 4 is stored (measurement ID {measurement_id}) but no longer used: page views are counted by the WORDLESS-native Analytics plugin (server-side, no third-party script), and no Google script is injected into public pages."
         ),
         AnalyticsProvider::Plausible => format!(
-            "Plausible is configured (domain {measurement_id}). Page views are counted by Plausible, not by Wordless."
+            "Plausible is stored (domain {measurement_id}) but no longer used: page views are counted by the WORDLESS-native Analytics plugin (server-side, no third-party script), and no Plausible script is injected into public pages."
         ),
         AnalyticsProvider::None => unreachable!(),
     };
@@ -154,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn builds_the_ga4_snippet() {
+    fn legacy_ga4_config_injects_no_snippet() {
         let db = SqliteDb::new();
         set_config(
             &db,
@@ -162,26 +153,32 @@ mod tests {
         );
         let status = block_on(get_analytics_status(&db)).unwrap();
         assert!(status.configured);
-        let snippet = status.snippet.unwrap();
+        // The stored provider is reported honestly, but nothing
+        // third-party is ever injected: views are counted natively.
+        assert!(status.snippet.is_none());
+        assert!(status.detail.contains("no longer used"), "{}", status.detail);
         assert!(
-            snippet.contains("googletagmanager.com/gtag/js?id=G-TEST123"),
-            "{snippet}"
+            status.detail.contains("WORDLESS-native Analytics"),
+            "{}",
+            status.detail
         );
-        assert!(snippet.contains("gtag('config','G-TEST123')"), "{snippet}");
+        assert!(block_on(build_analytics_snippet(&db))
+            .unwrap()
+            .is_none());
     }
 
     #[test]
-    fn builds_the_plausible_snippet_with_the_domain() {
+    fn legacy_plausible_config_injects_no_snippet() {
         let db = SqliteDb::new();
         set_config(
             &db,
             json!({ "provider": "plausible", "measurementId": "example.com" }),
         );
-        let snippet = block_on(build_analytics_snippet(&db)).unwrap().unwrap();
-        assert_eq!(
-            snippet,
-            "<script defer data-domain=\"example.com\" src=\"https://plausible.io/js/script.js\"></script>"
-        );
+        let snippet = block_on(build_analytics_snippet(&db)).unwrap();
+        assert!(snippet.is_none());
+        let status = block_on(get_analytics_status(&db)).unwrap();
+        assert!(status.snippet.is_none());
+        assert!(status.detail.contains("no longer used"), "{}", status.detail);
     }
 
     #[test]

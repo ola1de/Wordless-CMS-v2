@@ -293,7 +293,7 @@
           "tablet": 640,
           "desktop": 1024
         },
-        "width": "narrow"
+        "width": "wide"
       },
       {
         "slug": "page",
@@ -318,7 +318,7 @@
           "tablet": 640,
           "desktop": 1024
         },
-        "width": "narrow"
+        "width": "wide"
       },
       {
         "slug": "landing",
@@ -326,7 +326,7 @@
         "kinds": [
           "page"
         ],
-        "template": "page.html",
+        "template": "page-landing.html",
         "regions": [
           "header",
           "hero",

@@ -128,6 +128,7 @@ for (const site of SITES) {
     // or heavy weights. The Rust crate wordless-themes pins the same
     // rules; this pins the shipped files on disk.
     const SHIPPED_THEMES = ["blank-canvas", "campus", "community", "journal", "portfolio", "storefront", "wordless-default"];
+    const headerHtmlByTheme = new Map();
     const CORE_TEMPLATES = ["home", "single", "page", "archive", "search", "404", "index"];
     const PLUGIN_TEMPLATES = ["product", "course", "exam", "profile", "membership", "newsletter", "form", "event"];
     const CUSTOMIZER_TYPES = {
@@ -184,6 +185,22 @@ for (const site of SITES) {
       const archTpl = readFileSync(join(dir, "templates", "archive.html"), "utf8");
       ok(`${tag}: home + archive have a query loop`, homeTpl.includes("wp:query") && archTpl.includes("wp:query"));
       ok(`${tag}: header + footer parts`, existsSync(join(dir, "parts", "header.html")) && existsSync(join(dir, "parts", "footer.html")));
+      // Post design (de-genericise, 2026-12-05): the single post
+      // carries the full editorial furniture — meta line, author
+      // box, share links, related posts, next/prev navigation and
+      // the comments section in place — and the landing template
+      // exists so pages are not all the same card stack.
+      const singleTpl = readFileSync(join(dir, "templates", "single.html"), "utf8");
+      const pageTpl = readFileSync(join(dir, "templates", "page.html"), "utf8");
+      const missingFurniture = ["wp:post-meta", "wp:post-author", "wp:post-share", "wp:post-related", "wp:post-navigation", "wp:post-comments"]
+        .filter((b) => !singleTpl.includes(b));
+      ok(`${tag}: single has editorial furniture`, missingFurniture.length === 0, missingFurniture.join(", "));
+      ok(`${tag}: ships page-landing template`, existsSync(join(dir, "templates", "page-landing.html")));
+      ok(`${tag}: page differs from single`, pageTpl !== singleTpl);
+      // The post body has a real measure class in CSS, not the dead
+      // .wp-block-post-content selector the renderer never emits.
+      ok(`${tag}: css styles .wl-post-body`, css.includes(".wl-post-body") && !css.includes(".wp-block-post-content"));
+      headerHtmlByTheme.set(slug, readFileSync(join(dir, "parts", "header.html"), "utf8"));
       // CSS quality bar (01 §6): no gradient/glass/glow, no 800/900.
       // A focus ring (`box-shadow: 0 0 0 3px …`) is not glow: glow is
       // a blurred shadow (`0 0 <blur>px` with a non-zero blur).
@@ -222,6 +239,11 @@ for (const site of SITES) {
         suites: Object.fromEntries(Object.entries(suites).map(([k, v]) => [k, v.templates])),
       }, null, 2) + "\n");
     }
+    // Headers are designed per theme, not assembled from one shared
+    // part: no two shipped themes may ship a byte-identical header.
+    const headerSet = new Set(headerHtmlByTheme.values());
+    ok("themes: headers differ across themes", headerSet.size === SHIPPED_THEMES.length,
+      `${headerSet.size} distinct headers for ${SHIPPED_THEMES.length} themes`);
   }
 
   // 2. Render pages + API envelope + canonical document; snapshot them.

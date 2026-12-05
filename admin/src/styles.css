@@ -573,7 +573,7 @@ td .row-sub { color: var(--text-dim); font-size: 13px; }
 .card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .card-head h3 { margin: 0; font-size: 16px; font-weight: 700; flex: 1; }
 .card-head .card-sub { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
-.card-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.card-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
 .card > .table-wrap { margin: 0 -22px -20px; }
 .card > .table-wrap table th:first-child, .card > .table-wrap table td:first-child { padding-left: 22px; }
 .card > .table-wrap table th:last-child, .card > .table-wrap table td:last-child { padding-right: 22px; }
@@ -799,7 +799,11 @@ button.media-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-
 .login-brand p { margin: 0; color: var(--text-dim); font-size: 14px; }
 .login-card .error { margin-bottom: 18px; }
 .login-card button[type="submit"] { width: 100%; padding: 11px 14px; font-size: 15px; }
-.login-foot { text-align: center; color: rgba(255, 255, 255, 0.6); font-size: 13px; margin-top: 18px; }
+/* The lockout hint sits outside the card, on the page background —
+   which is pale under light themes — so a fixed near-white colour
+   was invisible there. Use the theme-aware dim text instead (it
+   reads on the dark gradient too). */
+.login-foot { text-align: center; color: var(--text-dim); font-size: 13px; margin-top: 18px; }
 .login-foot a { color: var(--sidebar-active); }
 
 /* ==========================================================================
@@ -999,13 +1003,36 @@ button.media-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-
      bottom bar + sheet (see below), not a drawer. */
   .sidebar { display: none; }
   .menu-btn { display: inline-flex; }
-  .topbar-search-btn { display: inline-flex; }
+  /* Phone top bar (mobile-fit fix): the bar never shed items, so it
+     overflowed every admin page — 55 px at 360, 24 at 390, 147 at
+     430 (the theme "Saved locally" note reappeared above 400 px and
+     the selects were uncapped). On phones the bar keeps only the
+     menu button, the title, the two switchers (capped + truncated)
+     and the avatar. View site moved to the Menu sheet; the search
+     button is dropped too — the sheet already opens with a search
+     box, and Ctrl+K still opens the palette. Budget at 360 px:
+     20 padding + 36 menu + 96 site + 96 theme + 34 avatar + 32 gaps
+     = 314, leaving room for the title; at 430 px the same items
+     total 346. Desktop (above 760 px) is untouched. Note the extra
+     `.main` below: the P1 shell section re-declares `.topbar
+     .view-site { display: inline-flex }` further down the file, so a
+     same-specificity hide here would lose to it. */
+  .main .topbar .view-site { display: none; }
+  .topbar .who { flex-shrink: 0; }
+  .theme-switcher { min-width: 0; flex-shrink: 1; }
+  .theme-switcher select { max-width: 96px; text-overflow: ellipsis; }
+  .theme-switcher .theme-note { display: none; }
   .topbar .who .who-name { display: none; }
   .content { padding: 16px 16px 40px; }
   .topbar { padding: 0 14px; }
   th:nth-child(3), td:nth-child(3) { display: none; }
   .login-card { padding: 28px 22px 24px; }
   .card { padding: 16px; }
+  /* Card heads wrap on phones: the title stays on top and the
+     action row drops below it at full width instead of forcing
+     the document wide (Layout editor's 4-button row was 599px). */
+  .card-head { flex-wrap: wrap; }
+  .card-head .card-actions { flex: 1 1 100%; }
   .card > .table-wrap { margin: 0 -16px -16px; }
   .card > .table-wrap table th:first-child, .card > .table-wrap table td:first-child { padding-left: 16px; }
   .card > .table-wrap table th:last-child, .card > .table-wrap table td:last-child { padding-right: 16px; }
@@ -1017,8 +1044,8 @@ button.media-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-
   .content { padding: 12px 12px 36px; }
   .topbar { padding: 0 10px; gap: 8px; }
   .topbar h2 { font-size: 16px; }
-  .theme-switcher select { max-width: 118px; }
-  .theme-switcher .theme-note { display: none; }
+  /* Theme/site select cap + "Saved locally" note are handled by the
+     ≤760 px top-bar rules above (96 px cap, note hidden). */
   .grid { grid-template-columns: 1fr; }
   .media-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .toolbar input, .toolbar select { min-width: 0; width: 100%; }
@@ -1960,4 +1987,46 @@ button.media-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-
 .layout-editor-add-section .field { flex: 1 1 180px; margin-bottom: 0; }
 @media (max-width: 640px) {
   .layout-editor-columns { grid-template-columns: 1fr; }
+}
+
+/* ---- mobile table fit (Mail / Plugins / Domains) ----
+   Desktop behaviour is unchanged: everything below is scoped to
+   small screens. Tables that genuinely need room keep scrolling
+   inside their own .table-wrap card — they never widen the page. */
+@media (max-width: 760px) {
+  /* The blanket rule above hides every table's 3rd column on phones.
+     Mail's tables need theirs: the DNS table's Value is the record
+     itself, and the queue/log Plugin column is the row's owner. */
+  .table-mail th:nth-child(3),
+  .table-mail td:nth-child(3) { display: table-cell; }
+}
+
+@media (max-width: 480px) {
+  /* Long unbroken values (hostnames, emails, DNS records, ISO
+     timestamps) may break anywhere inside these tables instead of
+     forcing the table wider than the phone. */
+  .table-mail td,
+  .table-plugins td,
+  .table-domains td { overflow-wrap: anywhere; }
+
+  /* Plugins (7 columns): keep Plugin, Compatibility and Actions.
+     Version, Sandbox and Files drop out on phones — Status is
+     already hidden by the blanket 3rd-column rule, and the
+     Activate/Deactivate button says whether a plugin is active.
+     The verdict badge and the detail view still carry the rest. */
+  .table-plugins th:nth-child(2),
+  .table-plugins td:nth-child(2),
+  .table-plugins th:nth-child(5),
+  .table-plugins td:nth-child(5),
+  .table-plugins th:nth-child(6),
+  .table-plugins td:nth-child(6) { display: none; }
+  .table-plugins th,
+  .table-plugins td { padding: 8px 10px; }
+
+  /* Domains: the status badges ("DNS verified — not serving yet",
+     "Redirecting (90 days)") are allowed to wrap instead of holding
+     the table wide, and cells get tighter padding. */
+  .table-domains .badge { white-space: normal; text-align: left; }
+  .table-domains th,
+  .table-domains td { padding: 8px 10px; }
 }

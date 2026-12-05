@@ -151,3 +151,38 @@ make a failing test pass.
   declared sizes (48–95 KB), not real files; the post-page image on
   staging is an unresized 201 KB original, which the media-derivatives
   work in P1/P2 must fix.
+
+## 2026-12-05 — De-genericise post / layout / structure (7 shipped themes)
+
+- Every shipped theme's `single.html` now carries the full editorial
+  furniture — `wp:post-meta` (author, date, reading time, updated
+  date, comment count), `wp:post-author`, `wp:post-share`,
+  `wp:post-related`, `wp:post-navigation`, `wp:post-comments` — and
+  `page-landing.html` ships in all 7 themes, so pages are no longer
+  all the same card stack. Headers are designed per theme (masthead,
+  shop top-row + search, community nav bar, minimal portfolio /
+  blank-canvas) instead of byte-identical parts.
+- New golden checks in `tests/golden/run.mjs` (§1e): single has all
+  six furniture blocks, `page-landing.html` exists, `page.html`
+  differs from `single.html`, CSS styles `.wl-post-body` (the dead
+  `.wp-block-post-content` selector is gone), and headers differ
+  across all 7 themes.
+- Snapshot changes are layout lists only: `theme-campus.json`,
+  `theme-community.json`, `theme-storefront.json` each gain the
+  `"landing"` layout slug. No other snapshot content changed.
+
+## 2026-12-05 — Self-host everything (no third-party requests)
+
+- Video embeds no longer load a third-party player on page view:
+  the document `embed` block renders a local `.wl-embed` card naming
+  the host with a plain link out (same markup in the Rust renderer
+  and the Node oracle `render.mjs`), and the Elementor converter's
+  video (YouTube / Vimeo / Dailymotion) and Google Maps widgets do
+  the same — a place card with an "Open map" link instead of a Maps
+  iframe. Nothing loads from a video or map host until the reader
+  clicks through.
+- Snapshot changes are the embed swap only: `school-post.html` and
+  `school-plugin.html` line 71, `<iframe
+  src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" …>` →
+  the `wl-embed` facade linking to the watch page. No other snapshot
+  content changed.

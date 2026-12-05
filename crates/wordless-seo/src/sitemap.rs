@@ -439,8 +439,40 @@ async fn post_thumbnail(
 }
 
 /// Extract `src="..."` values from a tag fragment.
-fn tag_srcs(fragment: &str) -> Vec<String> {
-    let mut out = Vec::new();
+/// Normalise a video facade card's watch link to the embed URL the
+/// video sitemap uses as `content_loc`. `None` for links that are
+/// not a video watch page.
+fn facade_video_loc(href: &str) -> Option<String> {
+    fn id_after<'a>(href: &'a str, needle: &str) -> Option<&'a str> {
+        let i = href.find(needle)?;
+        let rest = &href[i + needle.len()..];
+        let id = rest.split(['?', '#', '&', '/']).next().unwrap_or("");
+        if id.is_empty() {
+            None
+        } else {
+            Some(id)
+        }
+    }
+    if href.contains("youtube.com/watch") {
+        let id = id_after(href, "v=")?;
+        return Some(format!("https://www.youtube.com/embed/{id}"));
+    }
+    if href.contains("youtu.be/") {
+        let id = id_after(href, "youtu.be/")?;
+        return Some(format!("https://www.youtube.com/embed/{id}"));
+    }
+    if href.contains("vimeo.com/") {
+        let id = id_after(href, "vimeo.com/")?;
+        return Some(format!("https://player.vimeo.com/video/{id}"));
+    }
+    if href.contains("dailymotion.com/video/") {
+        let id = id_after(href, "dailymotion.com/video/")?;
+        return Some(format!("https://www.dailymotion.com/embed/video/{id}"));
+    }
+    None
+}
+
+fn tag_srcs(fragment: &str) -> Vec<String> {    let mut out = Vec::new();
     let mut rest = fragment;
     while let Some(pos) = rest.find("src=") {
         let after = &rest[pos + 4..];
@@ -560,6 +592,27 @@ pub async fn collect_sitemap_videos(db: &dyn Db, site_id: i64) -> Result<Vec<Sit
                 }
             }
             ipos = start + end + 1;
+        }
+        // Video facades (`<div class="wl-embed" …>` with a plain link
+        // to the watch page): the 2026-12-05 self-hosting change
+        // replaced player iframes with local cards, so the sitemap
+        // reads the card's link and normalises it to the same embed
+        // URL the iframe scan used to find. Legacy iframes in old
+        // stored content still count (scan above).
+        let mut fpos = 0;
+        while let Some(open) = content[fpos..].find("data-wl-embed-provider") {
+            let start = fpos + open;
+            let window_end = (start + 800).min(content.len());
+            let window = &content[start..window_end];
+            if let Some(hpos) = window.find("href=\"") {
+                let after = &window[hpos + 6..];
+                if let Some(end) = after.find('"') {
+                    if let Some(loc) = facade_video_loc(&after[..end]) {
+                        locs.push(loc);
+                    }
+                }
+            }
+            fpos = start + 1;
         }
         if locs.is_empty() {
             continue;
@@ -935,6 +988,35 @@ mod tests {
             .content_loc
             .contains("youtube.com/embed/dQw4w9WgXcQ"));
         assert!(videos[0].thumbnail_loc.contains("/media/poster.png"));
+        // A video facade (the self-hosted card, no iframe) counts
+        // the same way: the card's watch link normalises to the
+        // embed URL.
+        let facade_post = block_on(async {
+            create_post(
+                &db, 1,
+                CreatePostInput {
+                    title: "Facade Video".to_string(),
+                    slug: Some("facade-video".to_string()),
+                    content: Some(
+                        "<div class=\"wl-embed\" data-wl-embed-provider=\"youtube\"><p class=\"wl-embed-note\">This video lives on YouTube. Nothing loads from there until you open it.</p><p><a href=\"https://www.youtube.com/watch?v=abc123\" rel=\"noopener\">Watch on YouTube</a></p></div>"
+                            .to_string(),
+                    ),
+                    excerpt: Some("A facaded video post.".to_string()),
+                    status: Some("publish".to_string()),
+                    author_id: 1,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .id
+        });
+        set_thumbnail(&db, facade_post, att);
+        let videos = block_on(collect_sitemap_videos(&db, 1)).unwrap();
+        assert_eq!(videos.len(), 2);
+        assert!(videos
+            .iter()
+            .any(|v| v.content_loc.contains("youtube.com/embed/abc123")));
         let xml = block_on(video_sitemap_xml(&db, 1)).unwrap();
         assert!(xml.contains("<video:video>"));
         assert!(xml.contains("<video:thumbnail_loc>"));

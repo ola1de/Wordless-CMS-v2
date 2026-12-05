@@ -33,7 +33,6 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use wordless_db::options::get_option;
 use wordless_db::row::{row_int, row_text};
 use wordless_db::{Db, Param, Row};
 use wordless_kernel::converter::ConverterClient;
@@ -313,6 +312,14 @@ pub struct RenderOptions {
     /// (`wl_header_footer` option), loaded best-effort by the worker.
     /// `None` → the defaults (primary menu, search on, no buttons).
     pub header_footer: Option<wordless_layouts::HeaderFooterConfig>,
+    /// Layouts (05 + 11 §5): the site's editable layout document
+    /// (`wl_layout_document` site option), falling back to the
+    /// active theme's shipped default (azuranook's `layout.json`).
+    /// `None` means no document — widget areas render exactly as
+    /// the template leaves them. Loaded best-effort by the worker;
+    /// `finish_page` fills the template's `data-wl-widget-area`
+    /// divs from it on the themed path.
+    pub layout_document: Option<wordless_layouts::LayoutDocument>,
     /// The site id this render is for (multisite). The layout shell
     /// needs it for sidebar content (recent posts + categories).
     /// `0` means unknown — the sidebar renders empty.
@@ -836,6 +843,21 @@ pub async fn resolve_path(db: &dyn Db, site_id: i64, raw_path: &str) -> Result<R
             None => Ok(ResolvedPath::NotFound),
         };
     }
+    // Blogger label archives: /search/label/<label> — the URL the
+    // live Azura Nook blog links its labels to, and the URL the
+    // replica's label widgets and post-term fixtures use. Resolves
+    // to the category of that (slugified) name when one exists;
+    // otherwise not-found, same as an unknown /category/ slug.
+    if first == "search"
+        && segments.get(1).copied() == Some("label")
+        && segments.len() == 3
+    {
+        let slug = wordless_media::slugify(segments[2]);
+        return match get_term_by_slug(db, site_id, "category", &slug).await? {
+            Some(term) => Ok(ResolvedPath::Term(term)),
+            None => Ok(ResolvedPath::NotFound),
+        };
+    }
     // Date archives: /YYYY/ and /YYYY/MM/.
     if is_digits(first, 4) && segments.len() <= 2 {
         let year: i64 = first.parse().unwrap_or(0);
@@ -1254,13 +1276,110 @@ async fn resolve_nav_featured(
 
 // ------------------------------------------------------------ rendering bits
 
-/// `YYYY-MM-DD` for a stored ISO date; invalid dates pass through
-/// as their first 10 chars (v1 `formatDate`).
+/// Human date for a stored ISO date: "August 13, 2024" — the format
+/// the live Azura Nook blog shows (and the Blogger `MMM d, yyyy`
+/// timestamp label the replica mirrors). The old v1 `formatDate`
+/// returned the ISO `YYYY-MM-DD`; every visible date on the site
+/// (post lists, bylines, comments) now reads human. Invalid dates
+/// still pass through as their first 10 chars.
 pub fn format_date(iso: &str) -> String {
     if iso.is_empty() {
         return String::new();
     }
-    iso.chars().take(10).collect()
+    match parse_iso_date(iso) {
+        Some((year, month, day)) => {
+            format!("{} {}, {}", MONTH_NAMES[(month - 1) as usize], day, year)
+        }
+        None => iso.chars().take(10).collect(),
+    }
+}
+
+const MONTH_NAMES: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// The `YYYY-MM-DD` head of a stored ISO date (`2024-08-13…`), or
+/// `None` when the head is not a plausible calendar date.
+pub fn parse_iso_date(iso: &str) -> Option<(i64, u32, u32)> {
+    let head: String = iso.chars().take(10).collect();
+    let mut parts = head.split('-');
+    let year: i64 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || day == 0 || day > 31 {
+        return None;
+    }
+    Some((year, month, day))
+}
+
+/// Days from civil (Howard Hinnant's algorithm, as in
+/// `current_year` below): the day count for a `(year, month, day)`.
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe as i64 - 719_468
+}
+
+/// Relative age of a stored ISO date against today: "today",
+/// "yesterday", "3 days ago", "2 weeks ago", "5 months ago",
+/// "2 years ago" — the relative date the live blog shows beside its
+/// human dates. Day-granularity; a future date reads "today".
+/// Invalid dates read as an empty string.
+pub fn format_relative_date(iso: &str) -> String {
+    let Some((year, month, day)) = parse_iso_date(iso) else {
+        return String::new();
+    };
+    // Kernel clock: `SystemTime::now()` panics on the Workers wasm
+    // target (see `current_year`); `now_ms` is `js_sys::Date` there.
+    let today = (wordless_kernel::time::now_ms() / 1000).div_euclid(86_400);
+    let then = days_from_civil(year, month, day);
+    let diff = today - then;
+    if diff <= 0 {
+        return "today".to_string();
+    }
+    if diff == 1 {
+        return "yesterday".to_string();
+    }
+    if diff < 7 {
+        return format!("{diff} days ago");
+    }
+    if diff < 30 {
+        let weeks = diff / 7;
+        return if weeks == 1 {
+            "1 week ago".to_string()
+        } else {
+            format!("{weeks} weeks ago")
+        };
+    }
+    if diff < 365 {
+        let months = diff / 30;
+        return if months == 1 {
+            "1 month ago".to_string()
+        } else {
+            format!("{months} months ago")
+        };
+    }
+    let years = diff / 365;
+    if years == 1 {
+        "1 year ago".to_string()
+    } else {
+        format!("{years} years ago")
+    }
 }
 
 pub(crate) fn pagination(current: i64, total_pages: i64, base: &str, query: &str) -> String {
@@ -1287,96 +1406,29 @@ pub(crate) fn pagination(current: i64, total_pages: i64, base: &str, query: &str
     format!("<nav class=\"pagination\" aria-label=\"Pagination\">{prev}{next}</nav>")
 }
 
-/// `encodeURIComponent` (JS): percent-encode everything except
-/// `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.
-pub fn encode_uri_component(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.as_bytes() {
-        match b {
-            b'A'..=b'Z'
-            | b'a'..=b'z'
-            | b'0'..=b'9'
-            | b'-'
-            | b'_'
-            | b'.'
-            | b'!'
-            | b'~'
-            | b'*'
-            | b'\''
-            | b'('
-            | b')' => out.push(*b as char),
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
+/// `encodeURIComponent` and the share links moved to `templates.rs`
+/// (the `post-share` block needs them there); re-exported so
+/// existing callers keep working.
+pub use crate::templates::{encode_uri_component, share_links};
 
-/// Share links for a page (v1 `shareLinks`, integrations/social.ts).
-pub fn share_links(page_url: &str, title: &str) -> Vec<(String, String)> {
-    let url = encode_uri_component(page_url);
-    let text = encode_uri_component(title);
-    vec![
-        (
-            "X".to_string(),
-            format!("https://twitter.com/intent/tweet?text={text}&url={url}"),
-        ),
-        (
-            "Facebook".to_string(),
-            format!("https://www.facebook.com/sharer/sharer.php?u={url}"),
-        ),
-        (
-            "WhatsApp".to_string(),
-            format!("https://wa.me/?text={text}%20{url}"),
-        ),
-        (
-            "Telegram".to_string(),
-            format!("https://t.me/share/url?url={url}&text={text}"),
-        ),
-    ]
-}
-
-/// Analytics snippet, or `None` when unconfigured (v1
-/// `buildAnalyticsSnippet`: option `wl_integration_analytics`,
-/// `{provider: "ga4"|"plausible", measurementId}`).
-/// Toggles (docs/v3/06-toggles-contract.md §7): `None` also when the
-/// Analytics switch is off for this site — the provider stays
-/// configured in Integrations, but nothing is injected.
+/// Analytics snippet: always `None` (2026-12-05 self-hosting rule).
+///
+/// Page views are counted by the WORDLESS-native Analytics plugin
+/// (`wordless-analytics`): server-side, one row per view — path,
+/// optional post id, referrer host, day. No cookie, no IP, no
+/// user-agent, no third-party script, and no request leaves the
+/// site for analytics. The old GA4 / Plausible settings
+/// (`wl_integration_analytics`, `{provider: "ga4"|"plausible",
+/// measurementId}`) are still stored if an admin set them, but
+/// nothing is ever injected from them — a legacy provider can no
+/// longer put a Google or Plausible script on a public page.
+/// The Analytics toggle still gates this function, so the
+/// toggle-off path stays a no-op with no snippet either way.
 pub async fn build_analytics_snippet(db: &dyn Db, site_id: i64) -> Result<Option<String>, WordlessError> {
     if !wordless_toggles::analytics_enabled(db, site_id).await {
         return Ok(None);
     }
-    let config: Value = get_option(
-        db,
-        "wl_integration_analytics",
-        Value::Object(Default::default()),
-    )
-    .await
-    .map_err(WordlessError::from)?;
-    let provider = config
-        .get("provider")
-        .and_then(|v| v.as_str())
-        .unwrap_or("none");
-    let measurement_id = config
-        .get("measurementId")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if provider == "none" || measurement_id.is_empty() {
-        return Ok(None);
-    }
-    let id = escape_html(&measurement_id);
-    if provider == "ga4" {
-        Ok(Some(format!(
-            "<script async src=\"https://www.googletagmanager.com/gtag/js?id={id}\"></script>\n<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{id}');</script>"
-        )))
-    } else if provider == "plausible" {
-        Ok(Some(format!(
-            "<script defer data-domain=\"{id}\" src=\"https://plausible.io/js/script.js\"></script>"
-        )))
-    } else {
-        Ok(None)
-    }
+    Ok(None)
 }
 
 /// The rendered ads for one page, from the worker-loaded context in
@@ -1572,6 +1624,79 @@ pub async fn render_post_content(
     Ok(render_content(&post.content))
 }
 
+/// The post author's display name, archive slug and bio, best
+/// effort: `wp_users` for the name/nicename, `wp_usermeta`
+/// `description` for the bio. Anything missing comes back empty —
+/// an author lookup never fails a page render.
+async fn get_post_author(db: &dyn Db, author_id: i64) -> (String, String, String) {
+    if author_id == 0 {
+        return (String::new(), String::new(), String::new());
+    }
+    let row: Option<Row> = db
+        .prepare(
+            "SELECT display_name, user_nicename FROM wp_users WHERE ID = ? LIMIT 1",
+        )
+        .bind(vec![Param::Integer(author_id)])
+        .first::<Row>()
+        .await
+        .ok()
+        .flatten();
+    let Some(row) = row else {
+        return (String::new(), String::new(), String::new());
+    };
+    let name = row_text(&row, "display_name");
+    let nicename = row_text(&row, "user_nicename");
+    let url = if nicename.is_empty() {
+        String::new()
+    } else {
+        format!("/author/{nicename}")
+    };
+    let bio_row: Option<Row> = db
+        .prepare(
+            "SELECT meta_value FROM wp_usermeta WHERE user_id = ? AND meta_key = 'description' LIMIT 1",
+        )
+        .bind(vec![Param::Integer(author_id)])
+        .first::<Row>()
+        .await
+        .ok()
+        .flatten();
+    let bio = bio_row
+        .map(|r| row_text(&r, "meta_value"))
+        .unwrap_or_default();
+    (name, url, bio)
+}
+
+/// The published post next to `post` by date: the older one
+/// (`newer == false`, `post_date < post.date`, newest of those) or
+/// the newer one (`post_date > post.date`, oldest of those).
+/// `None` when the post is the first/last of its kind.
+async fn adjacent_post(
+    db: &dyn Db,
+    site_id: i64,
+    post: &Post,
+    newer: bool,
+) -> Result<Option<Post>, WordlessError> {
+    let (op, order) = if newer {
+        (">", "ASC")
+    } else {
+        ("<", "DESC")
+    };
+    let row: Option<Row> = db
+        .prepare(&format!(
+            "SELECT * FROM wp_posts WHERE site_id = ? AND post_status = 'publish' AND post_type = ? \
+             AND post_date {op} ? ORDER BY post_date {order}, ID {order} LIMIT 1"
+        ))
+        .bind(vec![
+            Param::Integer(site_id),
+            Param::Text(post.post_type.clone()),
+            Param::Text(post.date.clone()),
+        ])
+        .first::<Row>()
+        .await
+        .map_err(WordlessError::from)?;
+    Ok(row.as_ref().map(row_to_post))
+}
+
 async fn to_template_post(
     db: &dyn Db,
     site_id: i64,
@@ -1597,15 +1722,67 @@ async fn to_template_post(
             });
         }
     }
+    let content_html = render_post_content(db, site_id, post, converter).await?;
+    let (author, author_url, author_bio) = get_post_author(db, post.author_id).await;
+    let (featured_image_url, featured_image_alt) =
+        featured_image(db, site_id, post.id).await;
     Ok(TemplatePostData {
         title: post.title.clone(),
         date: post.date.clone(),
         excerpt: post.excerpt.clone(),
-        content_html: render_post_content(db, site_id, post, converter).await?,
+        reading_minutes: crate::blocks::reading_minutes_from_html(&content_html),
+        content_html,
         url,
         comment_count: post.comment_count,
         terms,
+        author,
+        author_bio,
+        author_url,
+        modified: post.modified.clone(),
+        featured_image_url,
+        featured_image_alt,
+        related: Vec::new(),
+        prev: None,
+        next: None,
     })
+}
+
+/// A post's featured image: the `_thumbnail_id` postmeta (the
+/// WordPress-standard key, written by the CMS create/update paths)
+/// resolved through the media service to its public `/media/<key>`
+/// URL, plus the attachment's alt text. `None` when no featured
+/// image is assigned, the id is stale, or the attachment is gone —
+/// the `post-featured-image` block renders nothing then, never a
+/// broken image. Best-effort: a media lookup failure never fails
+/// the page.
+pub async fn featured_image(
+    db: &dyn Db,
+    site_id: i64,
+    post_id: i64,
+) -> (Option<String>, String) {
+    let row: Option<Row> = db
+        .prepare(
+            "SELECT meta_value FROM wp_postmeta WHERE post_id = ? AND meta_key = '_thumbnail_id' AND site_id = ? LIMIT 1",
+        )
+        .bind(vec![
+            Param::Integer(post_id),
+            Param::Integer(site_id),
+        ])
+        .first::<Row>()
+        .await
+        .ok()
+        .flatten();
+    let Some(row) = row else {
+        return (None, String::new());
+    };
+    let id: i64 = match row_text(&row, "meta_value").trim().parse() {
+        Ok(n) if n >= 1 => n,
+        _ => return (None, String::new()),
+    };
+    match wordless_media::get_media_record(db, site_id, id).await {
+        Ok(Some(record)) if !record.url.is_empty() => (Some(record.url), record.alt),
+        _ => (None, String::new()),
+    }
 }
 
 // ------------------------------------------------------------ M2 layout
@@ -2206,6 +2383,11 @@ pub(crate) async fn finish_page(
             Some(html)
         }
     };
+    // The sidebar is also handed to the template context: a theme
+    // template that carries a `wp:sidebar` block renders these
+    // sections in place (the fallback shell below uses the same
+    // value). `None` when the layout declares no sidebar.
+    ctx.sidebar_html = sidebar.clone();
     let hero: Option<String> = if resolved.layout.has_region(Region::Hero)
         && matches!(
             ctx.kind,
@@ -2264,9 +2446,55 @@ pub(crate) async fn finish_page(
             // Layouts (§6): the resolved layout's template wins when
             // the theme ships it; otherwise the kind-default hierarchy.
             if let Some(name) = select_template(ctx.kind.as_str(), &available, &resolved) {
+                let template_source = files
+                    .get(&format!("templates/{name}"))
+                    .cloned()
+                    .unwrap_or_default();
+                // A template that places its own comments block owns
+                // the comments: appending the fallback extra body as
+                // well would render them twice — once in place, once
+                // after the footer.
+                let extra_body = if template_source.contains("wp:post-comments") {
+                    None
+                } else {
+                    extra_body.as_deref()
+                };
                 let rendered = render_template_file(&name, files, &ctx);
+                // Widget areas (11 §5): fill the template's
+                // `data-wl-widget-area` divs from the layout
+                // document — the theme's shipped default, or the
+                // site's saved edits. Best-effort: a widget render
+                // failure leaves the areas as the template left them.
+                let rendered = if let Some(doc) = &opts.layout_document {
+                    match crate::widgets::render_widget_areas(
+                        db,
+                        opts.site_id,
+                        doc,
+                        &ctx.site_name,
+                    )
+                    .await
+                    {
+                        Ok(areas) => RenderedTemplate {
+                            html: crate::widgets::inject_widget_areas(&rendered.html, &areas),
+                            warnings: rendered.warnings,
+                        },
+                        Err(_) => rendered,
+                    }
+                } else {
+                    rendered
+                };
+                // A template that renders its own breadcrumbs owns
+                // them: prepending the SEO breadcrumb list as well
+                // would put a second breadcrumb nav at the very top
+                // of the page, above the theme's framebar — the live
+                // Azura Nook blog has none there. (P10's "shows
+                // both" default still holds for themes without their
+                // own breadcrumb markup.)
                 let themed_body = match &opts.seo {
-                    Some(seo) if !seo.breadcrumbs_html.is_empty() => {
+                    Some(seo)
+                        if !seo.breadcrumbs_html.is_empty()
+                            && !template_source.contains("breadcrumbs") =>
+                    {
                         format!("{}{}", seo.breadcrumbs_html, rendered.html)
                     }
                     _ => rendered.html.clone(),
@@ -2277,10 +2505,6 @@ pub(crate) async fn finish_page(
                 // template source (rendering replaces template-part
                 // comments with the part content) plus the rendered
                 // HTML (for data-wl-region attributes in parts).
-                let template_source = files
-                    .get(&format!("templates/{name}"))
-                    .cloned()
-                    .unwrap_or_default();
                 let mut scan = template_source;
                 scan.push_str(&rendered.html);
                 let flags = flag_undeclared_regions(&scan, &name, &resolved.layout);
@@ -2335,7 +2559,7 @@ pub(crate) async fn finish_page(
                         &description,
                         &href,
                         &themed_body,
-                        extra_body.as_deref(),
+                        extra_body,
                         head_extra.as_deref(),
                     ),
                 });
@@ -2557,7 +2781,11 @@ pub async fn render_home(
     };
     let mut posts: Vec<TemplatePostData> = Vec::new();
     for p in &result.posts {
-        posts.push(to_template_post(db, site_id, p, false, opts.converter.as_deref()).await?);
+        // Home cards show the label chip (the post-terms block in
+        // the home template needs the terms): this used to pass
+        // `false` here while only the single path passed `true`, so
+        // the chip never rendered on the home list.
+        posts.push(to_template_post(db, site_id, p, true, opts.converter.as_deref()).await?);
     }
     let mut ctx = TemplateContext::new(
         &site_name,
@@ -2567,6 +2795,7 @@ pub async fn render_home(
     );
     ctx.title = "Home".to_string();
     ctx.posts = Some(posts);
+    ctx.site_url = site_url(db, site_id).await.unwrap_or_default();
     ctx.page = page;
     ctx.total_pages = result.total_pages;
     ctx.base_url = "/".to_string();
@@ -2605,12 +2834,45 @@ pub async fn render_single(
         String::new()
     };
     let mut post_data = to_template_post(db, site_id, post, true, opts.converter.as_deref()).await?;
+    // Keep reading: the newest posts sharing this post's first
+    // category (three at most, never this post itself). No category
+    // means no related list — the block renders nothing.
+    if let Ok(terms) = get_post_terms(db, site_id, post.id).await {
+        if let Some(category) = terms.iter().find(|t| t.taxonomy == "category") {
+            if let Ok(list) =
+                list_posts_by_term(db, site_id, category.term_taxonomy_id, 1, 4).await
+            {
+                let mut related = Vec::new();
+                for other in list.posts.iter().filter(|p| p.id != post.id).take(3) {
+                    if let Ok(data) =
+                        to_template_post(db, site_id, other, false, opts.converter.as_deref())
+                            .await
+                    {
+                        related.push(data);
+                    }
+                }
+                post_data.related = related;
+            }
+        }
+    }
+    // Older / newer neighbours by publish date.
+    if let Ok(Some(older)) = adjacent_post(db, site_id, post, false).await {
+        if let Ok(url) = post_url(db, site_id, &older).await {
+            post_data.prev = Some(Box::new(TemplatePostData::neighbour(&older.title, &url)));
+        }
+    }
+    if let Ok(Some(newer)) = adjacent_post(db, site_id, post, true).await {
+        if let Ok(url) = post_url(db, site_id, &newer).await {
+            post_data.next = Some(Box::new(TemplatePostData::neighbour(&newer.title, &url)));
+        }
+    }
     // Ads, in-content: units go between the article's paragraphs
     // (docs/v3/10-ads-contract.md §3). The same injected HTML rides
     // in `ctx.post` for block themes.
     post_data.content_html = inject_in_content_ads(&post_data.content_html, opts);
+    let absolute_url = site_url(db, site_id).await?;
     let share = share_links(
-        &format!("{}{}", site_url(db, site_id).await?, post_data.url),
+        &format!("{}{}", absolute_url, post_data.url),
         if post.title.is_empty() {
             "(untitled)"
         } else {
@@ -2629,10 +2891,68 @@ pub async fn render_single(
             .collect::<Vec<_>>()
             .join(" · ")
     );
+    // Fallback body (no theme template): the same furniture the
+    // themed path renders as blocks — byline, reading time, share,
+    // related, older/newer, comments — so the unthemed page is a
+    // readable post, not a bare title and body.
+    let fallback_meta = {
+        let mut parts = vec![format_date(&post.date)];
+        if !post_data.author.is_empty() {
+            parts.push(format!("By {}", post_data.author));
+        }
+        if post_data.reading_minutes > 0 {
+            parts.push(format!(
+                "{} min read",
+                post_data.reading_minutes
+            ));
+        }
+        parts.join(" · ")
+    };
+    let fallback_related = if post_data.related.is_empty() {
+        String::new()
+    } else {
+        let items = post_data
+            .related
+            .iter()
+            .map(|r| {
+                format!(
+                    "<li><a href=\"{}\">{}</a></li>",
+                    escape_html(&r.url),
+                    escape_html(if r.title.is_empty() { "(untitled)" } else { &r.title })
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        format!("<section><h2>Keep reading</h2><ul>{items}</ul></section>")
+    };
+    let fallback_nav = {
+        let older = post_data.prev.as_ref().map(|p| {
+            format!(
+                "<a href=\"{}\" rel=\"prev\">&larr; {}</a>",
+                escape_html(&p.url),
+                escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
+            )
+        });
+        let newer = post_data.next.as_ref().map(|p| {
+            format!(
+                "<a href=\"{}\" rel=\"next\">{} &rarr;</a>",
+                escape_html(&p.url),
+                escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
+            )
+        });
+        match (older, newer) {
+            (None, None) => String::new(),
+            (o, n) => format!(
+                "<nav>{}{}</nav>",
+                o.unwrap_or_default(),
+                n.unwrap_or_default()
+            ),
+        }
+    };
     let body = format!(
-        "<article>\n<h1>{}</h1>\n<div class=\"meta\">{}</div>\n{}\n</article>{share_html}{comments}",
+        "<article>\n<h1>{}</h1>\n<div class=\"meta\">{}</div>\n{}\n</article>{share_html}{fallback_related}{fallback_nav}{comments}",
         escape_html(if post.title.is_empty() { "(untitled)" } else { &post.title }),
-        escape_html(&format_date(&post.date)),
+        escape_html(&fallback_meta),
         post_data.content_html
     );
     let mut ctx = TemplateContext::new(
@@ -2648,6 +2968,12 @@ pub async fn render_single(
     };
     ctx.post = Some(post_data.clone());
     ctx.post_id = Some(post.id);
+    ctx.site_url = absolute_url;
+    ctx.comments_html = if comments.is_empty() {
+        None
+    } else {
+        Some(comments.clone())
+    };
     ctx.page = 1;
     ctx.total_pages = 1;
     ctx.base_url = post_data.url.clone();
@@ -2710,6 +3036,7 @@ pub async fn render_page(
     };
     ctx.post = Some(post_data.clone());
     ctx.post_id = Some(post.id);
+    ctx.site_url = site_url(db, site_id).await.unwrap_or_default();
     ctx.page = 1;
     ctx.total_pages = 1;
     ctx.base_url = post_data.url.clone();
@@ -2774,7 +3101,7 @@ pub async fn render_term_archive(
     }
     let mut posts: Vec<TemplatePostData> = Vec::new();
     for p in &result.posts {
-        posts.push(to_template_post(db, site_id, p, false, opts.converter.as_deref()).await?);
+        posts.push(to_template_post(db, site_id, p, true, opts.converter.as_deref()).await?);
     }
     let title = format!("{kind}: {}", term.name);
     let mut ctx = TemplateContext::new(
@@ -2836,7 +3163,7 @@ pub async fn render_date_archive(
     }
     let mut template_posts: Vec<TemplatePostData> = Vec::new();
     for p in &posts {
-        template_posts.push(to_template_post(db, site_id, p, false, opts.converter.as_deref()).await?);
+        template_posts.push(to_template_post(db, site_id, p, true, opts.converter.as_deref()).await?);
     }
     let base_url = match month {
         Some(m) => format!("/{year}/{m:02}"),
@@ -2901,7 +3228,7 @@ pub async fn render_post_type_archive(
     }
     let mut posts: Vec<TemplatePostData> = Vec::new();
     for p in &result.posts {
-        posts.push(to_template_post(db, site_id, p, false, opts.converter.as_deref()).await?);
+        posts.push(to_template_post(db, site_id, p, true, opts.converter.as_deref()).await?);
     }
     let title = label.to_string();
     let mut ctx = TemplateContext::new(
@@ -3002,7 +3329,7 @@ pub async fn render_search_page(
     }
     let mut posts: Vec<TemplatePostData> = Vec::new();
     for p in &result.posts {
-        posts.push(to_template_post(db, site_id, p, false, opts.converter.as_deref()).await?);
+        posts.push(to_template_post(db, site_id, p, true, opts.converter.as_deref()).await?);
     }
     let mut ctx = TemplateContext::new(
         &site_name,
@@ -3166,6 +3493,83 @@ mod tests {
             );
             assert!(page.html.contains("<p>Body text</p>"), "{}", page.html);
             assert!(page.html.contains("Leave a reply"), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn single_post_renders_editorial_furniture_and_comments_once() {
+        // Three posts in one category, an author with a bio, a
+        // modified date after the publish date, and one approved
+        // comment: the themed single page must show the byline,
+        // reading time, updated date, share row, author box, related
+        // posts and older/newer nav — and the comments exactly once,
+        // in place, never duplicated after the footer.
+        let db = seeded_db();
+        block_on(async {
+            db.prepare("CREATE TABLE IF NOT EXISTS wp_users (ID INTEGER PRIMARY KEY AUTOINCREMENT, user_login TEXT NOT NULL DEFAULT '', user_pass TEXT NOT NULL DEFAULT '', user_nicename TEXT NOT NULL DEFAULT '', user_email TEXT NOT NULL DEFAULT '', user_url TEXT NOT NULL DEFAULT '', user_registered TEXT NOT NULL DEFAULT '', user_activation_key TEXT NOT NULL DEFAULT '', user_status INTEGER NOT NULL DEFAULT 0, display_name TEXT NOT NULL DEFAULT '')")
+                .bind(vec![]).run().await.unwrap();
+            db.prepare("CREATE TABLE IF NOT EXISTS wp_usermeta (umeta_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT, meta_value TEXT)")
+                .bind(vec![]).run().await.unwrap();
+            db.prepare("INSERT INTO wp_users (ID, user_login, user_pass, user_nicename, user_email, user_registered, display_name) VALUES (1, 'ada', 'x', 'ada', 'ada@example.com', '2026-01-01', 'Ada Lovelace')")
+                .bind(vec![]).run().await.unwrap();
+            db.prepare("INSERT INTO wp_usermeta (user_id, meta_key, meta_value) VALUES (1, 'description', 'Writes about computing.')")
+                .bind(vec![]).run().await.unwrap();
+            let older = db.insert_post("Older post", "Body", "", "publish", "older-post", "post", "2026-11-17T00:00:00.000Z", 1).await;
+            let body_250 = format!("<!-- wp:paragraph --><p>{}</p><!-- /wp:paragraph -->", "word ".repeat(250));
+            let current = db.insert_post("Current post", &body_250, "Intro.", "publish", "current-post", "post", "2026-11-19T00:00:00.000Z", 1).await;
+            let newer = db.insert_post("Newer post", "Body", "", "publish", "newer-post", "post", "2026-11-21T00:00:00.000Z", 1).await;
+            db.prepare("UPDATE wp_posts SET post_modified = '2026-11-20T00:00:00.000Z', comment_count = 1 WHERE ID = ?")
+                .bind(vec![Param::Integer(current)]).run().await.unwrap();
+            db.prepare("INSERT INTO wp_terms (name, slug, term_group) VALUES ('News', 'news', 0)")
+                .bind(vec![]).run().await.unwrap();
+            let tt = db.prepare("INSERT INTO wp_term_taxonomy (term_id, taxonomy, description, parent, count) VALUES (1, 'category', '', 0, 3)")
+                .bind(vec![]).run().await.unwrap();
+            let tt_id = tt.last_row_id.unwrap();
+            for id in [older, current, newer] {
+                db.prepare("INSERT INTO wp_term_relationships (object_id, term_taxonomy_id, term_order) VALUES (?, ?, 0)")
+                    .bind(vec![Param::Integer(id), Param::Integer(tt_id)]).run().await.unwrap();
+            }
+            db.prepare("INSERT INTO wp_comments (comment_post_ID, comment_author, comment_content, comment_approved, comment_date, comment_parent, site_id) VALUES (?, 'Bo', 'First!', '1', '2026-11-19T01:00:00.000Z', 0, 1)")
+                .bind(vec![Param::Integer(current)]).run().await.unwrap();
+            let mut files: BTreeMap<String, String> = BTreeMap::new();
+            files.insert(
+                "theme.json".to_string(),
+                wordless_themes::registry::DEFAULT_THEME_JSON.to_string(),
+            );
+            files.insert("parts/header.html".to_string(), "<header><!-- wp:site-title /--></header>".to_string());
+            files.insert("parts/footer.html".to_string(), "<footer><p>Footer</p></footer>".to_string());
+            files.insert("templates/single.html".to_string(), "<!-- wp:template-part {\"slug\":\"header\"} /--><!-- wp:post-title {\"level\":1} /--><!-- wp:post-meta /--><!-- wp:post-content /--><!-- wp:post-terms {\"term\":\"category\",\"className\":\"wl-term-chips\"} /--><!-- wp:post-share /--><!-- wp:post-author /--><!-- wp:post-related /--><!-- wp:post-navigation /--><!-- wp:post-comments /--><!-- wp:template-part {\"slug\":\"footer\"} /-->".to_string());
+            let opts = RenderOptions {
+                theme: Some(ThemeView {
+                    kind: "block".to_string(),
+                    files,
+                    stylesheet_hash: "abc123".to_string(),
+                }),
+                ..opts()
+            };
+            let post = get_post_by_id(&db, 1, current).await.unwrap().unwrap();
+            let page = render_single(&db, 1, &post, &opts).await.unwrap();
+            assert_eq!(page.status, 200);
+            let html = &page.html;
+            assert!(html.contains("<a class=\"wl-byline-author\" href=\"/author/ada\">Ada Lovelace</a>"), "{html}");
+            assert!(html.contains("2 min read"), "{html}");
+            assert!(html.contains("Updated <time datetime=\"2026-11-20T00:00:00.000Z\">2026-11-20</time>"), "{html}");
+            assert!(html.contains("<a class=\"wl-meta-comments\" href=\"#comments\">1 comment</a>"), "{html}");
+            assert!(html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/category/news\">News</a></div>"), "{html}");
+            assert!(html.contains("twitter.com/intent/tweet"), "{html}");
+            assert!(html.contains("<h2>Written by <a href=\"/author/ada\">Ada Lovelace</a></h2>"), "{html}");
+            assert!(html.contains("Writes about computing."), "{html}");
+            assert!(html.contains("<h2>Keep reading</h2>"), "{html}");
+            assert!(html.contains("<a href=\"/older-post\">Older post</a>"), "{html}");
+            assert!(html.contains("<a href=\"/newer-post\">Newer post</a>"), "{html}");
+            assert!(html.contains("<span class=\"wl-post-nav-label\">Older post</span>"), "{html}");
+            assert!(html.contains("<span class=\"wl-post-nav-label\">Newer post</span>"), "{html}");
+            assert!(html.contains("First!"), "{html}");
+            // Comments in place, exactly once — never also after the footer.
+            assert_eq!(html.matches("id=\"comments\"").count(), 1, "{html}");
+            // No undeclared-region flags for the after-content blocks:
+            // the theme's single-post layout declares that region.
+            assert!(!html.contains("layout_region_undeclared"), "{html}");
         });
     }
 

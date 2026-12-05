@@ -94,6 +94,7 @@ fn shop_post(title: &str, url: &str, content_html: String) -> TemplatePostData {
         url: url.to_string(),
         comment_count: 0,
         terms: Vec::new(),
+        ..Default::default()
     }
 }
 

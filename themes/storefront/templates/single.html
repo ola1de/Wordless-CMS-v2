@@ -1,12 +1,35 @@
 <!-- wp:template-part {"slug":"header"} /-->
 
-<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
-<main class="wp-block-group">
+<!-- wp:group {"tagName":"main","className":"wl-single wl-single--sidebar","layout":{"type":"constrained"},"align":"wide"} -->
+<main class="wp-block-group wl-single wl-single--sidebar alignwide">
+<!-- wp:group {"className":"wl-single-grid"} -->
+<div class="wp-block-group wl-single-grid">
+<!-- wp:group {"tagName":"article","className":"wl-post"} -->
+<article class="wp-block-group wl-post">
+<!-- wp:group {"tagName":"header","className":"wl-post-head"} -->
+<header class="wp-block-group wl-post-head">
+<!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /-->
 <!-- wp:post-title {"level":1} /-->
-<!-- wp:post-date /-->
+<!-- wp:post-excerpt /-->
+<!-- wp:post-meta /-->
+</header>
+<!-- /wp:group -->
 <!-- wp:post-content /-->
-<!-- wp:post-terms {"term":"category"} /-->
-<!-- wp:post-terms {"term":"post_tag","separator":"  "} /-->
+<!-- wp:group {"tagName":"footer","className":"wl-post-foot"} -->
+<footer class="wp-block-group wl-post-foot">
+<!-- wp:post-terms {"term":"post_tag","separator":"  ","className":"wl-term-chips wl-tag-chips"} /-->
+<!-- wp:post-share /-->
+<!-- wp:post-author /-->
+</footer>
+<!-- /wp:group -->
+</article>
+<!-- /wp:group -->
+<!-- wp:sidebar /-->
+</div>
+<!-- /wp:group -->
+<!-- wp:post-related {"heading":"You may also like"} /-->
+<!-- wp:post-navigation /-->
+<!-- wp:post-comments /-->
 </main>
 <!-- /wp:group -->
 

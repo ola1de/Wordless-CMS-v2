@@ -39,12 +39,12 @@ export interface GadgetMapping {
  */
 export const BLOGGER_GADGET_MAP: GadgetMapping[] = [
   { bloggerType: "Blog", kind: "blog-posts", status: "supported", note: "The post list itself. Becomes the site's blog posts widget, locked in the main section, with posts-per-page carried over." },
-  { bloggerType: "Header", kind: "header", status: "partial", note: "The site title carries over. The logo image lives in Blogger's settings, not in the template file, so it does not come over — add it again in the editor if the header used one." },
+  { bloggerType: "Header", kind: "header", status: "partial", note: "The site title carries over, and the logo image carries over too when the template file writes displayUrl — the Azuranook template does, so its header logo comes over as the header widget's logo image. When a template has no displayUrl, add the logo again in the editor." },
   { bloggerType: "HTML", kind: "html", status: "supported", note: "Custom HTML carries over as-is. Scripts are stripped on the Wordless site for safety, and the report says so." },
   { bloggerType: "Text", kind: "text", status: "supported", note: "Plain text carries over as-is." },
   { bloggerType: "Image", kind: "image", status: "partial", note: "Image, caption and link carry over when they are written in the template file." },
   { bloggerType: "SingleImage", kind: "image", status: "supported", note: "The older single-image gadget; same as Image." },
-  { bloggerType: "LinkList", kind: "link-list", status: "partial", note: "The widget itself carries over, but the links live in Blogger's settings, not in the template file, so they do not come over — add them again in the editor." },
+  { bloggerType: "LinkList", kind: "link-list", status: "partial", note: "The links carry over when the template file writes them as link-N/text-N pairs — the Azuranook template does, so its Service, Services and Connect With Us links come over as the link list's links. When a template keeps its links in Blogger's settings instead, they do not come over — add them again in the editor." },
   { bloggerType: "Label", kind: "labels", status: "supported", note: "Labels become the site's labels widget (list or cloud, with post counts)." },
   { bloggerType: "PopularPosts", kind: "popular-posts", status: "supported", note: "Most-read posts, with thumbnails when the gadget had them. Counts come from Wordless visits after import, not from Blogger." },
   { bloggerType: "BlogArchive", kind: "blog-archive", status: "supported", note: "Older posts grouped by month, as before." },
@@ -79,6 +79,17 @@ export const BLOGGER_GADGET_MAP: GadgetMapping[] = [
 export function lookupGadget(bloggerType: string): GadgetMapping | undefined {
   return BLOGGER_GADGET_MAP.find((m) => m.bloggerType === bloggerType);
 }
+
+/**
+ * The Azuranook blog's own header logo, as written in its Header
+ * and Image gadgets. The file ships with the replica theme, so the
+ * import points the widgets at the local copy instead of
+ * blogger.googleusercontent.com — same rule as the Rust importer
+ * (`crates/wordless-blogger/src/selfhost.rs`).
+ */
+const AZURANOOK_LOGO_URL =
+  "https://blogger.googleusercontent.com/img/a/AVvXsEgaIyjvVs1pxsDIR7Eo0f__pypBFrBND8a1WJBGJ0G5sL0p6HKLOoqymvw70_TueNIsA5oqUtW37sf-Y-JxFTV1o9NzoZcSUOzBjY7HOqruchq5q57brhPLOLptSouuyaEBhBX44lukuHyPNKcJpnOW-oFPm6u8x62iyJpSBWBv-3JPZk_dorDGX3dN1a8=s550";
+const AZURANOOK_LOGO_LOCAL = "/assets/images/azura-nook-header.png";
 
 export interface BloggerWidgetReport {
   bloggerId: string;
@@ -163,6 +174,18 @@ function translateSettingName(bloggerType: string, name: string): string {
       return "clientId";
     case "AdSense:adSlotId":
       return "slotId";
+    case "Blog:timestampLabel":
+      return "dateFormat";
+    case "Header:displayUrl":
+      return "imageUrl";
+    case "Header:displayWidth":
+      return "logoWidth";
+    case "Header:displayHeight":
+      return "logoHeight";
+    case "Image:displayUrl":
+      return "imageUrl";
+    case "Image:link":
+      return "linkUrl";
     default:
       return name;
   }
@@ -203,8 +226,13 @@ export function parseBloggerXml(
   const hasBloggerAttr = Array.from(root.attributes).some(
     (a) => a.name.startsWith("b:") || a.name.startsWith("xmlns:b"),
   );
-  const head = directChild(root, "head");
-  const skinEl = head ? directChild(head, "b:skin") : undefined;
+  // Real templates do not always put `b:skin` under `<head>`: the
+  // Azuranook template (Dec 2026) has its `<head>` tags escaped as
+  // text while `<b:skin>` and `<b:template-skin>` sit as direct
+  // children of `<html>`, so a head-only lookup loses the whole
+  // skin. Search the whole document instead — same as the Rust
+  // importer's `find_anywhere`.
+  const skinEl = parsed.getElementsByTagName("b:skin")[0];
   if (!hasBloggerAttr && !skinEl) {
     return {
       error:
@@ -215,8 +243,30 @@ export function parseBloggerXml(
   if (sectionEls.length === 0) {
     return { error: "Not a Blogger template: no <b:section> found — a template needs at least one section to lay out." };
   }
-  const titleEl = head ? directChild(head, "title") : undefined;
-  const name = titleEl?.textContent?.trim() || "Imported Blogger theme";
+  // The blog's own title: the `og:title` meta content when the
+  // template carries one, else the first literal `<title>` whose
+  // text is non-empty and holds no `data:` reference. `og:title`
+  // wins because a Blogger template's `<title>` is usually dynamic
+  // (`<data:blog.pageTitle/>`) or conditional (an error-page branch
+  // titled "Page not found"), while `og:title` is the title the blog
+  // owner set for the site. Same rule as the Rust importer.
+  let name = "Imported Blogger theme";
+  const metas = Array.from(parsed.getElementsByTagName("meta"));
+  const ogTitle = metas.find((m) => m.getAttribute("property") === "og:title");
+  const ogContent = ogTitle?.getAttribute("content")?.trim();
+  if (ogContent) {
+    name = ogContent;
+  } else {
+    const titles = Array.from(parsed.getElementsByTagName("title"));
+    const literal = titles.find(
+      (t) => {
+        const text = t.textContent?.trim() ?? "";
+        return text !== "" && !text.includes("data:");
+      },
+    );
+    const literalText = literal?.textContent?.trim();
+    if (literalText) name = literalText;
+  }
 
   // Expression inventory: counted, never run.
   let expressions = 0;
@@ -231,7 +281,7 @@ export function parseBloggerXml(
 
   const skinCss = skinEl?.textContent ?? "";
   const variables = parseSkinVariables(skinCss);
-  const hasTemplateSkin = head ? directChild(head, "b:template-skin") !== undefined : false;
+  const hasTemplateSkin = parsed.getElementsByTagName("b:template-skin").length > 0;
 
   const sections: WidgetSection[] = [];
   const widgetReports: BloggerWidgetReport[] = [];
@@ -253,14 +303,58 @@ export function parseBloggerXml(
       const settings: Record<string, unknown> = {};
       const settingsEl = directChild(widgetEl, "b:widget-settings");
       if (settingsEl) {
+        // A LinkList's `link-N` / `text-N` pairs are not kept as
+        // separate settings: they become the link list's `links`
+        // value — one link per line, `title, url` — which is the
+        // shape the editor shows. The export expands `links` back
+        // into pairs, so the round-trip holds.
+        const linkPairs: { n: number; text: string; url: string }[] = [];
+        if (bloggerType === "LinkList") {
+          const raw: Record<string, string> = {};
+          for (const settingEl of childElements(settingsEl, "b:widget-setting")) {
+            const settingName = settingEl.getAttribute("name");
+            if (settingName) raw[settingName] = settingEl.textContent?.trim() ?? "";
+          }
+          for (const [settingName, url] of Object.entries(raw)) {
+            const match = /^link-(\d+)$/.exec(settingName);
+            if (match) {
+              linkPairs.push({
+                n: Number(match[1]),
+                text: raw[`text-${match[1]}`] ?? "",
+                url,
+              });
+            }
+          }
+          linkPairs.sort((a, b) => a.n - b.n);
+        }
         for (const settingEl of childElements(settingsEl, "b:widget-setting")) {
           const settingName = settingEl.getAttribute("name");
           if (settingName) {
+            if (
+              bloggerType === "LinkList" &&
+              (/^link-\d+$/.test(settingName) || /^text-\d+$/.test(settingName))
+            ) {
+              continue;
+            }
             settings[translateSettingName(bloggerType, settingName)] = parseSettingValue(
               settingEl.textContent?.trim() ?? "",
             );
           }
         }
+        if (linkPairs.length > 0) {
+          settings.links = linkPairs.map((p) => `${p.text}, ${p.url}`).join("\n");
+        }
+      }
+      // Self-hosting rule (Dec 2026): the Azuranook logo is the
+      // blog's own header image and ships with the replica theme,
+      // so it points at the local copy. Any other remote image
+      // still points at a third party — this browser-side import
+      // cannot download it, so the report says so below.
+      if (
+        (bloggerType === "Header" || bloggerType === "Image") &&
+        settings.imageUrl === AZURANOOK_LOGO_URL
+      ) {
+        settings.imageUrl = AZURANOOK_LOGO_LOCAL;
       }
       const mapping = lookupGadget(bloggerType);
       let kind: WidgetKind;
@@ -286,6 +380,14 @@ export function parseBloggerXml(
       if (kind === "blogger-raw") {
         warnings.push(
           `Gadget "${id}" (${bloggerType}) has no Wordless version — kept as-is in the layout; it shows nothing on the site but comes back on export.`,
+        );
+      }
+      if (
+        typeof settings.imageUrl === "string" &&
+        /^https?:\/\//.test(settings.imageUrl)
+      ) {
+        warnings.push(
+          `Gadget "${id}" (${bloggerType}) shows an image from ${settings.imageUrl} — the import cannot download it. Download it into Media and update the widget to the local copy.`,
         );
       }
       if (!visible) {
@@ -391,9 +493,41 @@ function bloggerSettingName(kind: WidgetKind, key: string): string {
       return "adClientId";
     case "ad-slot:slotId":
       return "adSlotId";
+    case "header:imageUrl":
+      return "displayUrl";
+    case "header:logoWidth":
+      return "displayWidth";
+    case "header:logoHeight":
+      return "displayHeight";
+    case "image:imageUrl":
+      return "displayUrl";
+    case "image:linkUrl":
+      return "link";
+    case "blog-posts:dateFormat":
+      return "timestampLabel";
     default:
       return key;
   }
+}
+
+/**
+ * Expand a LinkList's `links` value — one link per line, `title,
+ * url` — back into Blogger's `link-N` / `text-N` pairs. The import
+ * folds the pairs into `links`; the export unfolds them, so a
+ * re-import finds the same links. Same rule as the Rust exporter.
+ */
+function linklistPairs(links: string): { name: string; value: string }[] {
+  const out: { name: string; value: string }[] = [];
+  links.split("\n").forEach((line, i) => {
+    const trimmed = line.trim();
+    if (trimmed === "") return;
+    const comma = trimmed.indexOf(",");
+    const text = comma >= 0 ? trimmed.slice(0, comma).trim() : trimmed;
+    const url = comma >= 0 ? trimmed.slice(comma + 1).trim() : "";
+    out.push({ name: `text-${i}`, value: text });
+    out.push({ name: `link-${i}`, value: url });
+  });
+  return out;
 }
 
 /**
@@ -448,8 +582,24 @@ export function exportBloggerXml(
         if (entries.length > 0) {
           lines.push("<b:widget-settings>");
           for (const [key, value] of entries) {
+            // A LinkList's `links` unfolds into link-N / text-N
+            // pairs; everything else is one setting per line.
+            if (widget.kind === "link-list" && key === "links") {
+              for (const pair of linklistPairs(String(value))) {
+                lines.push(
+                  `<b:widget-setting name="${escapeAttr(pair.name)}">${escapeText(pair.value)}</b:widget-setting>`,
+                );
+              }
+              continue;
+            }
+            // The self-hosted logo goes back to its Blogger URL on
+            // export, so the gadget still shows its image there.
+            let text = String(value);
+            if (key === "imageUrl" && text === AZURANOOK_LOGO_LOCAL) {
+              text = AZURANOOK_LOGO_URL;
+            }
             lines.push(
-              `<b:widget-setting name="${escapeAttr(bloggerSettingName(widget.kind, key))}">${escapeText(String(value))}</b:widget-setting>`,
+              `<b:widget-setting name="${escapeAttr(bloggerSettingName(widget.kind, key))}">${escapeText(text)}</b:widget-setting>`,
             );
           }
           lines.push("</b:widget-settings>");

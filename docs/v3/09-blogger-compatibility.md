@@ -83,11 +83,11 @@ equivalent; kept verbatim, renders nothing, exports back unchanged).
 | Blogger gadget | WORDLESS widget | Status | What carries over / what changes |
 |---|---|---|---|
 | Blog | Blog posts | Supported | The post list. Locked in the main section; posts-per-page carries over. |
-| Header | Header | Partial | The site title carries over. The logo image lives in Blogger's settings, not in the template file, so it does not come over. |
+| Header | Header | Partial | The site title carries over. The logo image carries over too when the template file writes `displayUrl` — the Azuranook template does, so its header logo comes over as the header widget's logo image. When a template has no `displayUrl`, the logo lives in Blogger's settings and does not come over. |
 | HTML | HTML | Supported | Content carries over as-is. Scripts are stripped on the WORDLESS site for safety. |
 | Text | Text | Supported | Plain text carries over as-is. |
 | Image / SingleImage | Image | Partial | Image, caption and link carry over when they are written in the template file. |
-| LinkList | Link list | Partial | The widget carries over, but the links live in Blogger's settings, not in the template file, so they do not come over. |
+| LinkList | Link list | Partial | The links carry over when the template file writes them as `link-N`/`text-N` pairs — the Azuranook template does, so its Service, Services and Connect With Us links come over. When a template keeps its links in Blogger's settings instead, they do not come over. |
 | Label | Labels | Supported | Display (list/cloud) and post counts carry over; labels themselves come from the site's own posts. |
 | PopularPosts | Popular posts | Supported | Count and thumbnails carry over. The numbers come from WORDLESS visits after import, not from Blogger. |
 | BlogArchive | Blog archive | Supported | Display (hierarchy/flat) carries over. |
@@ -184,6 +184,21 @@ no Blogger API in this stack that can fetch the blog's settings, and
 the task did not ask for one. Every affected gadget's mapping note
 (§3) says what did not come over, and the editor is where the owner
 adds it back.
+
+**The Azuranook exception:** the Azuranook template writes its logo
+and its link lists in the file itself (Header `displayUrl`, LinkList
+`link-N`/`text-N` pairs), so that data *does* come over — see
+`docs/v3/11-azuranook-replica.md` §6. The §3 rows say so per gadget;
+never assume the settings-only rule holds for every file.
+
+**A real file can surprise the parser:** the Azuranook file's
+`<head>` tags are escaped as text (`&lt;head&gt;`), its
+`<b:skin>`/`<b:template-skin>` sit as direct children of `<html>`,
+and its two literal `<title>` elements are "Page not found" and a
+`<data:blog.pageName/>` reference — the blog title lives in the
+`og:title` meta instead. The parser now finds the skin anywhere in
+the tree and takes the title from `og:title` first, so a head-only
+lookup no longer loses the whole skin.
 
 ### 5.3 Google services behind the gadgets
 

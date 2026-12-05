@@ -1,17 +1,18 @@
 <!-- wp:template-part {"slug":"header"} /-->
 
-<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} -->
-<main class="wp-block-group">
+<!-- wp:group {"tagName":"main","className":"wl-single wl-single--canvas","layout":{"type":"constrained"}} -->
+<main class="wp-block-group wl-single wl-single--canvas">
+<!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /-->
 <!-- wp:post-title {"level":1} /-->
-<!-- wp:post-date /-->
+<!-- wp:post-excerpt /-->
+<!-- wp:post-meta /-->
 <!-- wp:post-content /-->
-<!-- wp:post-terms {"term":"category"} /-->
-<!-- wp:post-terms {"term":"post_tag","separator":"  "} /-->
-<div class="wl-after-content" data-wl-widget-area="after-content">
-<!-- wp:paragraph -->
-<p><a href="/">More from this site</a></p>
-<!-- /wp:paragraph -->
-</div>
+<!-- wp:post-terms {"term":"post_tag","separator":"  ","className":"wl-term-chips wl-tag-chips"} /-->
+<!-- wp:post-share /-->
+<!-- wp:post-author /-->
+<!-- wp:post-related /-->
+<!-- wp:post-navigation /-->
+<!-- wp:post-comments /-->
 </main>
 <!-- /wp:group -->
 
