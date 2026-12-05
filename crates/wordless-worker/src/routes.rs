@@ -518,6 +518,38 @@ async fn load_header_footer(ctx: &Ctx) -> HeaderFooterConfig {
     parse_header_footer(&raw).unwrap_or_default()
 }
 
+/// Load the widget layout document for a public render, best-effort
+/// (11 §5): the site's saved `wl_layout_document` option wins; when
+/// the site has saved none, the active theme's shipped default
+/// applies (only Azuranook ships one, `AZURANOOK_DEFAULT_LAYOUT_JSON`).
+/// The editor saves the document as a JSON string, so both a string
+/// and an object value parse. Any failure means no widgets — the
+/// template's inner blocks render as the fallback instead.
+async fn load_layout_document(ctx: &Ctx) -> Option<wordless_layouts::LayoutDocument> {
+    let raw = wordless_multisite::get_site_option::<Value>(
+        ctx.db.as_ref(),
+        ctx.site_id,
+        "wl_layout_document",
+        Value::Null,
+    )
+    .await
+    .unwrap_or(Value::Null);
+    if !raw.is_null() {
+        let parsed = match &raw {
+            Value::String(s) => wordless_layouts::LayoutDocument::from_json(s),
+            _ => serde_json::from_value(raw.clone()).ok(),
+        };
+        if let Some(doc) = parsed {
+            return Some(doc);
+        }
+    }
+    let slug = get_active_theme_slug(ctx.db.as_ref(), ctx.site_id)
+        .await
+        .unwrap_or_else(|_| "wordless-default".to_string());
+    wordless_themes::theme_default_layout_json(&slug)
+        .and_then(wordless_layouts::LayoutDocument::from_json)
+}
+
 /// One layout as the layouts API returns it: the layout fields plus
 /// source metadata and the server-generated diagram (05 §10).
 fn layout_json(
@@ -641,6 +673,10 @@ pub(crate) async fn render_opts(ctx: &Ctx) -> RenderOptions {
         // config is site-wide and loads here, best-effort.
         layout_choice: None,
         header_footer: Some(load_header_footer(ctx).await),
+        // Widget areas (11 §5): the site's saved layout document,
+        // or the active theme's shipped default (Azuranook) — the
+        // areas the renderer fills from `data-wl-widget-area` divs.
+        layout_document: load_layout_document(ctx).await,
         site_id: ctx.site_id,
         // Menus (07 §5): who is viewing, from the request session.
         // Logged-out visitors get the anonymous view (which is also
@@ -3144,6 +3180,44 @@ pub fn build_router() -> Router<Ctx> {
                         "issues": theme_set.issues,
                         "headerFooter": load_header_footer(ctx).await,
                     }),
+                    200,
+                )
+            })
+        },
+        RouteOptions {
+            require_auth: false,
+            capability: Some("edit_theme_options"),
+        },
+    );
+
+    // Default widget layout (11 §5): the active theme's shipped
+    // `layout.json`, for the Layout editor's starting document on a
+    // fresh site. 404 when the theme ships none — the editor then
+    // starts from its generic default instead.
+    router.get(
+        "/api/themes/default-layout",
+        |ctx| {
+            Box::pin(async move {
+                let slug = get_active_theme_slug(ctx.db.as_ref(), ctx.site_id)
+                    .await
+                    .unwrap_or_else(|_| "wordless-default".to_string());
+                let Some(raw) = wordless_themes::theme_default_layout_json(&slug) else {
+                    return Err(WordlessError::new(
+                        "not_found",
+                        404,
+                        &format!("theme {slug} ships no default layout"),
+                    ));
+                };
+                let doc = wordless_layouts::LayoutDocument::from_json(raw)
+                    .ok_or_else(|| WordlessError::new(
+                        "not_found",
+                        404,
+                        &format!("theme {slug} ships no default layout"),
+                    ))?;
+                let layout = serde_json::to_value(doc)
+                    .map_err(|e| WordlessError::new("internal_error", 500, &e.to_string()))?;
+                ok_json(
+                    json!({ "theme": slug, "layout": layout }),
                     200,
                 )
             })

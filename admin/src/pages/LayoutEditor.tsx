@@ -90,36 +90,57 @@ export function LayoutEditorPage(): React.ReactElement {
       return;
     }
     let cancelled = false;
-    api
-      .getSiteOption<string>(siteId, LAYOUT_OPTION)
-      .then(({ value }) => {
+    const load = async () => {
+      try {
+        const { value } = await api.getSiteOption<string>(siteId, LAYOUT_OPTION);
         if (cancelled) return;
         const parsed = typeof value === "string" ? parseLayoutDocument(value) : null;
         if (parsed) {
           setDoc(parsed);
           setNotice(null);
-        } else {
-          setNotice({
-            kind: "ok",
-            text: "No saved layout yet — starting from the default layout. Save to keep your changes.",
-          });
+          return;
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (cancelled) return;
-        // A missing option is "no saved layout", not a failure.
-        if (err instanceof ApiError && err.status === 404) {
+        // A missing option is "no saved layout", not a failure —
+        // fall through to the theme default below.
+        if (!(err instanceof ApiError && err.status === 404)) {
+          setNotice({ kind: "error", text: "The saved layout could not be loaded — starting from the default layout." });
+          return;
+        }
+      }
+      // No saved layout yet: start from the active theme's shipped
+      // default (11 §5 — Azuranook ships its Blogger layout, so a
+      // fresh activation looks like the live blog out of the box);
+      // a theme that ships none (404) falls back to the generic
+      // default instead.
+      try {
+        const { layout } = await api.getDefaultLayout();
+        if (cancelled) return;
+        const parsed = parseLayoutDocument(
+          typeof layout === "string" ? layout : JSON.stringify(layout),
+        );
+        if (parsed) {
+          setDoc(parsed);
           setNotice({
             kind: "ok",
-            text: "No saved layout yet — starting from the default layout. Save to keep your changes.",
+            text: "No saved layout yet — starting from this theme's default layout. Save to keep your changes.",
           });
-        } else {
-          setNotice({ kind: "error", text: "The saved layout could not be loaded — starting from the default layout." });
+          return;
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      } catch {
+        // A theme with no shipped default is not an error.
+      }
+      if (!cancelled) {
+        setNotice({
+          kind: "ok",
+          text: "No saved layout yet — starting from the default layout. Save to keep your changes.",
+        });
+      }
+    };
+    void load().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
     return () => {
       cancelled = true;
     };

@@ -7,7 +7,7 @@ Description: Replica of the Azura Nook Blogger template (myazuranook.blogspot.co
 Requires at least: 1.0
 Tested up to: 3.0
 Requires PHP: 0
-Version: 0.1.0
+Version: 0.2.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 Text Domain: azuranook
@@ -220,6 +220,20 @@ h3 { font-size: 20px; }
 .slider-wrapper .headline span { color: #EF662F; }
 .news-feed h3 span a { color: #EF662F; font-size: 12px; font-weight: 600; }
 
+/* ---- hero slider: the site's own latest featured posts ----
+ * WORDLESS-native (no carousel script): a scroll-snap track, one
+ * big slide at a time, label chip + title over the image. */
+.az-slider { margin: 0 0 16px 0; border-radius: 4px; overflow: hidden; }
+.az-slider-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.az-slider-track::-webkit-scrollbar { display: none; }
+.az-slide { flex: 0 0 100%; scroll-snap-align: start; position: relative; min-height: 300px; background: #15202b; }
+.az-slide a { display: block; }
+.az-slide-thumb { display: block; }
+.az-slide-thumb img { width: 100%; height: 320px; object-fit: cover; display: block; }
+.az-slide-text { display: block; position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 16px 16px; background: linear-gradient(to top, rgba(0, 0, 0, .75), transparent); }
+.az-slide-label a { color: #EF662F; font-size: 12px; font-weight: 600; }
+.az-slide-title { display: block; color: #fff; font-size: 20px; font-weight: 600; line-height: 1.25; margin: 4px 0 0 0; }
+
 /* ---- post items on the home stream ---- */
 .post-outer { overflow: hidden; margin: 0 0 24px 0; padding: 0 0 24px 0; border-bottom: 1px solid #e9ebee; }
 .post-outer:last-child { border-bottom: none; }
@@ -275,9 +289,21 @@ article.post-card:last-child { border-bottom: none; }
 .wp-block-post-terms a { color: #EF662F; }
 .wp-block-post-title a { display: block; color: #000; font-size: 20px; font-weight: 600; }
 .wp-block-post-title a:hover { color: #21409A; }
-.az-single .wp-block-post-title { font-size: 28px; color: #000; line-height: 1.25; }
+.az-single .wp-block-post-title { font-size: 28px; color: #21409A; line-height: 1.25; text-align: center; }
+.az-single .wp-block-post-terms { text-align: center; }
+.az-single .wp-block-post-meta { text-align: center; }
 .wp-block-post-date { display: block; overflow: hidden; font-size: 12px; margin: 12px 0 0 0; color: #666; }
+.wl-post-updated { display: block; font-size: 12px; color: #666; margin: 4px 0 0 0; }
 .wp-block-post-excerpt { color: #666; font-size: 13px; margin: 8px 0 0 0; }
+/* ---- home post cards: featured image 210x158, alternating
+ * sides (live layout); title, meta and excerpt beside it. ---- */
+article.post-card .wp-block-post-featured-image { width: 210px; height: 158px; float: left; margin: 0 24px 12px 0; border-radius: 4px; overflow: hidden; }
+article.post-card .wp-block-post-featured-image img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; transition: all 1s ease; }
+article.post-card .wp-block-post-featured-image img:hover { transform: scale(1.2); }
+article.post-card:nth-child(even) .wp-block-post-featured-image { float: right; margin: 0 0 12px 24px; }
+/* ---- single post: full-width featured artwork ---- */
+.az-single .wp-block-post-featured-image { margin: 0 0 16px 0; }
+.az-single .wp-block-post-featured-image img { width: 100%; height: auto; border-radius: 4px; }
 .wl-post-body { font-size: 14px; line-height: 1.7; color: #333; }
 .wl-post-body p { margin: 0 0 16px 0; }
 .wl-post-body h2 { font-size: 20px; margin: 24px 0 12px 0; }
@@ -295,6 +321,28 @@ nav.pagination a:last-child { float: right; }
 .wl-share li { list-style: none; display: inline-block; margin: 0 16px 0 0; }
 .wl-share a { font-weight: 600; font-size: 13px; }
 .wl-share a svg { width: 16px; height: 16px; vertical-align: middle; margin: 0 4px 0 0; }
+/* ---- top share row (single): compact share + Comment pill ---- */
+#top-share { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 0 0 16px 0; }
+#top-share #bagikan1 { margin: 0; }
+.wl-share--compact { margin: 0; padding: 0; border-top: none; }
+.wl-share--compact ul { overflow: hidden; }
+.wl-share--compact li { list-style: none; display: inline-block; margin: 0 16px 0 0; }
+.wl-share--compact a { font-weight: 600; font-size: 13px; }
+.wl-share--compact a svg { width: 16px; height: 16px; vertical-align: middle; margin: 0 4px 0 0; }
+.az-comment-pill { display: inline-block; background: #21409A; color: #fff; font-weight: 600; font-size: 13px; padding: 8px 20px; border-radius: 999px; }
+.az-comment-pill:hover { background: #007CBD; color: #fff; }
+
+/* ---- running text ticker (rendered from the latest posts) ---- */
+.wl-running-text { font-size: 12px; font-weight: 600; overflow-x: auto; white-space: nowrap; padding: 8px 18px; background: #f9f9f9; }
+.wl-running-text a { color: #21409A; padding: 0 5px; }
+.wl-running-text a:hover { color: #EF662F; }
+.wl-ticker-sep { color: #8899A6; }
+
+/* ---- widget headings ---- */
+#populer .widget h2 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
+#footer1 .widget h2 { color: #333; font-size: 12px; font-weight: 600; margin: 0 0 10px 0; }
+#PopularPosts3 .item-title a { font-size: 15px; }
+
 .wl-post-nav { overflow: hidden; margin: 24px 0; }
 .wl-post-nav a { display: block; }
 .wl-post-nav-older { float: left; }
@@ -666,6 +714,10 @@ nav.pagination a:last-child { float: right; }
     letter-spacing: -1px;
   }
   #top-popular, #header-ads, #Home, #navbar-first, #navbar-second, #top-ads { display: none; }
+  /* On mobile the logo is position:fixed, so #header renders as an
+   * empty white block under the framebar: collapse it. The fixed
+   * logo is unaffected. */
+  #header { height: 0; padding: 0; overflow: hidden; }
   #menu-mobile { display: block; margin: 5px 0 0 0; }
   #menu-mobile ul { position: relative; overflow-x: auto; white-space: nowrap; margin: 0 -10px; }
   #menu-mobile ul li { display: inline-block; padding: 0; list-style: none; }
@@ -676,6 +728,10 @@ nav.pagination a:last-child { float: right; }
   #sidebar-outer { width: auto; float: none; text-align: left; }
   .post-thumbnail { width: 100%; height: auto; float: none; margin: 0 0 12px 0; }
   .post-thumbnail img { height: auto; }
+  article.post-card .wp-block-post-featured-image, article.post-card:nth-child(even) .wp-block-post-featured-image { width: 100%; height: auto; float: none; margin: 0 0 12px 0; }
+  article.post-card .wp-block-post-featured-image img { height: auto; }
+  .az-slide-thumb img { height: 200px; }
+  .az-slide-title { font-size: 16px; }
   #PopularPosts1 ul li, #populer ul li, #related-posts ul li { width: 50%; }
   #footer1, #footer2, #footer3 { width: auto; float: none; padding: 0 0 16px 0; text-align: left; }
   .toc-sidebar, .toc-toggle-btn { display: none; }

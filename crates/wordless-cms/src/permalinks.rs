@@ -261,6 +261,25 @@ pub async fn resolve_path(db: &dyn Db, site_id: i64, raw_path: &str) -> Result<R
         });
     }
 
+    // 2a. Blogger label archives: /search/label/<label> — the URL
+    // the live Azura Nook blog links its labels to, and the URL the
+    // replica's label widgets and post-term chips use. Resolves to
+    // the category of that (slugified) name when one exists;
+    // otherwise not-found, same as an unknown /category/ slug.
+    // (The render crate's resolver carries the same alias; the
+    // worker's public GET goes through this one.)
+    if first == "search"
+        && segments.get(1).copied() == Some("label")
+        && segments.len() == 3
+    {
+        let slug = crate::posts::slugify(segments[2]);
+        let term = find_term_by_slug(db, site_id, "category", &slug).await?;
+        return Ok(match term {
+            Some(term) => ResolvedPath::Term { term },
+            None => ResolvedPath::NotFound,
+        });
+    }
+
     // 2b. Custom-taxonomy archives: /{rewriteSlug}/slug.
     if segments.len() == 2 {
         if let Some(def) = crate::taxonomies::find_taxonomy_by_rewrite(db, site_id, first).await? {

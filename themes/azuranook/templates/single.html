@@ -1,8 +1,13 @@
 <!--
   Azuranook single post. Mirrors the original Blogger `post`
-  includable: breadcrumb, label chip, title, date/author line,
-  body, labels, share row, next article, related posts, comments —
-  with the post-page sidebar beside it.
+  includable and the live post page: breadcrumb (the theme's own,
+  inside the content column — the renderer does not prepend its SEO
+  breadcrumbs above the framebar when a template renders its own),
+  label chip, title (blue, centred), byline (author + human date +
+  relative age, as live shows it), top share row (Facebook / X /
+  WhatsApp only) with a Comment pill, featured image, body, author
+  box below the body, category labels, share row, Next Article,
+  See also, comments — with the post-page sidebar beside it.
 -->
 <!-- wp:template-part {"slug":"header"} /-->
 
@@ -11,13 +16,15 @@
 <div class="breadcrumbs"><a href="/">Home</a> &rsaquo; <!-- wp:post-terms {"term":"category"} /--></div>
 <!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /-->
 <!-- wp:post-title {"level":1} /-->
-<!-- wp:post-date /-->
-<!-- wp:post-author /-->
+<!-- wp:post-meta {"relative":true,"fields":"author,date,updated,comments"} /-->
+<div id="top-share"><div id="bagikan1"><!-- wp:post-share {"networks":"facebook,x,whatsapp","compact":true} /--></div><a class="az-comment-pill" href="#comments">Comment</a></div>
+<!-- wp:post-featured-image /-->
 <!-- wp:post-content /-->
-<div id="post-labels-bawah"><!-- wp:post-terms {"term":"post_tag","separator":"  "} /--></div>
-<div id="bagikan"><!-- wp:post-share /--></div>
-<div id="tag-share-related"><!-- wp:post-navigation /--></div>
-<div id="related-posts"><!-- wp:post-related {"heading":"Related Posts"} /--></div>
+<!-- wp:post-author /-->
+<div id="post-labels-bawah"><!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /--></div>
+<div id="bagikan"><!-- wp:post-share {"networks":"facebook,x,whatsapp"} /--></div>
+<div id="tag-share-related"><!-- wp:post-navigation {"olderLabel":"Next Article","newerLabel":"Previous Article"} /--></div>
+<div id="related-posts"><!-- wp:post-related {"heading":"See also"} /--></div>
 <div id="a-comment"><!-- wp:post-comments /--></div>
 </main>
 <div id="sidebar-outer">

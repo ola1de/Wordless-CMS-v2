@@ -281,6 +281,12 @@ export const api = {
   getSiteOption<T = unknown>(id: number, key: string): Promise<{ key: string; value: T }> {
     return request<{ key: string; value: T }>(`/api/sites/${id}/options/${encodeURIComponent(key)}`);
   },
+  /** The active theme's shipped default widget layout (11 §5) — the
+   *  Layout editor's starting document on a fresh site. 404s when
+   *  the theme ships none (only Azuranook does so far). */
+  getDefaultLayout(): Promise<{ theme: string; layout: unknown }> {
+    return request<{ theme: string; layout: unknown }>("/api/themes/default-layout");
+  },
   setSiteOption(id: number, key: string, value: unknown): Promise<{ key: string; value: unknown }> {
     return request<{ key: string; value: unknown }>(`/api/sites/${id}/options/${encodeURIComponent(key)}`, {
       method: "PUT",

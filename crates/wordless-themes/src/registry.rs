@@ -746,7 +746,7 @@ pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
 /// `docs/v3/11-azuranook-replica.md`.
 pub const AZURANOOK_THEME_SLUG: &str = "azuranook";
 pub const AZURANOOK_THEME_NAME: &str = "Azuranook";
-pub const AZURANOOK_THEME_VERSION: &str = "0.1.0";
+pub const AZURANOOK_THEME_VERSION: &str = "0.2.0";
 pub const AZURANOOK_THEME_AUTHOR: &str = "Wordless";
 pub const AZURANOOK_THEME_JSON: &str =
     include_str!("../../../themes/azuranook/theme.json");
@@ -828,10 +828,12 @@ pub const AZURANOOK_THEME_FILES: &[(&str, &str)] = &[
 ];
 
 /// Self-hosted binary assets for the Azuranook theme (Dec 2026):
-/// the fonts the original Blogger template pulled from Google Fonts
-/// (Montserrat + Rubik, latin subsets only — the blog is in English)
-/// and the blog's own header logo, downloaded once from the
-/// template's own URLs and shipped with the theme. Both fonts are
+/// the font the original Blogger template pulled from Google Fonts
+/// (Montserrat, latin subsets only — the blog is in English) and the
+/// blog's own header logo, downloaded once from the template's own
+/// URLs and shipped with the theme. Rubik was shipped too, but the
+/// theme never names it (0 hits in style.css/theme.json/templates),
+/// so the four Rubik files were removed 5 Dec 2026. Montserrat is
 /// SIL Open Font License; the logo is the blog's own header image.
 /// Served from WORDLESS itself at `/assets/<path>` (see
 /// `theme_asset` in this file and the `/assets/` routes) — the
@@ -851,26 +853,35 @@ pub const AZURANOOK_THEME_ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../../themes/azuranook/assets/fonts/montserrat-latin-700.woff2"),
     ),
     (
-        "assets/fonts/rubik-italic-latin-400.woff2",
-        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-italic-latin-400.woff2"),
-    ),
-    (
-        "assets/fonts/rubik-italic-latin-500.woff2",
-        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-italic-latin-500.woff2"),
-    ),
-    (
-        "assets/fonts/rubik-latin-400.woff2",
-        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-latin-400.woff2"),
-    ),
-    (
-        "assets/fonts/rubik-latin-500.woff2",
-        include_bytes!("../../../themes/azuranook/assets/fonts/rubik-latin-500.woff2"),
-    ),
-    (
         "assets/images/azura-nook-header.png",
         include_bytes!("../../../themes/azuranook/assets/images/azura-nook-header.png"),
     ),
 ];
+
+/// The Azuranook theme's default widget configuration (Dec 2026):
+/// `themes/azuranook/layout.json`, generated from the original
+/// Blogger template file by `wordless-blogger`'s
+/// `dump_azuranook_layout` example (see 11 §5). A fresh activation
+/// renders this document when the site has saved no layout of its
+/// own — navbars, sidebar gadgets, tickers, footer columns and the
+/// Header logo all come with the theme, and stay editable/movable
+/// in the Layout editor afterwards. `scripts/regen-theme-files.py`
+/// does not maintain this const (it only rewrites the *_THEME_FILES
+/// and AZURANOOK_THEME_ASSETS arrays); it is a plain include_str!
+/// of the file, so editing layout.json updates it.
+pub const AZURANOOK_DEFAULT_LAYOUT_JSON: &str =
+    include_str!("../../../themes/azuranook/layout.json");
+
+/// The default widget layout a theme ships, if any, as a JSON
+/// document string (parsed by the caller into a LayoutDocument).
+/// Only Azuranook ships one so far; every other theme returns None
+/// and renders its template's inner blocks as the fallback.
+pub fn theme_default_layout_json(slug: &str) -> Option<&'static str> {
+    match slug {
+        "azuranook" => Some(AZURANOOK_DEFAULT_LAYOUT_JSON),
+        _ => None,
+    }
+}
 
 /// One `wl_themes` row, as the API returns it (v1 `ThemeRecord`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2425,8 +2436,8 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(AZURANOOK_THEME_VERSION, "0.1.0");
-        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.1.0"));
+        assert_eq!(AZURANOOK_THEME_VERSION, "0.2.0");
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.2.0"));
         assert_eq!(AZURANOOK_THEME_FILES.len(), 18);
         let paths: Vec<&str> = AZURANOOK_THEME_FILES.iter().map(|(p, _)| *p).collect();
         for t in [
@@ -2474,11 +2485,14 @@ mod tests {
         assert!(home.contains("wp:post-date"));
         assert!(home.contains("wp:post-excerpt"));
         assert!(home.contains("See More"));
-        assert!(home.contains("data-wl-widget-area=\"widgets\""));
-        assert!(home.contains("data-wl-widget-area=\"populer\""));
+        // Widget areas are named after the layout document's
+        // sections (11 §5): the sidebar section is `sidebar`, the
+        // multitab popular area shows the `populertab1` week tab.
+        assert!(home.contains("data-wl-widget-area=\"sidebar\""));
+        assert!(home.contains("data-wl-widget-area=\"populertab1\""));
         // The single post carries the `post` includable's order:
-        // label, title, date, body, labels, share, next, related,
-        // comments.
+        // label, title, byline, top share, featured image, body,
+        // author box, labels, share, next, related, comments.
         let single = AZURANOOK_THEME_FILES
             .iter()
             .find(|(p, _)| *p == "templates/single.html")
@@ -2487,9 +2501,11 @@ mod tests {
         for block in [
             "wp:post-terms",
             "wp:post-title",
-            "wp:post-date",
-            "wp:post-content",
+            "wp:post-meta",
             "wp:post-share",
+            "wp:post-featured-image",
+            "wp:post-content",
+            "wp:post-author",
             "wp:post-navigation",
             "wp:post-related",
             "wp:post-comments",
@@ -2498,15 +2514,16 @@ mod tests {
         }
         // The header part carries the framebar, the logo area, the
         // header ad slot and both navbars — and the logo is a widget
-        // area, never a hard-coded image.
+        // area (named after the layout's `header-logo` section),
+        // never a hard-coded image.
         let header = AZURANOOK_THEME_FILES
             .iter()
             .find(|(p, _)| *p == "parts/header.html")
             .unwrap()
             .1;
         assert!(header.contains("framebar"));
-        assert!(header.contains("data-wl-widget-area=\"logo\""));
-        assert!(header.contains("data-wl-widget-area=\"header-ad\""));
+        assert!(header.contains("data-wl-widget-area=\"header-logo\""));
+        assert!(header.contains("data-wl-widget-area=\"header-ads\""));
         assert!(header.contains("navbar-first"));
         assert!(header.contains("navbar-second"));
         assert!(header.contains("modedark"));
@@ -2537,7 +2554,9 @@ mod tests {
         assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-400.woff2"));
         assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-600.woff2"));
         assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-700.woff2"));
-        assert_eq!(AZURANOOK_THEME_ASSETS.len(), 8);
+        // 3 Montserrat faces + the logo: the 4 Rubik files were
+        // removed 5 Dec 2026 (the theme never names Rubik).
+        assert_eq!(AZURANOOK_THEME_ASSETS.len(), 4);
         let db = FakeDb::new();
         let store = FakeStore::new();
         block_on(activate_theme(&db, 1, "azuranook")).unwrap();
@@ -2604,6 +2623,65 @@ mod tests {
         .unwrap();
         assert_eq!(stored.bytes, b"wOF2test");
         assert_eq!(stored.content_type, "font/woff2");
+    }
+
+    #[test]
+    fn azuranook_default_layout_is_a_valid_layout_document() {
+        // 11 §5: the theme ships layout.json (generated from the
+        // original Blogger template file) as its default widget
+        // configuration. Only Azuranook ships one so far; every
+        // other theme returns None. The full LayoutDocument parse
+        // is proven by the render crate's widget test; here the
+        // shape is guarded so a bad edit to layout.json fails fast.
+        assert_eq!(
+            theme_default_layout_json("azuranook"),
+            Some(AZURANOOK_DEFAULT_LAYOUT_JSON)
+        );
+        assert_eq!(theme_default_layout_json("wordless-default"), None);
+        assert_eq!(theme_default_layout_json("nope"), None);
+        let value: Value =
+            serde_json::from_str(AZURANOOK_DEFAULT_LAYOUT_JSON).unwrap();
+        let sections = value
+            .get("sections")
+            .and_then(|s| s.as_array())
+            .expect("layout.json has a sections array");
+        assert_eq!(sections.len(), 23);
+        let mut widgets = 0;
+        for section in sections {
+            assert!(section.get("id").and_then(|i| i.as_str()).is_some());
+            let list = section
+                .get("widgets")
+                .and_then(|w| w.as_array())
+                .expect("every section has a widgets array");
+            for widget in list {
+                assert!(widget.get("id").and_then(|i| i.as_str()).is_some());
+                assert!(widget.get("kind").and_then(|k| k.as_str()).is_some());
+                assert!(widget.get("settings").is_some());
+                widgets += 1;
+            }
+        }
+        assert_eq!(widgets, 46);
+        let ids: Vec<&str> = sections
+            .iter()
+            .filter_map(|s| s.get("id").and_then(|i| i.as_str()))
+            .collect();
+        for needed in [
+            "header-logo",
+            "navbar-first",
+            "navbar-second",
+            "menu-mobile",
+            "running-text",
+            "breakingnews",
+            "sidebar-desk",
+            "sidebar",
+            "sidebar-post-desk",
+            "sidebar-post",
+            "populertab1",
+            "footer1",
+            "footer3",
+        ] {
+            assert!(ids.contains(&needed), "layout.json is missing {needed}");
+        }
     }
 
     #[test]

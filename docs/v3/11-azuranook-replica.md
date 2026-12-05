@@ -106,7 +106,10 @@ condensed deduplicated replica), `templates/` (16: home, index,
 archive, single, page, page-landing, search, 404, product, course,
 exam, profile, membership, newsletter, form, event),
 `parts/header.html` + `parts/footer.html`, `assets/` (see §7),
-`README.md`.
+`layout.json` (the theme's default widget configuration — the
+original template's 23 sections / 46 widgets, generated from the
+file by `wordless-blogger`'s `dump_azuranook_layout` example; see
+§5 below), `README.md`.
 
 The theme is seeded as a built-in via the registry
 (`crates/wordless-themes/src/registry.rs`), so the ThemeEditor's
@@ -118,9 +121,15 @@ deliberately **not** in the golden test's `SHIPPED_THEMES` list.
 Nothing is hard-coded and unchangeable: every header/footer/logo/ad
 slot is a `data-wl-widget-area` the Layout editor fills from the
 layout document. The logo is the Header widget's image — swappable
-(upload/URL) in the customiser / editor; a fresh activation shows
-the site title until a logo is set, or the imported layout's Header
-widget (which carries the self-hosted logo, §7). Templates are plain
+(upload/URL) in the customiser / editor; a fresh activation renders
+the theme's shipped `layout.json` (navbars, sidebar gadgets,
+tickers, footer columns and the Header logo, §5), so it looks like
+the live blog out of the box, and every widget stays
+editable/movable in the Layout editor afterwards. The worker loads
+the site's saved `wl_layout_document` option first and falls back
+to the theme's shipped default (`theme_default_layout_json`); the
+Layout editor does the same for its starting document
+(`GET /api/themes/default-layout`). Templates are plain
 HTML with block comments inline — no `wp:group` wrapper around
 literal chrome, because the renderer renders a group's blocks first
 and its literal HTML after them, which would reorder the header.
@@ -142,13 +151,80 @@ WORDLESS does natively instead:
 |---|---|
 | Running-text / breaking-news tickers: jQuery + Blogger feed JSONP (`/feeds/posts/default`) + marquee | Server-rendered recent-post lists in the same bars. Same bar, same headlines, no script. |
 | Dark-mode toggle: JavaScript switching a `Night` class | CSS-only: `:is(body.Night, body:has(#modedark:checked))`. The renderer strips `<script>` tags, so the original's JS toggle cannot run. |
-| "Slider" gadget | Not a carousel: the gadget is an empty ad comment. The slider area is the static "Latest Updates" headline over the post stream plus the PopularPosts1 Trending strip. No new carousel widget kind was invented. |
+| "Slider" gadget | The gadget is an empty ad comment, so the replica correctly mirrors the file — but the live blog visibly has a large featured-image slider + "More Updates" strip. The home template carries a WORDLESS-native `hero-slider` block (first 5 of the site's latest featured posts, CSS scroll-snap, no third-party script), and the seeded Trending widget (PopularPosts1) under the navbars is the strip. **The slider is derived from live behaviour, not the XML file.** |
 | Font Awesome 4.7 icon font (bootstrapcdn) | Inline SVG icons throughout. No icon font, no CDN. |
 | Blogger comments (incl. IntenseDebate wrapper script) | WORDLESS `wp:post-comments` (the site's own comments). |
 | Follower counts, Google Followers, FollowByEmail | Follow-links widget without a count; the Google data cannot move. |
 | AdSense (`pagead2.googlesyndication.com`) | House ad slots (`data-wl-widget-area="header-ad"`, `top-ads`). The AdSense client/slot IDs are kept for export. |
 | Google Custom Search, Translate, NewsBar, Google+ gadgets | Site search / nothing / nothing. Kept as passthrough gadgets for export. |
-| Post thumbnails (`no_thumb` fallback on blogger.googleusercontent.com) | `wp:post-featured-image` renders nothing until a featured image is assigned (one warning, not an error). No placeholder is fetched. |
+| Post thumbnails (`no_thumb` fallback on blogger.googleusercontent.com) | `wp:post-featured-image` renders the post's assigned featured image — 210×158, alternating sides on home cards, full width on the single post. No placeholder is fetched when none is assigned. |
+
+Gaps closed by the 5 Dec 2026 verification pass (all verified in
+§8's tests):
+
+- **Label chips on home cards** — the home list used to call
+  `to_template_post` with `include_terms=false` while only the
+  single path passed `true`; the home path now passes `true`, and a
+  regression test goes through the real `render_home` path with a
+  categorised post (the old hand-built-fixture test could not catch
+  it). Label archives resolve too: `/search/label/<label>` maps to
+  the category of that (slugified) name — in BOTH resolvers: the
+  render crate's `resolve_path` and the CMS crate's
+  (`wordless-cms/src/permalinks.rs`), which is the one the worker's
+  public GET actually goes through. The first live check 404'd on
+  the label URL because only the render side had the alias; the CMS
+  side was added after that and verified live.
+- **Human dates** — post cards and single posts render "August 13,
+  2024" (never ISO), the single byline adds the relative age
+  ("2 years ago", `post-meta {"relative":true}`), and a "Last
+  Updated" line renders when the modified date differs from the
+  published date (post-date appends it as plain text; post-meta as
+  a `<time>` element). The single byline is the live "Admin + date"
+  line (`post-meta {"fields":"author,date,updated,comments"}` — no
+  reading time); the author box stays as a separate element below
+  the body.
+- **Single-post presentation** — title blue (`#21409A`) and
+  centred; top share row (Facebook / X / WhatsApp only, compact,
+  no Telegram) with a "Comment" pill; navigation labelled "Next
+  Article" / "Previous Article"; bottom labels are the category
+  pill; "See also" related box. The renderer no longer prepends its
+  SEO breadcrumbs above the framebar when a template renders its
+  own (only Azuranook's single does so far).
+- **Seeded widgets** — a fresh activation renders `layout.json`
+  (see §2): navbar links from the file's Label2/Label4/Label7,
+  sidebar gadgets (Most Popular Tags, Trending, Educational, Health
+  & Fitness, Sponsored, …), running-text and breaking-news tickers
+  (server-rendered from the site's latest posts — the original
+  jQuery JSONP is never emitted), footer columns (logo + "Connect
+  With Us" social links with inline SVG marks, Services), and the
+  Header widget wired to the self-hosted logo PNG. "Popular" lists
+  are newest-first — an acknowledged approximation, since the render
+  path has no view counts without the Analytics plugin.
+- **Widget-area names match the layout document's section ids**
+  (`header-logo`, `header-ads`, `sidebar`, `populertab1`) — the
+  template used `logo` / `header-ad` / `widgets` / `populer`
+  before, so those sections never rendered. The home multitab area
+  shows the `populertab1` week tab; the month/year sections stay in
+  the layout document for the Layout editor. The `side-mobile`
+  section has no template area and stays editor-only.
+- **Mobile** — on mobile the logo is `position:fixed`, so `#header`
+  rendered as an empty white block under the framebar; it is now
+  collapsed (height 0, padding 0) on ≤768px. The seeded Label7
+  widget fills the `#menu-mobile` label scroll-row.
+- **Rubik removed** — the 4 Rubik woff2 files are deleted (the
+  theme never names Rubik; see §7). Only the 3 Montserrat faces
+  ship. The importer drops Rubik `@font-face` blocks now too
+  (`SELF_HOSTED_FONTS` no longer lists them).
+- **Version 0.2.0** — the theme version was bumped 0.1.0 → 0.2.0
+  because built-in theme rows are refreshed only when the bundled
+  version is newer (`ensure_builtin_theme`): without the bump, an
+  existing install keeps the OLD `stylesheet` snapshot in
+  `wl_themes` even after the code deploys — the CSS fixes (blue
+  title, slider, mobile header collapse) would never arrive. The
+  templates always come from the registry constants, so they were
+  never stale; only the stylesheet was. Verified live: the served
+  `/theme.css` went from the stale 32,248-byte 0.1.0 copy to the
+  fresh 36,309-byte 0.2.0 copy after the bump.
 
 Gaps that remain gaps (not papered over):
 
@@ -159,11 +235,10 @@ Gaps that remain gaps (not papered over):
   so in a comment.
 - The skin's non-latin font subsets are dropped on import (§7) —
   text outside latin falls back to the next family in the stack.
-- "Last Updated" (post_modified) is not rendered: the renderer has
-  the field, the single template does not show it yet.
 - The framebar's date slot (`.tglhariini`, "today's date" in the
-  original) is an empty widget area — WORDLESS has no date block.
-  The owner can put a Text widget there.
+  original) has no widget in the file, so the renderer fills it
+  with today's date server-side ("Friday, December 5, 2026") when
+  no layout document provides the slot.
 - The navbar/ticker keep the original's blue `linear-gradient` —
   a deliberate deviation from the token rules (no gradients),
   documented as replica fidelity.
@@ -257,11 +332,13 @@ from WORDLESS at `/assets/<path>` (see below):
 | `assets/fonts/montserrat-latin-400.woff2` | fonts.gstatic.com (Montserrat v14, latin) | SIL Open Font License | 19,172 |
 | `assets/fonts/montserrat-latin-600.woff2` | fonts.gstatic.com (Montserrat v14, latin) | SIL OFL | 19,264 |
 | `assets/fonts/montserrat-latin-700.woff2` | fonts.gstatic.com (Montserrat v14, latin) | SIL OFL | 19,480 |
-| `assets/fonts/rubik-latin-400.woff2` | fonts.gstatic.com (Rubik v9, latin) | SIL OFL | 22,656 |
-| `assets/fonts/rubik-latin-500.woff2` | fonts.gstatic.com (Rubik v9, latin) | SIL OFL | 23,172 |
-| `assets/fonts/rubik-italic-latin-400.woff2` | fonts.gstatic.com (Rubik v9, latin italic) | SIL OFL | 23,416 |
-| `assets/fonts/rubik-italic-latin-500.woff2` | fonts.gstatic.com (Rubik v9, latin italic) | SIL OFL | 23,788 |
 | `assets/images/azura-nook-header.png` | blogger.googleusercontent.com (the blog's own header logo, 550x98) | The blog's own asset | 19,082 |
+
+Rubik was downloaded too (4 files, 22,656–23,788 bytes), but the
+theme never names it — "Rubik" appears 0 times in
+style.css/theme.json/templates — so the files were removed 5 Dec
+2026 and their registry entries deleted. Only the 3 Montserrat
+faces ship.
 
 Verified on download: every woff2 file starts with the `wOF2`
 magic; the PNG is 550x98 and renders as the "Azuranook"
@@ -303,11 +380,12 @@ blue-to-red gradient wordmark.
   `style.css`, `theme.json`, templates and PHP never serve from this
   route, and `..` / dotted / empty segments 404.
 - **Imported theme:** `crates/wordless-blogger/src/selfhost.rs`
-  rewrites the skin's CSS at import time — the 7 latin font URLs
-  become `/assets/fonts/…`, the other 25 `@font-face` blocks are
-  dropped, any other external `url(…)` becomes `none` — and the
-  used font files plus the logo ship with the generated theme in
-  `BloggerImport.assets`. The Header/Image logo URL is rewritten to
+  rewrites the skin's CSS at import time — the 3 latin font URLs
+  become `/assets/fonts/…`, the other 29 `@font-face` blocks are
+  dropped (25 non-latin subsets plus Rubik's 4 latin blocks — the
+  theme never names Rubik), any other external `url(…)` becomes
+  `none` — and the used font files plus the logo ship with the
+  generated theme in `BloggerImport.assets`. The Header/Image logo URL is rewritten to
   `/assets/images/azura-nook-header.png` when it is the known
   Azuranook logo; any other remote image is reported, not kept
   silently (`ImportReport.external_assets_remaining`). The same logo
@@ -363,10 +441,11 @@ fetched external asset in any of them.
 | `wordless-blogger` lib | 24 | incl. new `selfhost` tests (rewrite/drop, table round-trip) |
 | `wordless-blogger` azuranook integration | 4 | real file: parse, import (incl. self-hosting assertions), templates, export round-trip |
 | `wordless-blogger` import/export | 7 | |
-| `wordless-themes` lib | 82 | incl. Azuranook parse + self-hosted-asset tests; the parallel de-genericise work's version expectations now pass too |
-| `wordless-render` templates | 8 | incl. Azuranook home+single render + self-hosting audit |
+| `wordless-themes` lib | 83 | incl. Azuranook parse + self-hosted-asset tests + default-layout test; the parallel de-genericise work's version expectations now pass too |
+| `wordless-render` lib | 52 | incl. Azuranook home+single render + self-hosting audit, home label-chip / featured-image / seeded-widget regression tests, label-archive resolution |
+| `wordless-render` templates | 8 | (counted inside the 52 above) incl. Azuranook home+single render + self-hosting audit |
 | admin vitest `bloggerXml.test.ts` | 10 | incl. Azuranook-shaped file + logo rewrite tests |
-| `cargo test --workspace --lib` | **1008 passed, 0 failed** | Baseline 994; +14 from this work and the parallel agent's |
+| `cargo test --workspace --lib` | **1012 passed, 0 failed** | Baseline 1008; +4 from the verification-pass fixes (render home label-chip / featured-image / seeded-widget / label-archive tests, themes default-layout test) and the Rubik removal (blogger counts adjusted) |
 | golden (`tests/golden/run.mjs`) | **337 passed, 0 failed** (5 golden sites) | Baseline 308; Azuranook deliberately not in `SHIPPED_THEMES` |
 | admin vitest (full) | **171 passed, 0 failed** (19 files) | Baseline 165 |
 
@@ -383,8 +462,36 @@ are now protected by the extended `scripts/regen-theme-files.py`
 ## 9. Files written
 
 - `themes/azuranook/` — theme.json, style.css, templates/ (16),
-  parts/header.html, parts/footer.html, assets/fonts/ (7 woff2),
-  assets/images/azura-nook-header.png, README.md.
+  parts/header.html, parts/footer.html, assets/fonts/ (3 woff2),
+  assets/images/azura-nook-header.png, `layout.json` (23 sections /
+  46 widgets, generated from the template file), README.md.
+- `crates/wordless-render/src/widgets.rs` — widget-area renderer
+  (`render_widget_areas`, `inject_widget_areas`): header/labels/
+  popular-posts/link-list/html/image/text widgets, server-side
+  tickers, Font Awesome → inline SVG, framebar date slot.
+- `crates/wordless-render/src/pages.rs` — human dates
+  (`format_date`, `format_relative_date`, `today_human`), label
+  chips on every list path, featured-image resolution
+  (`_thumbnail_id` → `/media/<key>`), `/search/label/<label>`
+  resolution, `RenderOptions.layout_document`, breadcrumb
+  suppression when a template renders its own.
+- `crates/wordless-render/src/templates.rs` — `hero-slider` block,
+  `post-meta` `relative` + `fields` attrs, `post-share`
+  `networks` + `compact` attrs, `post-navigation`
+  `olderLabel`/`newerLabel`, human dates + "Last Updated" in
+  `post-date`/`post-meta`/`post-related`, featured-image block.
+- `crates/wordless-blogger/examples/dump_azuranook_layout.rs` —
+  generates `layout.json` from the fixture XML.
+- `crates/wordless-themes/src/registry.rs` — Rubik entries removed,
+  `AZURANOOK_DEFAULT_LAYOUT_JSON` + `theme_default_layout_json`,
+  area-name test updates, default-layout test.
+- `crates/wordless-themes/src/lib.rs` — default-layout exports.
+- `crates/wordless-worker/src/routes.rs` — `load_layout_document`
+  (saved option, else theme default) wired into `render_opts`,
+  `GET /api/themes/default-layout`.
+- `admin/src/lib/api.ts` — `api.getDefaultLayout()`.
+- `admin/src/pages/LayoutEditor.tsx` — theme default as the
+  starting document when no layout is saved yet.
 - `crates/wordless-blogger/src/selfhost.rs` — font/logo tables,
   skin rewrite, tests.
 - `crates/wordless-blogger/src/import.rs` — self-hosting in the

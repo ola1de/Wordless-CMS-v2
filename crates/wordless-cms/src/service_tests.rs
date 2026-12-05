@@ -1360,6 +1360,16 @@ fn permalinks_structures_and_resolution() {
     assert!(
         matches!(run(resolve_path(&db, 1, "/category/news")).unwrap(), ResolvedPath::Term { term } if term.term_taxonomy_id == cat.term_taxonomy_id)
     );
+    // Blogger label archives (Azuranook replica, 11 §3): the URL
+    // the live blog links its labels to resolves to the category
+    // of that (slugified) name; unknown labels are not-found.
+    assert!(
+        matches!(run(resolve_path(&db, 1, "/search/label/News")).unwrap(), ResolvedPath::Term { term } if term.term_taxonomy_id == cat.term_taxonomy_id)
+    );
+    assert!(matches!(
+        run(resolve_path(&db, 1, "/search/label/Nope")).unwrap(),
+        ResolvedPath::NotFound
+    ));
     assert!(matches!(
         run(resolve_path(&db, 1, "/category/nope")).unwrap(),
         ResolvedPath::NotFound

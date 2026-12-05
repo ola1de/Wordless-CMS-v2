@@ -49,9 +49,11 @@ editor (Appearance → Themes → Widget areas); the diagram on the
 Themes page is generated from these declarations. The home page
 also carries the template's own slots — `running-text`,
 `menu-mobile`, `navbar-first`, `navbar-second`, `top-ads`,
-`top-popular`, `sidebar-desk`, `sidebar-post-desk`,
-`sidebar-post`, `populer`, `footer1`, `footer2`, `footer3`,
-`breakingnews` — which the imported layout document fills.
+`top-popular`, `sidebar-desk`, `sidebar`, `sidebar-post-desk`,
+`sidebar-post`, `populertab1`, `footer1`, `footer2`, `footer3`,
+`breakingnews` — which the theme's shipped `layout.json` fills on
+a fresh activation (see below); the area names match the layout
+document's section ids.
 
 | Region | Widget areas |
 |---|---|
@@ -65,10 +67,12 @@ also carries the template's own slots — `running-text`,
 The logo is the Header widget's image, not a hard-coded file:
 swap it in the customiser (Site identity → Logo) or in the Layout
 editor (header-logo section → Header gadget → Logo image). The
-imported layout points the Header widget at the self-hosted copy,
-`/assets/images/azura-nook-header.png` (the blog's own header image,
-550x98, shipped with this theme); a fresh activation shows the site
-title until a logo is set.
+theme ships `layout.json` — the original template's 23 sections /
+46 widgets — so a fresh activation already shows the self-hosted
+logo, `/assets/images/azura-nook-header.png` (the blog's own header
+image, 550x98, shipped with this theme), plus the navbars, sidebar
+gadgets, tickers and footer columns; everything stays editable in
+the Layout editor afterwards.
 
 ## Self-hosted assets
 
@@ -103,9 +107,15 @@ fallback is needed while this theme is active.
   a replica and the gradient *is* the original's look.
 - Montserrat is self-hosted (Dec 2026 rule): the latin 400/600/700
   woff2 files live in `assets/fonts/` and load from `/assets/…`,
-  never from Google Fonts. The imported `style.css` self-hosts the
-  same way (plus Rubik latin 400/500) — see
+  never from Google Fonts. Rubik's files were removed 5 Dec 2026 —
+  the theme never names Rubik. The imported `style.css` self-hosts
+  the same way — see
   `docs/v3/11-azuranook-replica.md` § Self-hosting.
+- The home page's hero slider is WORDLESS-native (first 5 latest
+  featured posts, CSS scroll-snap, no script) — derived from the
+  live blog's behaviour, not the source file, whose "Slider" gadget
+  is an empty ad comment. The multitab popular area shows the
+  "Popular this week" tab; month/year stay in the layout document.
 - The dark (Night) mode switch is a checkbox styled by CSS
   (`body:has(#modedark:checked)`); the original's JavaScript is
   stripped by the renderer, so there is no script behind it.

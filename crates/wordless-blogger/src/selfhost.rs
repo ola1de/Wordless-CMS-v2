@@ -33,7 +33,11 @@ pub const AZURANOOK_LOGO_BYTES: &[u8] =
     include_bytes!("../../../themes/azuranook/assets/images/azura-nook-header.png");
 
 /// Google Fonts URLs the import knows how to self-host:
-/// (original URL, local asset path). Latin subsets only.
+/// (original URL, local asset path). Latin subsets only. Rubik was
+/// in this table too, but the theme never names it (0 hits in
+/// style.css/theme.json/templates), so its files were removed 5 Dec
+/// 2026 and its @font-face blocks are dropped on import instead —
+/// the browser falls back to the next family in the stack.
 pub const SELF_HOSTED_FONTS: &[(&str, &str)] = &[
     (
         "https://fonts.gstatic.com/s/montserrat/v14/JTUSjIg1_i6t8kCHKm459Wlhyw.woff2",
@@ -46,22 +50,6 @@ pub const SELF_HOSTED_FONTS: &[(&str, &str)] = &[
     (
         "https://fonts.gstatic.com/s/montserrat/v14/JTURjIg1_i6t8kCHKm45_dJE3gnD_g.woff2",
         "assets/fonts/montserrat-latin-700.woff2",
-    ),
-    (
-        "https://fonts.gstatic.com/s/rubik/v9/iJWKBXyIfDnIV7nBrXw.woff2",
-        "assets/fonts/rubik-latin-400.woff2",
-    ),
-    (
-        "https://fonts.gstatic.com/s/rubik/v9/iJWHBXyIfDnIV7Eyjmmd8WA.woff2",
-        "assets/fonts/rubik-latin-500.woff2",
-    ),
-    (
-        "https://fonts.gstatic.com/s/rubik/v9/iJWEBXyIfDnIV7nEnX661A.woff2",
-        "assets/fonts/rubik-italic-latin-400.woff2",
-    ),
-    (
-        "https://fonts.gstatic.com/s/rubik/v9/iJWBBXyIfDnIV7nElY2ZwWL-6Q.woff2",
-        "assets/fonts/rubik-italic-latin-500.woff2",
     ),
 ];
 
@@ -94,18 +82,6 @@ pub fn self_hosted_font_bytes(asset_path: &str) -> Option<&'static [u8]> {
         )),
         "assets/fonts/montserrat-latin-700.woff2" => Some(include_bytes!(
             "../../../themes/azuranook/assets/fonts/montserrat-latin-700.woff2"
-        )),
-        "assets/fonts/rubik-latin-400.woff2" => Some(include_bytes!(
-            "../../../themes/azuranook/assets/fonts/rubik-latin-400.woff2"
-        )),
-        "assets/fonts/rubik-latin-500.woff2" => Some(include_bytes!(
-            "../../../themes/azuranook/assets/fonts/rubik-latin-500.woff2"
-        )),
-        "assets/fonts/rubik-italic-latin-400.woff2" => Some(include_bytes!(
-            "../../../themes/azuranook/assets/fonts/rubik-italic-latin-400.woff2"
-        )),
-        "assets/fonts/rubik-italic-latin-500.woff2" => Some(include_bytes!(
-            "../../../themes/azuranook/assets/fonts/rubik-italic-latin-500.woff2"
         )),
         _ => None,
     }

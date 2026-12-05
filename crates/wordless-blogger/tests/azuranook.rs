@@ -74,8 +74,9 @@ fn import_produces_the_azuranook_layout_widgets_and_skin() {
     // The skin became style.css, variables and all — and it is
     // self-hosted: the Google Fonts URLs are rewritten to local
     // /assets/… paths, the non-latin @font-face blocks are gone
-    // (7 latin blocks kept of the original 32), and nothing in it
-    // points at a third party any more.
+    // (3 latin blocks kept of the original 32 — Rubik's 4 latin
+    // blocks are dropped too, since the theme never names Rubik),
+    // and nothing in it points at a third party any more.
     assert!(imported.style_css.contains("#21409A"));
     assert!(imported.style_css.contains("Montserrat"));
     assert!(!imported.style_css.contains("<Variable"));
@@ -86,20 +87,20 @@ fn import_produces_the_azuranook_layout_widgets_and_skin() {
     assert!(imported.style_css.contains("url(/assets/fonts/montserrat-latin-400.woff2)"));
     assert!(imported.style_css.contains("url(/assets/fonts/montserrat-latin-600.woff2)"));
     assert!(imported.style_css.contains("url(/assets/fonts/montserrat-latin-700.woff2)"));
-    assert!(imported.style_css.contains("url(/assets/fonts/rubik-latin-400.woff2)"));
-    assert_eq!(imported.style_css.matches("@font-face").count(), 7);
+    assert!(!imported.style_css.contains("rubik"));
+    assert_eq!(imported.style_css.matches("@font-face").count(), 3);
     assert!(
         report
             .warnings
             .iter()
-            .any(|w| w.contains("25 @font-face block(s)")),
+            .any(|w| w.contains("29 @font-face block(s)")),
         "{:?}",
         report.warnings
     );
-    // The self-hosted files ship with the generated theme: 7 latin
+    // The self-hosted files ship with the generated theme: 3 latin
     // fonts + the logo, with real bytes behind them.
-    assert_eq!(report.self_hosted_assets.len(), 8);
-    assert_eq!(imported.assets.len(), 8);
+    assert_eq!(report.self_hosted_assets.len(), 4);
+    assert_eq!(imported.assets.len(), 4);
     for (path, bytes) in &imported.assets {
         if path.ends_with(".woff2") {
             assert_eq!(&bytes[..4], b"wOF2", "{path}");
