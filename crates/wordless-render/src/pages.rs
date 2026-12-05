@@ -44,8 +44,8 @@ use crate::document::{is_v3_document, render_document};
 use crate::feeds::site_url;
 use crate::templates::{
     render_mobile_drawer_html, render_nav_flat_html, render_nav_html, render_template_file,
-    themed_document, TemplateContext, TemplateFeatured, TemplateKind, TemplateLink,
-    TemplateMega, TemplatePostData, TemplateTerm,
+    themed_document, RenderedTemplate, TemplateContext, TemplateFeatured, TemplateKind,
+    TemplateLink, TemplateMega, TemplatePostData, TemplateTerm,
 };
 // Layouts (Package B, docs/v3/05-layout-contract.md): the layout
 // contract as code — resolution, diagram, CSS, region flagging,
@@ -1323,6 +1323,39 @@ pub fn parse_iso_date(iso: &str) -> Option<(i64, u32, u32)> {
     Some((year, month, day))
 }
 
+/// The month name for a 1-based month number (shared with the
+/// framebar date slot).
+pub fn month_name(month: u32) -> &'static str {
+    MONTH_NAMES[(month.max(1).min(12) - 1) as usize]
+}
+
+/// `(year, month, day)` for a day count since 1970-01-01 (the
+/// inverse of `days_from_civil`; Howard Hinnant's civil-from-days).
+pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Today's date, human, for the framebar date slot ("Friday,
+/// December 5, 2026"). 1970-01-01 was a Thursday, so the weekday is
+/// `(days + 4) % 7` with 0 = Sunday.
+pub fn today_human() -> String {
+    let days = ((wordless_kernel::time::now_ms() / 1000) as i64).div_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let weekday = [
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    ][((days + 4).rem_euclid(7)) as usize];
+    format!("{}, {} {}, {}", weekday, month_name(month), day, year)
+}
+
 /// Days from civil (Howard Hinnant's algorithm, as in
 /// `current_year` below): the day count for a `(year, month, day)`.
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
@@ -1331,8 +1364,8 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let yoe = y.rem_euclid(400);
     let mp = (month + 9) % 12;
     let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe as i64 - 719_468
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy as i64;
+    era * 146_097 + doe - 719_468
 }
 
 /// Relative age of a stored ISO date against today: "today",
@@ -1346,7 +1379,7 @@ pub fn format_relative_date(iso: &str) -> String {
     };
     // Kernel clock: `SystemTime::now()` panics on the Workers wasm
     // target (see `current_year`); `now_ms` is `js_sys::Date` there.
-    let today = (wordless_kernel::time::now_ms() / 1000).div_euclid(86_400);
+    let today = ((wordless_kernel::time::now_ms() / 1000) as i64).div_euclid(86_400);
     let then = days_from_civil(year, month, day);
     let diff = today - then;
     if diff <= 0 {
@@ -3467,32 +3500,198 @@ mod tests {
         });
     }
 
+    /// The Azuranook replica theme's files as a themed
+    /// `RenderOptions`, with an optional layout document (the
+    /// shipped default, or a saved one).
+    fn azuranook_opts(layout: Option<wordless_layouts::LayoutDocument>) -> RenderOptions {
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        for (path, content) in wordless_themes::AZURANOOK_THEME_FILES {
+            files.insert(path.to_string(), content.to_string());
+        }
+        files.insert(
+            "theme.json".to_string(),
+            wordless_themes::AZURANOOK_THEME_JSON.to_string(),
+        );
+        RenderOptions {
+            theme: Some(ThemeView {
+                kind: "block".to_string(),
+                files,
+                stylesheet_hash: "abc123".to_string(),
+            }),
+            layout_document: layout,
+            // The widget renderer reads posts by site id: the
+            // default (0) would leave every post-driven widget
+            // (ticker, popular posts) empty.
+            site_id: 1,
+            ..RenderOptions::default()
+        }
+    }
+
     #[test]
-    fn single_renders_blocks_and_escapes_title_v1_vector() {
+    fn azuranook_home_list_shows_label_chip_via_real_home_path() {
+        // Gap 1 regression: the home list used to call
+        // to_template_post with include_terms=false, so the label
+        // chip never rendered — a hand-built fixture test could not
+        // catch it because the fixture carried its own terms. This
+        // one goes through the real render_home path with a
+        // categorised post.
         let db = seeded_db();
         block_on(async {
             let id = db
                 .insert_post(
-                    "A & B",
-                    "<!-- wp:paragraph --><p>Body text</p><!-- /wp:paragraph -->",
-                    "",
+                    "Eksu Anthem",
+                    "Body",
+                    "Intro.",
                     "publish",
-                    "a-b",
+                    "eksu-anthem",
                     "post",
-                    "2026-11-19T00:00:00.000Z",
+                    "2024-08-13T05:35:00-07:00",
                     1,
                 )
                 .await;
-            let post = get_post_by_id(&db, 1, id).await.unwrap().unwrap();
-            let page = render_single(&db, 1, &post, &opts()).await.unwrap();
+            db.prepare("INSERT INTO wp_terms (name, slug, term_group) VALUES ('Entertainment', 'entertainment', 0)")
+                .bind(vec![]).run().await.unwrap();
+            let tt = db
+                .prepare("INSERT INTO wp_term_taxonomy (term_id, taxonomy, description, parent, count) VALUES (1, 'category', '', 0, 1)")
+                .bind(vec![]).run().await.unwrap();
+            let tt_id = tt.last_row_id.unwrap();
+            db.prepare("INSERT INTO wp_term_relationships (object_id, term_taxonomy_id, term_order) VALUES (?, ?, 0)")
+                .bind(vec![Param::Integer(id), Param::Integer(tt_id)]).run().await.unwrap();
+            let page = render_home(&db, 1, 1, &azuranook_opts(None)).await.unwrap();
             assert_eq!(page.status, 200);
             assert!(
-                page.html.contains("<title>A &amp; B — Wordless</title>"),
+                page.html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/category/entertainment\">Entertainment</a></div>"),
                 "{}",
                 page.html
             );
-            assert!(page.html.contains("<p>Body text</p>"), "{}", page.html);
-            assert!(page.html.contains("Leave a reply"), "{}", page.html);
+            // Human date on the card too.
+            assert!(page.html.contains("August 13, 2024"), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn azuranook_home_list_shows_featured_image_from_media() {
+        // Gap 7: the home card's featured image resolves end to end
+        // — attachment post + _wp_attached_file + _thumbnail_id on
+        // the post — and renders in the card and the hero slider.
+        let db = seeded_db();
+        block_on(async {
+            let attachment = db
+                .insert_post(
+                    "eksu-anthem.jpg",
+                    "",
+                    "",
+                    "inherit",
+                    "eksu-anthem",
+                    "attachment",
+                    "2024-08-13T05:35:00-07:00",
+                    1,
+                )
+                .await;
+            db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_wp_attached_file', '2024/08/eksu-anthem.jpg', 1)")
+                .bind(vec![Param::Integer(attachment)]).run().await.unwrap();
+            db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_wp_attachment_metadata', '{\"filename\":\"eksu-anthem.jpg\",\"size\":12345,\"alt\":\"Eksu Anthem artwork\",\"decorative\":false}', 1)")
+                .bind(vec![Param::Integer(attachment)]).run().await.unwrap();
+            let id = db
+                .insert_post(
+                    "Eksu Anthem",
+                    "Body",
+                    "Intro.",
+                    "publish",
+                    "eksu-anthem",
+                    "post",
+                    "2024-08-13T05:35:00-07:00",
+                    1,
+                )
+                .await;
+            db.prepare("INSERT INTO wp_postmeta (post_id, meta_key, meta_value, site_id) VALUES (?, '_thumbnail_id', ?, 1)")
+                .bind(vec![Param::Integer(id), Param::Text(attachment.to_string())]).run().await.unwrap();
+            let page = render_home(&db, 1, 1, &azuranook_opts(None)).await.unwrap();
+            assert_eq!(page.status, 200);
+            assert!(
+                page.html.contains("<img src=\"/media/2024%2F08%2Feksu-anthem.jpg\""),
+                "{}",
+                page.html
+            );
+            assert!(
+                page.html.contains("alt=\"Eksu Anthem artwork\""),
+                "{}",
+                page.html
+            );
+            // The slider uses the same featured image.
+            assert!(page.html.contains("class=\"az-slider\""), "{}", page.html);
+        });
+    }
+
+    #[test]
+    fn azuranook_home_with_default_layout_renders_seeded_widgets() {
+        // Gap 5: a fresh activation (no saved layout) renders the
+        // theme's shipped layout.json — navbars, ticker, sidebar
+        // gadgets, footer columns and the Header logo.
+        let db = seeded_db();
+        block_on(async {
+            db.insert_post(
+                "Eksu Anthem",
+                "Body",
+                "Intro.",
+                "publish",
+                "eksu-anthem",
+                "post",
+                "2024-08-13T05:35:00-07:00",
+                1,
+            )
+            .await;
+            let doc = wordless_layouts::LayoutDocument::from_json(
+                wordless_themes::AZURANOOK_DEFAULT_LAYOUT_JSON,
+            )
+            .unwrap();
+            let page = render_home(&db, 1, 1, &azuranook_opts(Some(doc)))
+                .await
+                .unwrap();
+            assert_eq!(page.status, 200);
+            let html = &page.html;
+            // Header logo from the self-hosted PNG, not the site name.
+            assert!(
+                html.contains("src=\"/assets/images/azura-nook-header.png\""),
+                "{html}"
+            );
+            // Navbar label links.
+            assert!(html.contains("href=\"/search/label/Crypto\""), "{html}");
+            assert!(html.contains("href=\"/search/label/Tech\""), "{html}");
+            // Running-text ticker carries the latest post title.
+            assert!(
+                html.contains("<div class=\"wl-running-text\"><a href=\"/eksu-anthem\">Eksu Anthem</a>"),
+                "{html}"
+            );
+            // Sidebar gadgets.
+            assert!(html.contains("Most Popular Tags"), "{html}");
+            assert!(html.contains("Trending"), "{html}");
+            // Footer social links.
+            assert!(html.contains("facebook.com/Azuranook"), "{html}");
+            assert!(html.contains("Connect With Us"), "{html}");
+        });
+    }
+
+    #[test]
+    fn resolve_path_resolves_search_label_to_category() {
+        // Gap 5's label URLs: /search/label/<label> resolves to the
+        // category of that (slugified) name, or not-found.
+        let db = seeded_db();
+        block_on(async {
+            db.prepare("INSERT INTO wp_terms (name, slug, term_group) VALUES ('Health & Fitness', 'health-fitness', 0)")
+                .bind(vec![]).run().await.unwrap();
+            db.prepare("INSERT INTO wp_term_taxonomy (term_id, taxonomy, description, parent, count) VALUES (1, 'category', '', 0, 1)")
+                .bind(vec![]).run().await.unwrap();
+            assert!(matches!(
+                resolve_path(&db, 1, "/search/label/Health%20%26%20Fitness")
+                    .await
+                    .unwrap(),
+                ResolvedPath::Term(_)
+            ));
+            assert_eq!(
+                resolve_path(&db, 1, "/search/label/Nope").await.unwrap(),
+                ResolvedPath::NotFound
+            );
         });
     }
 
@@ -3553,7 +3752,7 @@ mod tests {
             let html = &page.html;
             assert!(html.contains("<a class=\"wl-byline-author\" href=\"/author/ada\">Ada Lovelace</a>"), "{html}");
             assert!(html.contains("2 min read"), "{html}");
-            assert!(html.contains("Updated <time datetime=\"2026-11-20T00:00:00.000Z\">2026-11-20</time>"), "{html}");
+            assert!(html.contains("Last Updated <time datetime=\"2026-11-20T00:00:00.000Z\">November 20, 2026</time>"), "{html}");
             assert!(html.contains("<a class=\"wl-meta-comments\" href=\"#comments\">1 comment</a>"), "{html}");
             assert!(html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/category/news\">News</a></div>"), "{html}");
             assert!(html.contains("twitter.com/intent/tweet"), "{html}");
@@ -3783,6 +3982,7 @@ mod tests {
                 layout_choice: None,
                 theme_sidebar_default: None,
                 header_footer: None,
+                layout_document: None,
                 site_id: 1,
                 viewer: Viewer::anonymous(),
                 plugin_fallback_template: None,

@@ -12,6 +12,8 @@
 //! - `templates` — template hierarchy resolution + block-theme
 //!   template rendering over the active theme's files, including
 //!   the allowlisted pattern-PHP evaluator.
+//! - `widgets` — server-side rendering of layout-document widgets
+//!   into the template's `data-wl-widget-area` divs (azuranook §5).
 //! - `pages` — home / single / page / archive / search / 404
 //!   assembly (M2 layout fallback + themed rendering), plus the
 //!   public path resolver (`resolve_path`).
@@ -46,6 +48,7 @@ pub mod feeds;
 pub mod pages;
 pub mod shop;
 pub mod templates;
+pub mod widgets;
 
 #[cfg(test)]
 mod test_support;

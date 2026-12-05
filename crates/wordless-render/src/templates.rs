@@ -16,9 +16,12 @@
 //! comment count), post-author (author box), post-share (share links
 //! with SVG marks), post-related (same-category keep-reading list),
 //! post-navigation (older/newer), post-comments (the pre-rendered
-//! comments section), sidebar (the resolved layout's sidebar).
-//! `post-featured-image` renders nothing — Wordless has no
-//! featured-image assignment yet. Unknown blocks render their inner
+//! comments section), sidebar (the resolved layout's sidebar),
+//! hero-slider (the home page's featured-image slider, built from
+//! the site's own latest posts).
+//! `post-featured-image` renders the post's assigned featured image
+//! (`_thumbnail_id` → `/media/…`); with none assigned it renders
+//! nothing and records one warning. Unknown blocks render their inner
 //! HTML unchanged, same policy as M2.
 //!
 //! The theme's files are supplied as a `BTreeMap<path, content>`
@@ -38,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::blocks::{escape_html, parse_blocks, render_block, Block};
+use crate::pages::{format_date, format_relative_date};
 
 /// Template kinds, in hierarchy order (v1 `TemplateKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -145,6 +149,13 @@ pub struct TemplatePostData {
     /// Last-modified date (`post_modified`, `""` when unknown).
     #[serde(default)]
     pub modified: String,
+    /// Featured-image URL (`/media/…`, `None` when no featured
+    /// image is assigned) and its alt text — resolved by
+    /// `to_template_post` from the `_thumbnail_id` postmeta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub featured_image_url: Option<String>,
+    #[serde(default)]
+    pub featured_image_alt: String,
     /// Whole-minute reading time (200 wpm); 0 when there is no text.
     #[serde(default)]
     pub reading_minutes: u32,
@@ -173,6 +184,8 @@ impl Default for TemplatePostData {
             author_bio: String::new(),
             author_url: String::new(),
             modified: String::new(),
+            featured_image_url: None,
+            featured_image_alt: String::new(),
             reading_minutes: 0,
             related: Vec::new(),
             prev: None,
@@ -718,8 +731,16 @@ fn share_icon(label: &str) -> &'static str {
 
 /// The share row for one post: a labelled list of share links with
 /// SVG marks. `site_url` is the absolute site URL; when it is empty
-/// the post's relative URL is used as-is.
-fn post_share_html(post: &TemplatePostData, site_url: &str) -> String {
+/// the post's relative URL is used as-is. `networks` keeps only the
+/// named targets, in the order listed (`facebook`, `x`, `whatsapp`,
+/// `telegram`); empty means all four, in the default order.
+/// `compact` drops the "Share this post" heading (the top share row).
+fn post_share_html(
+    post: &TemplatePostData,
+    site_url: &str,
+    networks: &[&str],
+    compact: bool,
+) -> String {
     let page_url = if site_url.is_empty() {
         post.url.clone()
     } else {
@@ -730,8 +751,44 @@ fn post_share_html(post: &TemplatePostData, site_url: &str) -> String {
     } else {
         &post.title
     };
-    let links = share_links(&page_url, title)
+    let wanted = |label: &str| -> bool {
+        if networks.is_empty() {
+            return true;
+        }
+        networks.iter().any(|n| {
+            let n = n.to_ascii_lowercase();
+            match label {
+                "X" => n == "x" || n == "twitter",
+                "Facebook" => n == "facebook",
+                "WhatsApp" => n == "whatsapp",
+                "Telegram" => n == "telegram",
+                _ => false,
+            }
+        })
+    };
+    let mut all = share_links(&page_url, title);
+    if !networks.is_empty() {
+        // Keep the requested order, not the default one.
+        let order = |label: &str| {
+            networks
+                .iter()
+                .position(|n| {
+                    let n = n.to_ascii_lowercase();
+                    match label {
+                        "X" => n == "x" || n == "twitter",
+                        "Facebook" => n == "facebook",
+                        "WhatsApp" => n == "whatsapp",
+                        "Telegram" => n == "telegram",
+                        _ => false,
+                    }
+                })
+                .unwrap_or(usize::MAX)
+        };
+        all.sort_by_key(|(label, _)| order(label));
+    }
+    let links = all
         .into_iter()
+        .filter(|(label, _)| wanted(label))
         .map(|(label, url)| {
             format!(
                 "<li><a class=\"wl-share-link wl-share-{}\" href=\"{}\" target=\"_blank\" rel=\"noreferrer\">{}{}</a></li>",
@@ -743,19 +800,50 @@ fn post_share_html(post: &TemplatePostData, site_url: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("");
+    if compact {
+        format!(
+            "<div class=\"wl-share wl-share--compact\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><ul>{links}</ul></div>"
+        )
+    } else {
+        format!(
+            "<section class=\"wl-share\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><h2>Share this post</h2><ul>{links}</ul></section>"
+        )
+    }
+}
+
+/// The "Last Updated" line for one post: empty when the post was
+/// never modified after publishing (same calendar day), else the
+/// live blog's line with the human modified date.
+fn updated_line(post: &TemplatePostData) -> String {
+    if post.modified.is_empty() {
+        return String::new();
+    }
+    let published: String = post.date.chars().take(10).collect();
+    let modified: String = post.modified.chars().take(10).collect();
+    if modified == published {
+        return String::new();
+    }
     format!(
-        "<section class=\"wl-share\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><h2>Share this post</h2><ul>{links}</ul></section>"
+        "<span class=\"wl-post-updated\">Last Updated {}</span>",
+        escape_html(&format_date(&post.modified))
     )
 }
 
 /// The byline + reading meta for one post. Only the parts the post
 /// actually has are shown: author (linked when there is an author
-/// archive), publish date, reading time, updated date when it differs
-/// from the publish date, and the comment count when there is one.
-/// The separator is a middot in the markup, styled by the theme.
-fn post_meta_html(post: &TemplatePostData) -> String {
+/// archive), publish date (human, "August 13, 2024"), reading time,
+/// updated date when it differs from the publish date ("Last Updated
+/// …"), and the comment count when there is one. `relative` adds the
+/// relative age in parentheses after the date ("2 years ago"), as the
+/// live blog shows it. `fields` keeps only the named parts
+/// (`author,date,reading,updated,comments` — empty means all); the
+/// Azuranook single uses `author,date,updated,comments` so its
+/// byline is the live "Admin + date" line, no reading time. The
+/// separator is a middot in the markup, styled by the theme.
+fn post_meta_html(post: &TemplatePostData, relative: bool, fields: &[&str]) -> String {
+    let show = |field: &str| fields.is_empty() || fields.contains(&field);
     let mut parts: Vec<String> = Vec::new();
-    if !post.author.is_empty() {
+    if show("author") && !post.author.is_empty() {
         let name = escape_html(&post.author);
         let byline = if post.author_url.is_empty() {
             format!("<span class=\"wl-byline-author\">{name}</span>")
@@ -767,15 +855,21 @@ fn post_meta_html(post: &TemplatePostData) -> String {
         };
         parts.push(format!("<span class=\"wl-meta-byline\">By {byline}</span>"));
     }
-    if !post.date.is_empty() {
-        let day = post.date.chars().take(10).collect::<String>();
+    if show("date") && !post.date.is_empty() {
+        let mut text = format_date(&post.date);
+        if relative {
+            let rel = format_relative_date(&post.date);
+            if !rel.is_empty() {
+                text = format!("{text} ({rel})");
+            }
+        }
         parts.push(format!(
             "<time class=\"wl-meta-date\" datetime=\"{}\">{}</time>",
             escape_html(&post.date),
-            escape_html(&day)
+            escape_html(&text)
         ));
     }
-    if post.reading_minutes > 0 {
+    if show("reading") && post.reading_minutes > 0 {
         let mins = post.reading_minutes;
         let label = if mins == 1 {
             "1 min read".to_string()
@@ -784,18 +878,18 @@ fn post_meta_html(post: &TemplatePostData) -> String {
         };
         parts.push(format!("<span class=\"wl-meta-reading\">{label}</span>"));
     }
-    if !post.modified.is_empty()
+    if show("updated")
+        && !post.modified.is_empty()
         && post.modified.chars().take(10).collect::<String>()
             != post.date.chars().take(10).collect::<String>()
     {
-        let day = post.modified.chars().take(10).collect::<String>();
         parts.push(format!(
-            "<span class=\"wl-meta-updated\">Updated <time datetime=\"{}\">{}</time></span>",
+            "<span class=\"wl-meta-updated\">Last Updated <time datetime=\"{}\">{}</time></span>",
             escape_html(&post.modified),
-            escape_html(&day)
+            escape_html(&format_date(&post.modified))
         ));
     }
-    if post.comment_count > 0 {
+    if show("comments") && post.comment_count > 0 {
         let n = post.comment_count;
         let label = if n == 1 {
             "1 comment".to_string()
@@ -862,7 +956,7 @@ fn post_related_html(post: &TemplatePostData, heading: &str) -> String {
                 format!(
                     "<time datetime=\"{}\">{}</time>",
                     escape_html(&r.date),
-                    escape_html(&r.date.chars().take(10).collect::<String>())
+                    escape_html(&format_date(&r.date))
                 )
             };
             let excerpt = if r.excerpt.is_empty() {
@@ -886,19 +980,33 @@ fn post_related_html(post: &TemplatePostData, heading: &str) -> String {
 
 /// Older / newer post navigation. Each side renders only when that
 /// neighbour exists; the labels name the direction, the link names
-/// the post.
-fn post_navigation_html(post: &TemplatePostData) -> String {
+/// the post. `older_label` / `newer_label` override the defaults
+/// ("Older post" / "Newer post") — the Azuranook single uses the
+/// live blog's "Next Article" / "Previous Article" wording.
+fn post_navigation_html(post: &TemplatePostData, older_label: &str, newer_label: &str) -> String {
+    let older_label = if older_label.is_empty() {
+        "Older post"
+    } else {
+        older_label
+    };
+    let newer_label = if newer_label.is_empty() {
+        "Newer post"
+    } else {
+        newer_label
+    };
     let older = post.prev.as_ref().map(|p| {
         format!(
-            "<a class=\"wl-post-nav-older\" href=\"{}\" rel=\"prev\"><span class=\"wl-post-nav-label\">Older post</span><span class=\"wl-post-nav-title\">{}</span></a>",
+            "<a class=\"wl-post-nav-older\" href=\"{}\" rel=\"prev\"><span class=\"wl-post-nav-label\">{}</span><span class=\"wl-post-nav-title\">{}</span></a>",
             escape_html(&p.url),
+            escape_html(older_label),
             escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
         )
     });
     let newer = post.next.as_ref().map(|p| {
         format!(
-            "<a class=\"wl-post-nav-newer\" href=\"{}\" rel=\"next\"><span class=\"wl-post-nav-label\">Newer post</span><span class=\"wl-post-nav-title\">{}</span></a>",
+            "<a class=\"wl-post-nav-newer\" href=\"{}\" rel=\"next\"><span class=\"wl-post-nav-label\">{}</span><span class=\"wl-post-nav-title\">{}</span></a>",
             escape_html(&p.url),
+            escape_html(newer_label),
             escape_html(if p.title.is_empty() { "(untitled)" } else { &p.title })
         )
     });
@@ -1214,7 +1322,21 @@ fn render_template_block(
         // when the post has nothing to show for it, so a theme can
         // list them all and a bare post still renders cleanly.
         "post-meta" => match &ctx.post {
-            Some(post) => post_meta_html(post),
+            Some(post) => {
+                // `{"relative":true}` adds "(2 years ago)" after the
+                // date; `{"fields":"author,date,updated,comments"}`
+                // keeps only those parts of the byline.
+                let fields: Vec<&str> = attr_str("fields")
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                post_meta_html(
+                    post,
+                    attrs.get("relative").and_then(|v| v.as_bool()) == Some(true),
+                    &fields,
+                )
+            }
             None => String::new(),
         },
         "post-author" => match &ctx.post {
@@ -1222,7 +1344,21 @@ fn render_template_block(
             None => String::new(),
         },
         "post-share" => match &ctx.post {
-            Some(post) => post_share_html(post, &ctx.site_url),
+            Some(post) => {
+                // `{"networks":"facebook,x,whatsapp"}` keeps only
+                // those share targets, in that order (the Azuranook
+                // single drops Telegram); `{"compact":true}` drops
+                // the "Share this post" heading for the top share
+                // row. No attrs means all four networks, headed.
+                let networks: Vec<&str> = attr_str("networks")
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let compact =
+                    attrs.get("compact").and_then(|v| v.as_bool()) == Some(true);
+                post_share_html(post, &ctx.site_url, &networks, compact)
+            }
             None => String::new(),
         },
         "post-related" => match &ctx.post {
@@ -1230,7 +1366,11 @@ fn render_template_block(
             None => String::new(),
         },
         "post-navigation" => match &ctx.post {
-            Some(post) => post_navigation_html(post),
+            Some(post) => post_navigation_html(
+                post,
+                attr_str("olderLabel"),
+                attr_str("newerLabel"),
+            ),
             None => String::new(),
         },
         "post-comments" => ctx.comments_html.clone().unwrap_or_default(),
@@ -1257,11 +1397,18 @@ fn render_template_block(
             _ => String::new(),
         },
         "post-date" => match &ctx.post {
-            Some(post) => format!(
-                "<time class=\"wp-block-post-date\" datetime=\"{}\">{}</time>",
-                escape_html(&post.date),
-                escape_html(&post.date.chars().take(10).collect::<String>())
-            ),
+            Some(post) => {
+                // Human date ("August 13, 2024"), never ISO — plus
+                // the "Last Updated" line when the post was modified
+                // on a different day than it was published, as the
+                // live blog shows under each home card.
+                let date = format!(
+                    "<time class=\"wp-block-post-date\" datetime=\"{}\">{}</time>",
+                    escape_html(&post.date),
+                    escape_html(&format_date(&post.date))
+                );
+                format!("{date}{}", updated_line(post))
+            }
             None => String::new(),
         },
         "post-terms" => {
@@ -1297,12 +1444,89 @@ fn render_template_block(
             };
             format!("<div class=\"{class}\">{joined}</div>")
         }
-        "post-featured-image" => {
-            state.warnings.push(
-                "post-featured-image renders nothing: featured images are not assigned yet."
-                    .to_string(),
-            );
-            String::new()
+        "post-featured-image" => match &ctx.post {
+            Some(post) => match &post.featured_image_url {
+                Some(url) => {
+                    let alt = if post.featured_image_alt.trim().is_empty() {
+                        post.title.clone()
+                    } else {
+                        post.featured_image_alt.clone()
+                    };
+                    format!(
+                        "<figure class=\"wp-block-post-featured-image\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></figure>",
+                        escape_html(url),
+                        escape_html(&alt),
+                    )
+                }
+                None => {
+                    state.warnings.push(
+                        "post-featured-image renders nothing: featured images are not assigned yet."
+                            .to_string(),
+                    );
+                    String::new()
+                }
+            },
+            None => String::new(),
+        },
+        // The home page's hero slider: the site's own latest posts
+        // (five at most), each a slide with its featured image,
+        // label chip and title. WORDLESS-native — no third-party
+        // script, no carousel library: the track scroll-snaps and
+        // the theme styles it. The source XML's "Slider" gadget is
+        // an empty ad comment, so this is derived from the live
+        // blog's behaviour, not the file (see 11 §3).
+        "hero-slider" => {
+            let posts = ctx.posts.clone().unwrap_or_default();
+            if posts.is_empty() {
+                return String::new();
+            }
+            let slides = posts
+                .iter()
+                .take(5)
+                .map(|post| {
+                    let label = post
+                        .terms
+                        .iter()
+                        .find(|t| t.taxonomy == "category")
+                        .map(|t| {
+                            format!(
+                                "<span class=\"az-slide-label\"><a href=\"{}\">{}</a></span>",
+                                escape_html(&t.url),
+                                escape_html(&t.name)
+                            )
+                        })
+                        .unwrap_or_default();
+                    let thumb = match &post.featured_image_url {
+                        Some(url) => format!(
+                            "<span class=\"az-slide-thumb\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></span>",
+                            escape_html(url),
+                            escape_html(if post.featured_image_alt.is_empty() {
+                                if post.title.is_empty() {
+                                    "(untitled)"
+                                } else {
+                                    &post.title
+                                }
+                            } else {
+                                &post.featured_image_alt
+                            }),
+                        ),
+                        None => String::new(),
+                    };
+                    format!(
+                        "<article class=\"az-slide\"><a href=\"{}\">{thumb}<span class=\"az-slide-text\">{label}<span class=\"az-slide-title\">{}</span></span></a></article>",
+                        escape_html(&post.url),
+                        escape_html(if post.title.is_empty() {
+                            "(untitled)"
+                        } else {
+                            &post.title
+                        }),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("");
+            format!(
+                "<div class=\"az-slider\" data-wl-region=\"hero-slider\"><div class=\"az-slider-track\">{slides}</div></div>"
+            )
         }
         "query-title" => {
             let ty = attr_str("type");
@@ -1703,7 +1927,7 @@ mod tests {
             "{}",
             rendered.html
         );
-        assert!(rendered.html.contains("<time class=\"wp-block-post-date\" datetime=\"2026-11-19T00:00:00.000Z\">2026-11-19</time>"), "{}", rendered.html);
+        assert!(rendered.html.contains("<time class=\"wp-block-post-date\" datetime=\"2026-11-19T00:00:00.000Z\">November 19, 2026</time>"), "{}", rendered.html);
         assert!(
             rendered
                 .html
@@ -1717,11 +1941,15 @@ mod tests {
     #[test]
     fn renders_azuranook_home_and_single_templates() {
         // The Azuranook replica theme's own files, rendered end to
-        // end: the home stream shows the label chip, title, date
-        // and excerpt in the template's order, and the single post
-        // shows label, title, date, body, tags, share, next/prev,
-        // related and comments — the Blogger `post` includable's
-        // structure, rendered by the WORDLESS blocks.
+        // end: the home stream shows the label chip, title, human
+        // date, Last Updated line, featured image and the hero
+        // slider in the template's order, and the single post shows
+        // label, title, byline (author + human date + relative age),
+        // top share row + Comment pill, featured image, body, author
+        // box below the body, category labels, share, Next Article,
+        // See also and comments — the Blogger `post` includable's
+        // structure as the live blog shows it, rendered by the
+        // WORDLESS blocks.
         let mut files: BTreeMap<String, String> = BTreeMap::new();
         for (path, content) in wordless_themes::AZURANOOK_THEME_FILES {
             files.insert(path.to_string(), content.to_string());
@@ -1730,6 +1958,7 @@ mod tests {
         ctx.posts = Some(vec![TemplatePostData {
             title: "Olawande Ft Scarlex Swiss X BlaqPelz - Eksu Anthem".to_string(),
             date: "2024-08-13T05:35:00-07:00".to_string(),
+            modified: "2024-08-19T08:27:33Z".to_string(),
             excerpt: "Olawande decides to stoke up the new month.".to_string(),
             content_html: "<p>Olawande decides to stoke up the new month.</p>".to_string(),
             url: "/2024/08/music-olawande-ft-scarlex-swiss-x.html".to_string(),
@@ -1739,18 +1968,16 @@ mod tests {
                 TemplateTerm { name: "Music".to_string(), url: "/search/label/Music".to_string(), taxonomy: "post_tag".to_string() },
             ],
             author: "Azura Nook".to_string(),
+            featured_image_url: Some("/media/eksu-anthem.jpg".to_string()),
+            featured_image_alt: "Eksu Anthem artwork".to_string(),
             ..Default::default()
         }]);
         ctx.page = 1;
         ctx.total_pages = 3;
         let home = render_template_file("home.html", &files, &ctx);
-        // The only warning is the featured image (not assigned yet);
-        // nothing else in the replica's home template warns.
-        assert!(
-            home.warnings.iter().all(|w| w.contains("post-featured-image")),
-            "{:?}",
-            home.warnings
-        );
+        // The fixture post has a featured image, so nothing in the
+        // replica's home template warns.
+        assert!(home.warnings.is_empty(), "{:?}", home.warnings);
         assert!(home.html.contains("Latest <span>Updates</span>"), "{}", home.html);
         assert!(
             home.html.contains("<div class=\"wp-block-post-terms wl-term-chips\"><a href=\"/search/label/Entertainment\">Entertainment</a></div>"),
@@ -1763,6 +1990,12 @@ mod tests {
             home.html
         );
         assert!(home.html.contains("2024-08-13"), "{}", home.html);
+        assert!(home.html.contains("August 13, 2024"), "{}", home.html);
+        assert!(
+            home.html.contains("<span class=\"wl-post-updated\">Last Updated August 19, 2024</span>"),
+            "{}",
+            home.html
+        );
         assert!(
             home.html.contains("<p class=\"wp-block-post-excerpt\">Olawande decides to stoke up the new month.</p>"),
             "{}",
@@ -1772,6 +2005,15 @@ mod tests {
         assert!(home.html.contains("class=\"pagination\""), "{}", home.html);
         assert!(home.html.contains("framebar"), "{}", home.html);
         assert!(home.html.contains("navbar-first"), "{}", home.html);
+        // The hero slider (11 §2): the post's own featured image,
+        // label chip and title, one slide per featured post.
+        assert!(home.html.contains("class=\"az-slider\""), "{}", home.html);
+        assert!(home.html.contains("class=\"az-slide-title\""), "{}", home.html);
+        assert!(
+            home.html.contains("<img src=\"/media/eksu-anthem.jpg\" alt=\"Eksu Anthem artwork\""),
+            "{}",
+            home.html
+        );
 
         // Single post: the same post as the page's own post, with a
         // newer and an older neighbour, a related post and comments.
@@ -1799,9 +2041,43 @@ mod tests {
             single.html
         );
         assert!(single.html.contains("2024-08-13"), "{}", single.html);
+        assert!(single.html.contains("August 13, 2024"), "{}", single.html);
+        assert!(single.html.contains("(2 years ago)"), "{}", single.html);
+        assert!(
+            single.html.contains("<span class=\"wl-meta-updated\">Last Updated <time datetime=\"2024-08-19T08:27:33Z\">August 19, 2024</time></span>"),
+            "{}",
+            single.html
+        );
+        // Byline is the live "Admin + date" line; the author box
+        // stays as a separate element below the body.
+        assert!(
+            single.html.contains("By <span class=\"wl-byline-author\">Azura Nook</span>"),
+            "{}",
+            single.html
+        );
         assert!(single.html.contains("Written by Azura Nook"), "{}", single.html);
+        assert!(
+            single.html.find("<div class=\"wl-post-body\">").unwrap()
+                < single.html.find("Written by Azura Nook").unwrap(),
+            "{}",
+            single.html
+        );
         assert!(single.html.contains("<div class=\"wl-post-body\"><p>Olawande decides to stoke up the new month.</p></div>"), "{}", single.html);
+        // Featured image, top share row (Facebook/X/WhatsApp only)
+        // with the Comment pill, live navigation wording, See also.
+        assert!(
+            single.html.contains("<figure class=\"wp-block-post-featured-image\"><img src=\"/media/eksu-anthem.jpg\" alt=\"Eksu Anthem artwork\" loading=\"lazy\">"),
+            "{}",
+            single.html
+        );
+        assert!(single.html.contains("class=\"az-comment-pill\""), "{}", single.html);
         assert!(single.html.contains("Share this post"), "{}", single.html);
+        assert!(!single.html.contains("t.me"), "{}", single.html);
+        assert!(single.html.contains("Next Article"), "{}", single.html);
+        assert!(single.html.contains("Previous Article"), "{}", single.html);
+        assert!(!single.html.contains("Older post"), "{}", single.html);
+        assert!(!single.html.contains("Newer post"), "{}", single.html);
+        assert!(single.html.contains("See also"), "{}", single.html);
         assert!(single.html.contains("Older story"), "{}", single.html);
         assert!(single.html.contains("Newer story"), "{}", single.html);
         assert!(single.html.contains("Related story"), "{}", single.html);
@@ -1939,9 +2215,9 @@ mod tests {
         // Byline: author linked, date, reading time, updated date,
         // comment count linking down to the comments.
         assert!(html.contains("<a class=\"wl-byline-author\" href=\"/author/ada\">Ada Lovelace</a>"), "{html}");
-        assert!(html.contains("<time class=\"wl-meta-date\" datetime=\"2026-11-19T00:00:00.000Z\">2026-11-19</time>"), "{html}");
+        assert!(html.contains("<time class=\"wl-meta-date\" datetime=\"2026-11-19T00:00:00.000Z\">November 19, 2026</time>"), "{html}");
         assert!(html.contains("4 min read"), "{html}");
-        assert!(html.contains("Updated <time datetime=\"2026-11-20T00:00:00.000Z\">2026-11-20</time>"), "{html}");
+        assert!(html.contains("Last Updated <time datetime=\"2026-11-20T00:00:00.000Z\">November 20, 2026</time>"), "{html}");
         assert!(html.contains("<a class=\"wl-meta-comments\" href=\"#comments\">3 comments</a>"), "{html}");
         // Body wrapper + chips class.
         assert!(html.contains("<div class=\"wl-post-body\"><p>Body</p></div>"), "{html}");
