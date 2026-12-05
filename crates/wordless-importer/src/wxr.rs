@@ -466,6 +466,15 @@ fn parse_comment(raw: &XmlNode) -> WxrComment {
 
 /// Parse a WXR export document into the typed structure v1's
 /// `wxr-parser.ts` returns. Errors when the XML is not well-formed.
+/// Parse any XML document into a tree. The same hand-rolled reader
+/// as [`parse_wxr`], exposed so other importers (Blogger themes in
+/// `wordless-blogger`) can reuse it instead of each writing their
+/// own. Same limits apply: no DTD, no namespaces beyond the
+/// `prefix:name` spelling, mixed content is concatenated text.
+pub fn parse_xml(xml: &str) -> Result<XmlNode, XmlError> {
+    Reader::new(xml).parse_document()
+}
+
 pub fn parse_wxr(xml: &str) -> Result<WxrExport, XmlError> {
     let mut reader = Reader::new(xml);
     let parsed = reader

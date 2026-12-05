@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:version="2" b:layoutsVersion="3" b:defaultwidgetversion="2" b:responsive="true"
+      xmlns:b="http://www.google.com/2005/gml/b" xmlns:data="http://www.google.com/2005/gml/data"
+      xmlns:expr="http://www.google.com/2005/gml/expr">
+<head>
+<title>Gadgets Without a Wordless Version</title>
+<b:skin><![CDATA[
+<Variable name="linkColor" description="Link color" type="color" default="#0F766E" value="#0F766E"/>
+body { color: #333; }
+]]></b:skin>
+</head>
+<body>
+<b:section class="main" id="main" name="Main" showaddelement="yes">
+  <b:widget id="Blog1" type="Blog" locked="true" title="Blog Posts" />
+</b:section>
+<b:section class="sidebar" id="sidebar" name="Sidebar" showaddelement="yes">
+  <b:widget id="Translate1" type="Translate" locked="false" title="Translate" />
+  <b:widget id="VideoBar1" type="VideoBar" locked="false" title="Videos" />
+  <b:widget id="Poll1" type="Poll" locked="false" title="Poll" />
+  <b:widget id="Slideshow1" type="Slideshow" locked="false" title="Photos" />
+  <b:widget id="NewsBar1" type="NewsBar" locked="false" title="News" />
+  <b:widget id="PlusOne1" type="PlusOne" locked="false" title="" />
+  <b:widget id="BloggerButton1" type="BloggerButton" locked="false" title="" />
+  <b:widget id="FancyGadget1" type="FancyGadget" locked="false" title="A gadget from the future">
+    <b:widget-settings>
+      <b:widget-setting name="fancyLevel">11</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="AdSense1" type="AdSense" locked="false" title="Ads" />
+  <b:widget id="Hidden1" type="HTML" locked="false" title="Hidden box" visible="false">
+    <b:widget-settings>
+      <b:widget-setting name="content">&lt;p&gt;You cannot see me.&lt;/p&gt;</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+</b:section>
+</body>
+</html>

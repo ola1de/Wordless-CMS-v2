@@ -420,15 +420,36 @@ pub fn render_block(block: &Block) -> String {
         }
         "separator" => "<hr>".to_string(),
         "spacer" => String::new(),
+        "poll" => {
+            // A Writer poll block (`<!-- wp:poll {"pollId":12} /-->`):
+            // the placeholder. The client script fills it in from
+            // the Polls API; a missing or bad id renders nothing,
+            // never a broken block. (The plugin being inactive is
+            // the same story one step later: the fetch 404s and the
+            // script swaps in the plain "not available" note.)
+            let id = wordless_polls::poll_id_from_value(&block.attrs)
+                .or_else(|| block.attrs.get("id").and_then(wordless_polls::poll_id_from_value));
+            match id {
+                Some(id) => wordless_polls::poll_placeholder_html(id),
+                None => String::new(),
+            }
+        }
         _ => inner,
     }
 }
 
 /// Render stored `post_content` to safe HTML. Port of v1 `renderContent`.
 pub fn render_content(content: &str) -> String {
-    let (blocks, has_blocks) = parse_blocks(content);
+    // Poll shortcodes (`[poll id="12"]`) expand to the same
+    // placeholder before block parsing, so a shortcode on its own
+    // line renders as a poll and one inside a paragraph stays put
+    // (the placeholder is block-level HTML; browsers close the
+    // paragraph around it, exactly as they do for a `wp:poll` block
+    // stored inside one).
+    let expanded = wordless_polls::expand_poll_shortcodes(content);
+    let (blocks, has_blocks) = parse_blocks(&expanded);
     if !has_blocks {
-        return strip_dangerous_html(content);
+        return strip_dangerous_html(&expanded);
     }
     blocks
         .iter()
@@ -446,6 +467,9 @@ pub fn render_content(content: &str) -> String {
 /// (default 200).
 pub fn plain_text_excerpt(content: &str, max_length: usize) -> String {
     let rendered = render_content(content);
+    // A poll placeholder is a loading line, not post text: it does
+    // not belong in an excerpt (or a search index built from one).
+    let rendered = strip_poll_placeholders(&rendered);
     let no_comments = strip_html_comments(&rendered);
     let no_tags = strip_all_tags(&no_comments);
     let decoded = decode_entities(&no_tags).replace("&nbsp;", " ");
@@ -456,6 +480,30 @@ pub fn plain_text_excerpt(content: &str, max_length: usize) -> String {
     }
     let truncated: String = text.chars().take(max_length).collect();
     format!("{}…", truncated.trim_end())
+}
+
+/// Remove poll placeholders (`<div class="wl-poll" ...>...</div>`)
+/// from rendered HTML. The placeholder has no nested `<div>`, so the
+/// first `</div>` after the open tag closes it.
+fn strip_poll_placeholders(html: &str) -> String {
+    const OPEN: &str = "<div class=\"wl-poll\"";
+    if !html.contains(OPEN) {
+        return html.to_string();
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find(OPEN) {
+        out.push_str(&rest[..start]);
+        match rest[start..].find("</div>") {
+            Some(end) => rest = &rest[start + end + "</div>".len()..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn strip_html_comments(s: &str) -> String {
@@ -526,6 +574,35 @@ fn collapse_whitespace(s: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn poll_block_and_shortcode_render_the_placeholder() {
+        // Writer block form.
+        let content = "<!-- wp:poll {\"pollId\":12} /-->";
+        let html = render_content(content);
+        assert!(html.contains("data-wl-poll"), "{html}");
+        assert!(html.contains("data-poll-id=\"12\""), "{html}");
+        // Shortcode form, on its own line.
+        let html = render_content("Intro.\n\n[poll id=\"7\"]\n\nOutro.");
+        assert!(html.contains("data-poll-id=\"7\""), "{html}");
+        assert!(html.contains("Intro."), "{html}");
+        assert!(html.contains("Outro."), "{html}");
+        // A poll block with no id renders nothing, never a broken block.
+        assert_eq!(render_content("<!-- wp:poll /-->"), "");
+        assert_eq!(
+            render_block(&Block::new("poll", json!({"pollId": "abc"}), "", true)),
+            ""
+        );
+        // String ids (what the Builder stores) work too.
+        assert!(render_block(&Block::new("poll", json!({"pollId": "3"}), "", true))
+            .contains("data-poll-id=\"3\""));
+        // Excerpts skip the loading line.
+        let excerpt = plain_text_excerpt(
+            "<!-- wp:paragraph --><p>Hello.</p><!-- /wp:paragraph -->\n<!-- wp:poll {\"pollId\":12} /-->",
+            200,
+        );
+        assert_eq!(excerpt, "Hello.");
+    }
 
     #[test]
     fn renders_core_blocks_v1_vector() {

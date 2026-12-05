@@ -24,6 +24,7 @@
 
 pub mod ctx;
 pub mod helpers;
+pub mod routes_frontend;
 pub mod routes_p3_edu;
 pub mod routes_school;
 
@@ -191,6 +192,7 @@ pub async fn main(mut req: Request, env: Env, _ctx: Context) -> Result<Response>
 
     let mut router: Router<Ctx> = Router::new();
     routes_school::register_school_routes(&mut router);
+    routes_frontend::register_edu_frontend_routes(&mut router);
     let resp = router.handle(&mut ctx).await;
     to_worker_response(resp)
 }

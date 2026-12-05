@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:version="2" b:layoutsVersion="3" b:defaultwidgetversion="2" b:responsive="true"
+      xmlns:b="http://www.google.com/2005/gml/b" xmlns:data="http://www.google.com/2005/gml/data"
+      xmlns:expr="http://www.google.com/2005/gml/expr">
+<head>
+<title>The Full Blog — a realistic Blogger template</title>
+<meta content="A realistic template with every common gadget." name="description"/>
+<b:skin><![CDATA[
+<Variable name="linkColor" description="Link color" type="color" default="#0F766E" value="#1155CC"/>
+<Variable name="visitedLinkColor" description="Visited link color" type="color" default="#64748B" value="#551A8B"/>
+<Variable name="bgColor" description="Background color" type="color" default="#FFFFFF" value="#FAFAF7"/>
+<Variable name="textColor" description="Text color" type="color" default="#122019" value="#222222"/>
+<Variable name="titleColor" description="Title color" type="color" default="#0D9488" value="#0D9488"/>
+<Variable name="bodyFont" description="Body font" type="font" default="Georgia, serif" value="Georgia, 'Times New Roman', serif"/>
+<Variable name="sidebarWidth" description="Sidebar width" type="length" default="300px" value="300px"/>
+body { background: $(bgColor); color: $(textColor); font-family: $(bodyFont); }
+a:link { color: $(linkColor); }
+a:visited { color: $(visitedLinkColor); }
+h1, h2 { color: $(titleColor); }
+.sidebar { width: $(sidebarWidth); }
+body#layout .sidebar { width: 300px; }
+]]></b:skin>
+<b:template-skin><![CDATA[
+body#layout #header { margin: 0; }
+]]></b:template-skin>
+<b:defaultmarkups>
+  <b:defaultmarkup type="Common">
+    <b:includable id="main"><data:content/></b:includable>
+  </b:defaultmarkup>
+  <b:defaultmarkup type="Blog">
+    <b:includable id="main">
+      <b:if cond="data:blog.pageType == &quot;item&quot;">
+        <data:post.title/>
+      </b:if>
+    </b:includable>
+  </b:defaultmarkup>
+</b:defaultmarkups>
+</head>
+<body>
+<b:section class="navbar" id="navbar" name="Navbar" showaddelement="no">
+  <b:widget id="Navbar1" type="Navbar" locked="true" title="" />
+</b:section>
+<b:section class="header" id="header" name="Header" showaddelement="no">
+  <b:widget id="Header1" type="Header" locked="true" title="" mobile="default">
+    <b:widget-settings>
+      <b:widget-setting name="displayImage">true</b:widget-setting>
+    </b:widget-settings>
+    <b:includable id="main">
+      <b:if cond="data:blog.url == data:blog.homepageUrl">
+        <data:title/>
+      </b:if>
+    </b:includable>
+  </b:widget>
+</b:section>
+<b:section class="main" id="main" name="Main" showaddelement="yes">
+  <b:widget id="Blog1" type="Blog" locked="true" title="Blog Posts" mobile="default">
+    <b:widget-settings>
+      <b:widget-setting name="postsPerPage">7</b:widget-setting>
+      <b:widget-setting name="showComments">true</b:widget-setting>
+    </b:widget-settings>
+    <b:includable id="main">
+      <b:loop values="data:posts" var="post">
+        <b:include data="post" name="post"/>
+      </b:loop>
+    </b:includable>
+    <b:includable id="post">
+      <h2><data:post.title/></h2>
+      <data:post.body/>
+      <b:if cond="data:post.allowComments">
+        <data:post.commentCount/>
+      </b:if>
+    </b:includable>
+  </b:widget>
+</b:section>
+<b:section class="sidebar" id="sidebar" name="Sidebar" showaddelement="yes">
+  <b:widget id="HTML1" type="HTML" locked="false" title="About">
+    <b:widget-settings>
+      <b:widget-setting name="content">&lt;p&gt;Welcome to the blog.&lt;/p&gt;</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="BlogSearch1" type="BlogSearch" locked="false" title="Search this blog" />
+  <b:widget id="PopularPosts1" type="PopularPosts" locked="false" title="Most read">
+    <b:widget-settings>
+      <b:widget-setting name="numItemsToShow">5</b:widget-setting>
+      <b:widget-setting name="showThumbnails">true</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="Label1" type="Label" locked="false" title="Labels">
+    <b:widget-settings>
+      <b:widget-setting name="display">cloud</b:widget-setting>
+      <b:widget-setting name="showFreqNumbers">false</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="LinkList1" type="LinkList" locked="false" title="Friends" />
+  <b:widget id="BlogArchive1" type="BlogArchive" locked="false" title="Archive">
+    <b:widget-settings>
+      <b:widget-setting name="display">hierarchy</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="PageList1" type="PageList" locked="false" title="Pages" />
+  <b:widget id="Followers1" type="Followers" locked="false" title="Followers" />
+  <b:widget id="AdSense1" type="AdSense" locked="false" title="Ads">
+    <b:widget-settings>
+      <b:widget-setting name="adClientId">pub-1234567890123456</b:widget-setting>
+      <b:widget-setting name="adSlotId">1234567890</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="Stats1" type="Stats" locked="false" title="Stats" />
+  <b:widget id="Profile1" type="Profile" locked="false" title="About me" />
+  <b:widget id="Image1" type="Image" locked="false" title="Photo">
+    <b:widget-settings>
+      <b:widget-setting name="displayImage">https://example.com/photo.jpg</b:widget-setting>
+      <b:widget-setting name="displayCaption">A photo</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="Text1" type="Text" locked="false" title="Note">
+    <b:widget-settings>
+      <b:widget-setting name="content">Open daily, 9 to 5.</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="Feed1" type="Feed" locked="false" title="Elsewhere">
+    <b:widget-settings>
+      <b:widget-setting name="feedUrl">https://example.com/feed.xml</b:widget-setting>
+      <b:widget-setting name="numItemsToShow">3</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+  <b:widget id="FeaturedPost1" type="FeaturedPost" locked="false" title="Featured" />
+  <b:widget id="ContactForm1" type="ContactForm" locked="false" title="Get in touch" />
+</b:section>
+<b:section class="footer" id="footer" name="Footer" showaddelement="yes">
+  <b:widget id="Attribution1" type="Attribution" locked="false" title="" />
+  <b:widget id="HTML2" type="HTML" locked="false" title="Copyright">
+    <b:widget-settings>
+      <b:widget-setting name="content">&lt;p&gt;© 2026 The Full Blog.&lt;/p&gt;</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+</b:section>
+</body>
+</html>

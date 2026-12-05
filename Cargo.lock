@@ -1170,6 +1170,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
+name = "wordless-ads"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
+]
+
+[[package]]
 name = "wordless-ai"
 version = "0.1.0"
 dependencies = [
@@ -1245,6 +1260,17 @@ dependencies = [
  "wordless-db",
  "wordless-kernel",
  "zip",
+]
+
+[[package]]
+name = "wordless-blogger"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wordless-importer",
+ "wordless-layouts",
 ]
 
 [[package]]
@@ -1368,7 +1394,9 @@ name = "wordless-elementor"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "wordless-ads",
  "wordless-kernel",
+ "wordless-polls",
 ]
 
 [[package]]
@@ -1573,6 +1601,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "wordless-polls"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-executor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "wasm-bindgen-test",
+ "wordless-db",
+ "wordless-kernel",
+]
+
+[[package]]
 name = "wordless-render"
 version = "0.1.0"
 dependencies = [
@@ -1583,6 +1625,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "wasm-bindgen-test",
+ "wordless-ads",
  "wordless-commerce",
  "wordless-db",
  "wordless-integrations",
@@ -1590,6 +1633,7 @@ dependencies = [
  "wordless-layouts",
  "wordless-media",
  "wordless-multisite",
+ "wordless-polls",
  "wordless-search",
  "wordless-themes",
  "wordless-toggles",
@@ -1882,6 +1926,7 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wordless-ads",
  "wordless-ai",
  "wordless-analytics",
  "wordless-auth",
@@ -1903,6 +1948,7 @@ dependencies = [
  "wordless-membership",
  "wordless-multisite",
  "wordless-notifications",
+ "wordless-polls",
  "wordless-render",
  "wordless-revisions",
  "wordless-search",

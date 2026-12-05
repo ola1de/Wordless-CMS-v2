@@ -6,6 +6,7 @@ description = "WORDLESS v2 public rendering: Gutenberg block-comment HTML render
 
 [dependencies]
 wordless-kernel = { path = "../wordless-kernel" }
+wordless-polls = { path = "../wordless-polls" }
 wordless-db = { path = "../wordless-db" }
 wordless-multisite = { path = "../wordless-multisite" }
 wordless-themes = { path = "../wordless-themes" }
@@ -24,6 +25,10 @@ wordless-media = { path = "../wordless-media" }
 # declarations, per-page resolution, diagram, layout CSS,
 # undeclared-region flagging, header/footer config.
 wordless-layouts = { path = "../wordless-layouts" }
+# Ads (docs/v3/10-ads-contract.md): placement rendering for the
+# public site (head config meta, header/sidebar/footer/in-content/
+# in-feed/sticky/floating units, consent-deferred slots).
+wordless-ads = { path = "../wordless-ads" }
 # Kernel 3: indexed search (wordless-search) for the public search page.
 wordless-search = { path = "../wordless-search" }
 # Size remedy (2026-11-20): the WooCommerce types left with the

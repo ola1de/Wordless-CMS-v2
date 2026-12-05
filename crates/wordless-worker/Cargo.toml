@@ -56,9 +56,17 @@ wordless-gateways = { path = "../wordless-gateways" }
 wordless-membership = { path = "../wordless-membership" }
 wordless-analytics = { path = "../wordless-analytics" }
 wordless-notifications = { path = "../wordless-notifications" }
+# Ads (docs/v3/10-ads-contract.md): AdSense, Media.net, Ezoic,
+# Adsterra, PropellerAds, generic code and house ads — settings,
+# units, inventory and the house-ad click redirect (routes_np.rs),
+# plus the public-render context loaded in render_opts (routes.rs).
+wordless-ads = { path = "../wordless-ads" }
 # P11: Visual Builder — palette, layout validation, extension-widget
 # registry (main Worker only; rendering stays in the converter Worker).
 wordless-builder = { path = "../wordless-builder" }
+# Polls (Package B): the inbuilt Poll gadget — vote integrity,
+# results maths and placeholder rendering (routes_polls.rs).
+wordless-polls = { path = "../wordless-polls" }
 # Layouts (Package B, docs/v3/05-layout-contract.md): layout
 # resolution, diagram, header/footer config for the layouts API.
 wordless-layouts = { path = "../wordless-layouts" }

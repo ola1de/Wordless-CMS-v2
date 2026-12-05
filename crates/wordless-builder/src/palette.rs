@@ -8,6 +8,7 @@
 //! fails when any list drifts from the TS sources.
 
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 pub use crate::palette_data::{BUILDER_ICONS, ELEMENT_EXPORTS};
 
@@ -17,7 +18,8 @@ pub struct FieldDef {
     /// Settings key, dotted for nested objects (`image.url`).
     pub key: &'static str,
     pub label: &'static str,
-    /// `text` | `textarea` | `url` | `number` | `checkbox` | `select` |
+    /// `text` | `textarea` | `url` | `media` (media-library picker,
+    /// stores a URL) | `color` | `number` | `checkbox` | `select` |
     /// `list-text` (one string per line) | `list-object` (rows of
     /// `options` keys) | `rows` (one row per line, cells split on `|`).
     pub kind: &'static str,
@@ -42,6 +44,99 @@ const fn f(
     }
 }
 
+/// The Style tab, shared by every widget: typography, colour,
+/// spacing, border/shadow and hover. Keys live under `style.*`, so
+/// the renderer can read them without knowing the widget type. An
+/// empty value means "inherit" — the renderer only emits what the
+/// author actually set.
+pub const STYLE_FIELDS: &[FieldDef] = &[
+    f("style.color", "Text colour", "color", &[], ""),
+    f("style.background", "Background colour", "color", &[], ""),
+    f("style.font_size", "Font size (px)", "number", &[], ""),
+    f(
+        "style.font_weight",
+        "Font weight",
+        "select",
+        &["", "400", "500", "600", "700"],
+        "",
+    ),
+    f("style.margin_top", "Margin top (px)", "number", &[], ""),
+    f("style.margin_bottom", "Margin bottom (px)", "number", &[], ""),
+    f("style.padding", "Padding (px)", "number", &[], ""),
+    f("style.border_radius", "Corner radius (px)", "number", &[], ""),
+    f("style.border_width", "Border width (px)", "number", &[], ""),
+    f("style.border_color", "Border colour", "color", &[], ""),
+    f(
+        "style.box_shadow",
+        "Shadow",
+        "select",
+        &["none", "small", "medium", "large"],
+        "",
+    ),
+    f("style.hover_color", "Hover text colour", "color", &[], ""),
+    f(
+        "style.hover_background",
+        "Hover background colour",
+        "color",
+        &[],
+        "",
+    ),
+];
+
+/// The Responsive tab, shared by every widget: per-device font size,
+/// alignment and visibility. Keys live under
+/// `responsive.{tablet,phone}.*`; desktop is the base (the Content
+/// and Style tabs). An empty value means "same as desktop".
+pub const RESPONSIVE_FIELDS: &[FieldDef] = &[
+    f(
+        "responsive.tablet.font_size",
+        "Tablet font size (px)",
+        "number",
+        &[],
+        "",
+    ),
+    f(
+        "responsive.tablet.align",
+        "Tablet alignment",
+        "select",
+        &["", "left", "center", "right"],
+        "",
+    ),
+    f("responsive.tablet.hide", "Hide on tablet", "checkbox", &[], ""),
+    f(
+        "responsive.phone.font_size",
+        "Phone font size (px)",
+        "number",
+        &[],
+        "",
+    ),
+    f(
+        "responsive.phone.align",
+        "Phone alignment",
+        "select",
+        &["", "left", "center", "right"],
+        "",
+    ),
+    f("responsive.phone.hide", "Hide on phone", "checkbox", &[], ""),
+];
+
+fn fields_json(fields: &[FieldDef]) -> Value {
+    Value::Array(
+        fields
+            .iter()
+            .map(|f| {
+                json!({
+                    "key": f.key,
+                    "label": f.label,
+                    "kind": f.kind,
+                    "options": f.options,
+                    "placeholder": f.placeholder,
+                })
+            })
+            .collect(),
+    )
+}
+
 /// One palette entry: a widget or element the builder can drop onto
 /// the canvas.
 pub struct PaletteItem {
@@ -57,7 +152,9 @@ pub struct PaletteItem {
     pub fields: &'static [FieldDef],
 }
 
-/// The 10 core Elementor widgets the P3 renderer supports.
+/// The 30 core Elementor widgets the P11 renderer supports: the
+/// original ten, the Ads agent's `ad`, and the P11 parity expansion
+/// (icon-box … menu-anchor) plus the Wordless-native `poll`.
 pub const CORE_WIDGETS: &[PaletteItem] = &[
     PaletteItem {
         widget_type: "heading",
@@ -92,7 +189,7 @@ pub const CORE_WIDGETS: &[PaletteItem] = &[
         description: "A picture, optionally linked and captioned.",
         source_export: "",
         fields: &[
-            f("image.url", "Image URL", "url", &[], "https://…"),
+            f("image.url", "Image", "media", &[], "https://…"),
             f("image.alt", "Alt text", "text", &[], "What the image shows"),
             f("caption", "Caption", "text", &[], ""),
             f("link.url", "Link URL", "url", &[], ""),
@@ -166,7 +263,7 @@ pub const CORE_WIDGETS: &[PaletteItem] = &[
         description: "An image with a title and description.",
         source_export: "",
         fields: &[
-            f("image.url", "Image URL", "url", &[], "https://…"),
+            f("image.url", "Image", "media", &[], "https://…"),
             f("image.alt", "Alt text", "text", &[], ""),
             f("title_text", "Title", "text", &[], ""),
             f("description_text", "Description", "textarea", &[], ""),
@@ -184,6 +281,312 @@ pub const CORE_WIDGETS: &[PaletteItem] = &[
             f("zoom.size", "Zoom (1–21)", "number", &[], "12"),
             f("height.size", "Height (px)", "number", &[], "400"),
         ],
+    },
+    // Ads (docs/v3/10-ads-contract.md §4): the first-class `ad`
+    // gadget — the same stable type the Layout editor hosts and the
+    // Blogger AdSense import maps to. Pick a saved ad unit, or fill
+    // in a network and slot here. The renderer (wordless-elementor)
+    // renders it as a labelled, reserved-space slot; tracking
+    // networks activate client-side after consent.
+    PaletteItem {
+        widget_type: "ad",
+        label: "Ad",
+        icon: "priceTag",
+        description: "An ad slot: a saved ad unit, or a network and slot filled in here.",
+        source_export: "",
+        fields: &[
+            f("unit_id", "Saved ad unit (optional)", "text", &[], "e.g. 12"),
+            f(
+                "network",
+                "Network",
+                "select",
+                &[
+                    "adsense", "medianet", "ezoic", "adsterra", "propeller", "generic",
+                    "house",
+                ],
+                "",
+            ),
+            f("slot", "Ad slot / unit ID", "text", &[], "AdSense slot, Media.net unit ID, zone ID…"),
+            f(
+                "format",
+                "Format",
+                "select",
+                &["responsive", "in-article", "in-feed", "fixed"],
+                "",
+            ),
+            f(
+                "placement",
+                "Placement",
+                "select",
+                &[
+                    "header", "sidebar", "footer", "in-content", "in-feed", "sticky",
+                    "floating",
+                ],
+                "",
+            ),
+            f("width", "Width (px, fixed size only)", "number", &[], "300"),
+            f("height", "Height (px, fixed size only)", "number", &[], "250"),
+            f("layout_key", "In-feed layout key (optional)", "text", &[], ""),
+            f("custom_code", "Pasted ad code (other networks only)", "textarea", &[], "Paste the network's ad code here"),
+            f("script_url", "Script URL (Adsterra / PropellerAds / Ezoic)", "url", &[], "https://…"),
+            f("house_image_url", "House ad image URL", "url", &[], "https://…"),
+            f("house_link_url", "House ad link", "url", &[], "https://…"),
+            f("house_alt", "House ad alt text", "text", &[], "What the banner shows"),
+        ],
+    },
+    // P11 parity expansion — Elementor free widgets, in the order
+    // the audit listed them, then the Wordless-native `poll`.
+    PaletteItem {
+        widget_type: "icon-box",
+        label: "Icon Box",
+        icon: "award",
+        description: "An icon with a title and a short description.",
+        source_export: "",
+        fields: &[
+            f("icon", "Icon name", "text", &[], "star"),
+            f("title_text", "Title", "text", &[], ""),
+            f("description_text", "Description", "textarea", &[], ""),
+            f("link.url", "Link URL", "url", &[], ""),
+        ],
+    },
+    PaletteItem {
+        widget_type: "accordion",
+        label: "Accordion",
+        icon: "chevronDown",
+        description: "Collapsible panels — the first one starts open.",
+        source_export: "",
+        fields: &[f(
+            "items",
+            "Items",
+            "list-object",
+            &["title", "content"],
+            "One item per row: title, then content",
+        )],
+    },
+    PaletteItem {
+        widget_type: "toggle",
+        label: "Toggle",
+        icon: "chevronRight",
+        description: "FAQ-style collapsible items, each independent.",
+        source_export: "",
+        fields: &[f(
+            "items",
+            "Items",
+            "list-object",
+            &["title", "content"],
+            "One item per row: title, then content",
+        )],
+    },
+    PaletteItem {
+        widget_type: "testimonial",
+        label: "Testimonial",
+        icon: "quote",
+        description: "A quote with a name, role, photo and star rating.",
+        source_export: "",
+        fields: &[
+            f("image.url", "Photo", "media", &[], "https://…"),
+            f("image.alt", "Photo alt text", "text", &[], ""),
+            f("name", "Name", "text", &[], ""),
+            f("title", "Role or title", "text", &[], ""),
+            f("content", "Quote", "textarea", &[], ""),
+            f("rating", "Rating (0–5)", "number", &[], "5"),
+        ],
+    },
+    PaletteItem {
+        widget_type: "counter",
+        label: "Counter",
+        icon: "chart",
+        description: "A big number with a label — readers, sales, years.",
+        source_export: "",
+        fields: &[
+            f("number", "Number", "text", &[], "1,204"),
+            f("prefix", "Prefix", "text", &[], ""),
+            f("suffix", "Suffix", "text", &[], "+"),
+            f("label", "Label", "text", &[], "Readers"),
+        ],
+    },
+    PaletteItem {
+        widget_type: "social-icons",
+        label: "Social Icons",
+        icon: "share",
+        description: "Links to the site's social profiles.",
+        source_export: "",
+        fields: &[f(
+            "icons",
+            "Profiles",
+            "list-object",
+            &["network", "url"],
+            "One profile per row: network (facebook, x, instagram…), then URL",
+        )],
+    },
+    PaletteItem {
+        widget_type: "icon",
+        label: "Icon",
+        icon: "sparkles",
+        description: "A single icon, optionally linked.",
+        source_export: "",
+        fields: &[
+            f("icon", "Icon name", "text", &[], "star"),
+            f("link.url", "Link URL", "url", &[], ""),
+            f("align", "Alignment", "select", &["left", "center", "right"], ""),
+        ],
+    },
+    PaletteItem {
+        widget_type: "image-gallery",
+        label: "Image Gallery",
+        icon: "image",
+        description: "A grid of photos with captions.",
+        source_export: "",
+        fields: &[
+            f(
+                "images",
+                "Images",
+                "list-object",
+                &["url", "alt", "caption"],
+                "One image per row: URL, alt text, caption",
+            ),
+            f("columns", "Columns (1–6)", "number", &[], "3"),
+        ],
+    },
+    PaletteItem {
+        widget_type: "image-carousel",
+        label: "Image Carousel",
+        icon: "film",
+        description: "Photos in a sliding row.",
+        source_export: "",
+        fields: &[
+            f(
+                "images",
+                "Images",
+                "list-object",
+                &["url", "alt", "caption"],
+                "One image per row: URL, alt text, caption",
+            ),
+            f("autoplay", "Autoplay", "checkbox", &[], ""),
+        ],
+    },
+    PaletteItem {
+        widget_type: "star-rating",
+        label: "Star Rating",
+        icon: "star",
+        description: "Five stars, filled to the rating.",
+        source_export: "",
+        fields: &[f("rating", "Rating (0–5)", "number", &[], "4")],
+    },
+    PaletteItem {
+        widget_type: "html",
+        label: "HTML",
+        icon: "code",
+        description: "Raw HTML, cleaned before it reaches the page.",
+        source_export: "",
+        fields: &[f("html", "HTML", "textarea", &[], "<p>…</p>")],
+    },
+    PaletteItem {
+        widget_type: "call-to-action",
+        label: "Call to Action",
+        icon: "target",
+        description: "A boxed prompt: image, title, text, button.",
+        source_export: "",
+        fields: &[
+            f("image.url", "Image", "media", &[], "https://…"),
+            f("image.alt", "Alt text", "text", &[], ""),
+            f("title", "Title", "text", &[], ""),
+            f("description", "Description", "textarea", &[], ""),
+            f("button_text", "Button text", "text", &[], "Get started"),
+            f("link.url", "Link URL", "url", &[], "https://…"),
+        ],
+    },
+    PaletteItem {
+        widget_type: "form",
+        label: "Form",
+        icon: "pen",
+        description: "A short form. Fields render; submission handling is plugin work.",
+        source_export: "",
+        fields: &[
+            f(
+                "fields",
+                "Fields",
+                "list-object",
+                &["label", "type", "placeholder", "required"],
+                "One field per row: label, type (text/email/tel/number/textarea), placeholder, required",
+            ),
+            f("button_text", "Button text", "text", &[], "Send"),
+        ],
+    },
+    PaletteItem {
+        widget_type: "posts",
+        label: "Post Grid",
+        icon: "posts",
+        description: "A grid of hand-picked posts. A live feed is plugin work.",
+        source_export: "",
+        fields: &[
+            f(
+                "posts",
+                "Posts",
+                "list-object",
+                &["title", "excerpt", "url", "image"],
+                "One post per row: title, excerpt, URL, image URL",
+            ),
+            f("columns", "Columns (1–6)", "number", &[], "3"),
+        ],
+    },
+    PaletteItem {
+        widget_type: "slides",
+        label: "Slides",
+        icon: "play",
+        description: "A slider: image, title and text per slide.",
+        source_export: "",
+        fields: &[f(
+            "slides",
+            "Slides",
+            "list-object",
+            &["image", "title", "text"],
+            "One slide per row: image URL, title, text",
+        )],
+    },
+    PaletteItem {
+        widget_type: "price-table",
+        label: "Price Table",
+        icon: "priceTag",
+        description: "One pricing plan: price, features, button.",
+        source_export: "",
+        fields: &[
+            f("title", "Plan name", "text", &[], "Starter"),
+            f("price", "Price", "text", &[], "5000"),
+            f("currency", "Currency", "text", &[], "₦"),
+            f("period", "Period", "text", &[], "/month"),
+            f("features", "Features", "list-text", &[], "One feature per line"),
+            f("button_text", "Button text", "text", &[], "Choose"),
+            f("link.url", "Link URL", "url", &[], ""),
+            f("featured", "Featured plan", "checkbox", &[], ""),
+        ],
+    },
+    PaletteItem {
+        widget_type: "countdown",
+        label: "Countdown",
+        icon: "timer",
+        description: "Counts down to a date. The live tick is client-side.",
+        source_export: "",
+        fields: &[
+            f("target_date", "Target date", "text", &[], "2026-12-25"),
+            f("label", "Label", "text", &[], ""),
+        ],
+    },
+    PaletteItem {
+        widget_type: "menu-anchor",
+        label: "Menu Anchor",
+        icon: "link",
+        description: "An anchor a menu link can jump to.",
+        source_export: "",
+        fields: &[f("anchor", "Anchor", "text", &[], "pricing")],
+    },
+    PaletteItem {
+        widget_type: "poll",
+        label: "Poll",
+        icon: "clipboardCheck",
+        description: "A poll by id. The Polls plugin fills it in; without it, a plain note shows.",
+        source_export: "",
+        fields: &[f("pollId", "Poll ID", "text", &[], "")],
     },
 ];
 
@@ -488,7 +891,7 @@ pub const ELEMENT_ITEMS: &[PaletteItem] = &[
         fields: &[
             f("title", "Title", "text", &[], ""),
             f("text", "Text", "textarea", &[], ""),
-            f("image.url", "Image URL", "url", &[], "https://…"),
+            f("image.url", "Image", "media", &[], "https://…"),
             f("image.alt", "Alt text", "text", &[], ""),
             f("buttonText", "Button text", "text", &[], ""),
             f("buttonLink.url", "Button link", "url", &[], ""),
@@ -573,23 +976,60 @@ pub fn item_json(item: &PaletteItem) -> Value {
         "icon": item.icon,
         "description": item.description,
         "sourceExport": item.source_export,
-        "fields": item.fields.iter().map(|f| json!({
-            "key": f.key,
-            "label": f.label,
-            "kind": f.kind,
-            "options": f.options,
-            "placeholder": f.placeholder,
-        })).collect::<Vec<_>>(),
+        "fields": fields_json(item.fields),
+        // Every widget gets the same Style and Responsive tabs; the
+        // admin renders them from these schemas, no per-widget UI.
+        "styleFields": fields_json(STYLE_FIELDS),
+        "responsiveFields": fields_json(RESPONSIVE_FIELDS),
     })
 }
+
+/// Widget types that are admin-UI primitives, not page content:
+/// they live in the palette so old layouts still render, but the
+/// builder shows them under their own "Admin components" tab.
+pub const ADMIN_ELEMENT_TYPES: &[&str] = &[
+    "wordless-toast",
+    "wordless-skeleton",
+    "wordless-search",
+    "wordless-breadcrumbs",
+    "wordless-stepper",
+    "wordless-modal",
+    "wordless-drawer",
+];
 
 /// The full palette as JSON: core widgets, elements (one entry per
 /// admin export), icons with groups, and preview devices. Extension
 /// widgets are added by the route (they are gated, not static).
+///
+/// The served `elements` list is NOT the raw `ELEMENT_ITEMS`: it is
+/// de-duplicated by widget type (Tag, Avatar Stack, Progress Range,
+/// the second Toast and Command Palette rows, and the Button row that
+/// already lives in `widgets` are dropped — 7 repeated rows), and
+/// the admin primitives above move to `adminComponents`. The raw
+/// list stays intact in `ELEMENT_ITEMS` so the palette check
+/// (`scripts/check-builder-palette.mjs`) can still prove every
+/// admin export is covered exactly once.
 pub fn palette_json() -> Value {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut elements: Vec<Value> = Vec::new();
+    let mut admin_components: Vec<Value> = Vec::new();
+    for item in ELEMENT_ITEMS {
+        if item.widget_type == "button" {
+            continue; // already a core widget
+        }
+        if !seen.insert(item.widget_type) {
+            continue; // second row for the same type
+        }
+        if ADMIN_ELEMENT_TYPES.contains(&item.widget_type) {
+            admin_components.push(item_json(item));
+        } else {
+            elements.push(item_json(item));
+        }
+    }
     json!({
         "widgets": CORE_WIDGETS.iter().map(item_json).collect::<Vec<_>>(),
-        "elements": ELEMENT_ITEMS.iter().map(item_json).collect::<Vec<_>>(),
+        "elements": elements,
+        "adminComponents": admin_components,
         "icons": BUILDER_ICONS.iter().map(|(name, group)| json!({
             "name": name,
             "group": group,
@@ -655,7 +1095,123 @@ mod tests {
                 item.widget_type
             );
         }
-        assert_eq!(CORE_WIDGETS.len(), 10);
+        assert_eq!(CORE_WIDGETS.len(), 30);
         assert_eq!(ELEMENT_ITEMS.len(), 26);
+    }
+
+    #[test]
+    fn palette_json_dedupes_elements_and_moves_admin_primitives() {
+        let palette = palette_json();
+        let widgets = palette["widgets"].as_array().expect("widgets array");
+        let elements = palette["elements"].as_array().expect("elements array");
+        let admin = palette["adminComponents"]
+            .as_array()
+            .expect("adminComponents array");
+        assert_eq!(widgets.len(), 30);
+        // 26 element rows minus the 7 repeated rows (Button, Tag,
+        // Avatar Stack, Progress Range, 2nd/3rd Toast, 2nd Command
+        // Palette) = 19 distinct types, split 12 page + 7 admin.
+        assert_eq!(elements.len(), 12);
+        assert_eq!(admin.len(), 7);
+        let types = |items: &[Value]| -> Vec<String> {
+            items
+                .iter()
+                .map(|i| i["type"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let element_types = types(elements);
+        let admin_types = types(admin);
+        assert_eq!(
+            admin_types,
+            vec![
+                "wordless-modal".to_string(),
+                "wordless-drawer".to_string(),
+                "wordless-toast".to_string(),
+                "wordless-breadcrumbs".to_string(),
+                "wordless-stepper".to_string(),
+                "wordless-skeleton".to_string(),
+                "wordless-search".to_string(),
+            ]
+        );
+        // No type appears twice anywhere in the served palette.
+        let mut all = types(widgets);
+        all.extend(element_types.iter().cloned());
+        all.extend(admin_types.iter().cloned());
+        let unique: HashSet<&str> = all.iter().map(String::as_str).collect();
+        assert_eq!(all.len(), unique.len(), "duplicate type in palette: {all:?}");
+        assert_eq!(all.len(), 30 + 19);
+        // Every wordless-* type the renderer knows is served exactly
+        // once, in one of the two element lists.
+        let mut served: Vec<String> = element_types
+            .iter()
+            .chain(admin_types.iter())
+            .cloned()
+            .collect();
+        served.sort_unstable();
+        let mut rendered: Vec<String> = wordless_elementor::WORDLESS_ELEMENT_WIDGETS
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        rendered.sort_unstable();
+        assert_eq!(served, rendered);
+    }
+
+    #[test]
+    fn every_palette_item_carries_style_and_responsive_fields() {
+        for item in CORE_WIDGETS.iter().chain(ELEMENT_ITEMS.iter()) {
+            let json = item_json(item);
+            let style = json["styleFields"]
+                .as_array()
+                .expect("styleFields array");
+            let responsive = json["responsiveFields"]
+                .as_array()
+                .expect("responsiveFields array");
+            assert_eq!(style.len(), STYLE_FIELDS.len());
+            assert_eq!(responsive.len(), RESPONSIVE_FIELDS.len());
+            assert!(style.iter().all(|f| f["key"]
+                .as_str()
+                .is_some_and(|k| k.starts_with("style."))));
+            assert!(responsive.iter().all(|f| f["key"]
+                .as_str()
+                .is_some_and(|k| k.starts_with("responsive."))));
+        }
+        assert_eq!(STYLE_FIELDS.len(), 13);
+        assert_eq!(RESPONSIVE_FIELDS.len(), 6);
+        // Image fields are media pickers, not raw URL inputs.
+        for (widget_type, key) in [
+            ("image", "image.url"),
+            ("image-box", "image.url"),
+            ("testimonial", "image.url"),
+            ("call-to-action", "image.url"),
+        ] {
+            let item = CORE_WIDGETS
+                .iter()
+                .find(|w| w.widget_type == widget_type)
+                .unwrap();
+            let field = item
+                .fields
+                .iter()
+                .find(|f| f.key == key)
+                .unwrap_or_else(|| panic!("{widget_type} needs {key}"));
+            assert_eq!(field.kind, "media", "{widget_type} {key} must be a media picker");
+        }
+    }
+
+    #[test]
+    fn poll_entry_matches_the_polls_renderer_key() {
+        // The Polls plugin reads `pollId` first (see
+        // wordless-elementor's `poll` arm); the schema must use it.
+        let poll = CORE_WIDGETS
+            .iter()
+            .find(|w| w.widget_type == "poll")
+            .expect("poll must be a core widget");
+        assert!(poll.fields.iter().any(|f| f.key == "pollId"));
+        // The Ads agent's `ad` entry is the schema the renderer reads.
+        let ad = CORE_WIDGETS
+            .iter()
+            .find(|w| w.widget_type == "ad")
+            .expect("ad must be a core widget");
+        assert!(ad.fields.iter().any(|f| f.key == "network"));
+        assert!(ad.fields.iter().any(|f| f.key == "slot"));
     }
 }

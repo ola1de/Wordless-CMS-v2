@@ -60,7 +60,7 @@ pub const DEFAULT_THEME_AUTHOR: &str = "Wordless";
 /// drawer, footer/side nav (07-menu-contract §7). The bump is the
 /// upgrade path: ensure_default_theme refreshes the stored row only
 /// when the bundled version is newer.
-pub const DEFAULT_THEME_VERSION: &str = "0.7.1";
+pub const DEFAULT_THEME_VERSION: &str = "0.8.0";
 /// Option key holding the active theme's slug.
 pub const ACTIVE_THEME_OPTION: &str = "active_theme";
 
@@ -103,6 +103,38 @@ pub const DEFAULT_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/wordless-default/templates/single.html"),
     ),
     (
+        "templates/course.html",
+        include_str!("../../../themes/wordless-default/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/wordless-default/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/wordless-default/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/wordless-default/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/wordless-default/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/wordless-default/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/wordless-default/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/wordless-default/templates/profile.html"),
+    ),
+    (
         "parts/footer.html",
         include_str!("../../../themes/wordless-default/parts/footer.html"),
     ),
@@ -122,7 +154,7 @@ pub const DEFAULT_THEME_FILES: &[(&str, &str)] = &[
 /// Campus is the active theme (contract 03 §6).
 pub const CAMPUS_THEME_SLUG: &str = "campus";
 pub const CAMPUS_THEME_NAME: &str = "Campus";
-pub const CAMPUS_THEME_VERSION: &str = "0.1.0";
+pub const CAMPUS_THEME_VERSION: &str = "0.2.0";
 pub const CAMPUS_THEME_AUTHOR: &str = "Wordless";
 pub const CAMPUS_THEME_JSON: &str =
     include_str!("../../../themes/campus/theme.json");
@@ -162,8 +194,48 @@ pub const CAMPUS_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/campus/templates/course.html"),
     ),
     (
+        "templates/event.html",
+        include_str!("../../../themes/campus/templates/event.html"),
+    ),
+    (
         "templates/exam.html",
         include_str!("../../../themes/campus/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/campus/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/campus/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/campus/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/campus/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/campus/templates/profile.html"),
+    ),
+    (
+        "templates/dashboard-admin.html",
+        include_str!("../../../themes/campus/templates/dashboard-admin.html"),
+    ),
+    (
+        "templates/dashboard-parent.html",
+        include_str!("../../../themes/campus/templates/dashboard-parent.html"),
+    ),
+    (
+        "templates/dashboard-student.html",
+        include_str!("../../../themes/campus/templates/dashboard-student.html"),
+    ),
+    (
+        "templates/dashboard-tutor.html",
+        include_str!("../../../themes/campus/templates/dashboard-tutor.html"),
     ),
     (
         "parts/footer.html",
@@ -186,7 +258,7 @@ pub const CAMPUS_THEME_FILES: &[(&str, &str)] = &[
 /// (`TemplateKind::Product`).
 pub const STOREFRONT_THEME_SLUG: &str = "storefront";
 pub const STOREFRONT_THEME_NAME: &str = "Storefront";
-pub const STOREFRONT_THEME_VERSION: &str = "0.1.0";
+pub const STOREFRONT_THEME_VERSION: &str = "0.2.0";
 pub const STOREFRONT_THEME_AUTHOR: &str = "Wordless";
 pub const STOREFRONT_THEME_JSON: &str =
     include_str!("../../../themes/storefront/theme.json");
@@ -214,16 +286,56 @@ pub const STOREFRONT_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/storefront/templates/page.html"),
     ),
     (
-        "templates/product.html",
-        include_str!("../../../themes/storefront/templates/product.html"),
-    ),
-    (
         "templates/search.html",
         include_str!("../../../themes/storefront/templates/search.html"),
     ),
     (
         "templates/single.html",
         include_str!("../../../themes/storefront/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/storefront/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/storefront/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/storefront/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/storefront/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/storefront/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/storefront/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/storefront/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/storefront/templates/profile.html"),
+    ),
+    (
+        "templates/category.html",
+        include_str!("../../../themes/storefront/templates/category.html"),
+    ),
+    (
+        "templates/account.html",
+        include_str!("../../../themes/storefront/templates/account.html"),
+    ),
+    (
+        "templates/vendor.html",
+        include_str!("../../../themes/storefront/templates/vendor.html"),
     ),
     (
         "parts/footer.html",
@@ -246,7 +358,7 @@ pub const STOREFRONT_THEME_FILES: &[(&str, &str)] = &[
 /// `feed-column` and `member-directory` hooks.
 pub const COMMUNITY_THEME_SLUG: &str = "community";
 pub const COMMUNITY_THEME_NAME: &str = "Community";
-pub const COMMUNITY_THEME_VERSION: &str = "0.1.0";
+pub const COMMUNITY_THEME_VERSION: &str = "0.2.0";
 pub const COMMUNITY_THEME_AUTHOR: &str = "Wordless";
 pub const COMMUNITY_THEME_JSON: &str =
     include_str!("../../../themes/community/theme.json");
@@ -274,16 +386,64 @@ pub const COMMUNITY_THEME_FILES: &[(&str, &str)] = &[
         include_str!("../../../themes/community/templates/page.html"),
     ),
     (
-        "templates/profile.html",
-        include_str!("../../../themes/community/templates/profile.html"),
-    ),
-    (
         "templates/search.html",
         include_str!("../../../themes/community/templates/search.html"),
     ),
     (
         "templates/single.html",
         include_str!("../../../themes/community/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/community/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/community/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/community/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/community/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/community/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/community/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/community/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/community/templates/profile.html"),
+    ),
+    (
+        "templates/feed.html",
+        include_str!("../../../themes/community/templates/feed.html"),
+    ),
+    (
+        "templates/dashboard.html",
+        include_str!("../../../themes/community/templates/dashboard.html"),
+    ),
+    (
+        "templates/friends.html",
+        include_str!("../../../themes/community/templates/friends.html"),
+    ),
+    (
+        "templates/messages.html",
+        include_str!("../../../themes/community/templates/messages.html"),
+    ),
+    (
+        "templates/notifications.html",
+        include_str!("../../../themes/community/templates/notifications.html"),
     ),
     (
         "parts/footer.html",
@@ -295,6 +455,258 @@ pub const COMMUNITY_THEME_FILES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Journal (theme pack): the Journal built-in theme, seeded alongside
+/// the default theme so a site can activate it out of the box. Same
+/// built-in treatment as Campus: embedded with `include_str!`,
+/// served from the bundle (not R2), refreshed only when the bundled
+/// version is newer. It ships all 8 plugin templates, so every suite
+/// page renders natively under it (contract 03 SS3.2/SS3.3).
+pub const JOURNAL_THEME_SLUG: &str = "journal";
+pub const JOURNAL_THEME_NAME: &str = "Journal";
+pub const JOURNAL_THEME_VERSION: &str = "0.1.0";
+pub const JOURNAL_THEME_AUTHOR: &str = "Wordless";
+pub const JOURNAL_THEME_JSON: &str =
+    include_str!("../../../themes/journal/theme.json");
+pub const JOURNAL_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/journal/style.css");
+pub const JOURNAL_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/journal/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/journal/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/journal/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/journal/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/journal/templates/page.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/journal/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/journal/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/journal/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/journal/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/journal/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/journal/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/journal/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/journal/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/journal/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/journal/templates/profile.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/journal/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/journal/parts/header.html"),
+    ),
+];
+/// Portfolio (theme pack): the Portfolio built-in theme, seeded alongside
+/// the default theme so a site can activate it out of the box. Same
+/// built-in treatment as Campus: embedded with `include_str!`,
+/// served from the bundle (not R2), refreshed only when the bundled
+/// version is newer. It ships all 8 plugin templates, so every suite
+/// page renders natively under it (contract 03 SS3.2/SS3.3).
+pub const PORTFOLIO_THEME_SLUG: &str = "portfolio";
+pub const PORTFOLIO_THEME_NAME: &str = "Portfolio";
+pub const PORTFOLIO_THEME_VERSION: &str = "0.1.0";
+pub const PORTFOLIO_THEME_AUTHOR: &str = "Wordless";
+pub const PORTFOLIO_THEME_JSON: &str =
+    include_str!("../../../themes/portfolio/theme.json");
+pub const PORTFOLIO_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/portfolio/style.css");
+pub const PORTFOLIO_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/portfolio/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/portfolio/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/portfolio/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/portfolio/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/portfolio/templates/page.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/portfolio/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/portfolio/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/portfolio/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/portfolio/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/portfolio/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/portfolio/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/portfolio/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/portfolio/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/portfolio/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/portfolio/templates/profile.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/portfolio/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/portfolio/parts/header.html"),
+    ),
+];
+/// Blank Canvas (theme pack): the Blank Canvas built-in theme, seeded alongside
+/// the default theme so a site can activate it out of the box. Same
+/// built-in treatment as Campus: embedded with `include_str!`,
+/// served from the bundle (not R2), refreshed only when the bundled
+/// version is newer. It ships all 8 plugin templates, so every suite
+/// page renders natively under it (contract 03 SS3.2/SS3.3).
+pub const BLANK_CANVAS_THEME_SLUG: &str = "blank-canvas";
+pub const BLANK_CANVAS_THEME_NAME: &str = "Blank Canvas";
+pub const BLANK_CANVAS_THEME_VERSION: &str = "0.1.0";
+pub const BLANK_CANVAS_THEME_AUTHOR: &str = "Wordless";
+pub const BLANK_CANVAS_THEME_JSON: &str =
+    include_str!("../../../themes/blank-canvas/theme.json");
+pub const BLANK_CANVAS_THEME_STYLE_CSS: &str =
+    include_str!("../../../themes/blank-canvas/style.css");
+pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
+    (
+        "templates/404.html",
+        include_str!("../../../themes/blank-canvas/templates/404.html"),
+    ),
+    (
+        "templates/archive.html",
+        include_str!("../../../themes/blank-canvas/templates/archive.html"),
+    ),
+    (
+        "templates/home.html",
+        include_str!("../../../themes/blank-canvas/templates/home.html"),
+    ),
+    (
+        "templates/index.html",
+        include_str!("../../../themes/blank-canvas/templates/index.html"),
+    ),
+    (
+        "templates/page.html",
+        include_str!("../../../themes/blank-canvas/templates/page.html"),
+    ),
+    (
+        "templates/search.html",
+        include_str!("../../../themes/blank-canvas/templates/search.html"),
+    ),
+    (
+        "templates/single.html",
+        include_str!("../../../themes/blank-canvas/templates/single.html"),
+    ),
+    (
+        "templates/course.html",
+        include_str!("../../../themes/blank-canvas/templates/course.html"),
+    ),
+    (
+        "templates/event.html",
+        include_str!("../../../themes/blank-canvas/templates/event.html"),
+    ),
+    (
+        "templates/exam.html",
+        include_str!("../../../themes/blank-canvas/templates/exam.html"),
+    ),
+    (
+        "templates/form.html",
+        include_str!("../../../themes/blank-canvas/templates/form.html"),
+    ),
+    (
+        "templates/membership.html",
+        include_str!("../../../themes/blank-canvas/templates/membership.html"),
+    ),
+    (
+        "templates/newsletter.html",
+        include_str!("../../../themes/blank-canvas/templates/newsletter.html"),
+    ),
+    (
+        "templates/product.html",
+        include_str!("../../../themes/blank-canvas/templates/product.html"),
+    ),
+    (
+        "templates/profile.html",
+        include_str!("../../../themes/blank-canvas/templates/profile.html"),
+    ),
+    (
+        "parts/footer.html",
+        include_str!("../../../themes/blank-canvas/parts/footer.html"),
+    ),
+    (
+        "parts/header.html",
+        include_str!("../../../themes/blank-canvas/parts/header.html"),
+    ),
+];
 /// One `wl_themes` row, as the API returns it (v1 `ThemeRecord`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThemeRecord {
@@ -641,6 +1053,75 @@ fn community_theme_row(now: &str) -> ThemeRow {
     }
 }
 
+fn journal_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value = serde_json::from_str(JOURNAL_THEME_JSON)
+        .expect("bundled journal theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{JOURNAL_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: JOURNAL_THEME_SLUG.to_string(),
+        name: JOURNAL_THEME_NAME.to_string(),
+        version: JOURNAL_THEME_VERSION.to_string(),
+        author: JOURNAL_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(JOURNAL_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
+fn portfolio_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value = serde_json::from_str(PORTFOLIO_THEME_JSON)
+        .expect("bundled portfolio theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{PORTFOLIO_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: PORTFOLIO_THEME_SLUG.to_string(),
+        name: PORTFOLIO_THEME_NAME.to_string(),
+        version: PORTFOLIO_THEME_VERSION.to_string(),
+        author: PORTFOLIO_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(PORTFOLIO_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
+fn blank_canvas_theme_row(now: &str) -> ThemeRow {
+    let theme_json: Value = serde_json::from_str(BLANK_CANVAS_THEME_JSON)
+        .expect("bundled blank-canvas theme.json must parse");
+    let parsed = parse_theme_json(&theme_json);
+    let generated = generate_theme_css(&parsed);
+    let stylesheet = format!("{generated}\n{BLANK_CANVAS_THEME_STYLE_CSS}");
+    ThemeRow {
+        slug: BLANK_CANVAS_THEME_SLUG.to_string(),
+        name: BLANK_CANVAS_THEME_NAME.to_string(),
+        version: BLANK_CANVAS_THEME_VERSION.to_string(),
+        author: BLANK_CANVAS_THEME_AUTHOR.to_string(),
+        kind: "block".to_string(),
+        status: "active".to_string(),
+        theme_json: Some(BLANK_CANVAS_THEME_JSON.to_string()),
+        stylesheet: stylesheet.clone(),
+        stylesheet_hash: stylesheet_hash(&stylesheet),
+        source: "builtin".to_string(),
+        report_json: None,
+        created_at: now.to_string(),
+        updated_at: now.to_string(),
+    }
+}
+
 /// Test-only row seeder (the refresh tests insert stale rows directly).
 #[cfg(test)]
 async fn insert_theme_row(db: &dyn Db, row: &ThemeRow) -> Result<(), WordlessError> {
@@ -709,10 +1190,11 @@ async fn upsert_theme_row(db: &dyn Db, row: &ThemeRow) -> Result<(), WordlessErr
 /// downgraded, and customizer variations (stored as options, not in
 /// this row) are untouched.
 pub async fn ensure_default_theme(db: &dyn Db) -> Result<(), WordlessError> {
-    // Four built-in themes are seeded here: the default theme, Campus
-    // (P3, the Edu default), Storefront (P4, the Market default) and
-    // Community (P4, the Socio default). Each is inserted when its row
-    // is missing and refreshed only when the bundled version is
+    // Seven built-in themes are seeded here: the default theme, Campus
+    // (P3, the Edu default), Storefront (P4, the Market default),
+    // Community (P4, the Socio default), and the theme pack
+    // (Journal, Portfolio, Blank Canvas). Each is inserted when its
+    // row is missing and refreshed only when the bundled version is
     // newer — an owner who deleted a built-in theme gets it back,
     // and a stale bundled copy is upgraded, but a newer row is
     // never downgraded.
@@ -720,6 +1202,9 @@ pub async fn ensure_default_theme(db: &dyn Db) -> Result<(), WordlessError> {
     ensure_builtin_theme(db, campus_theme_row(&now_iso())).await?;
     ensure_builtin_theme(db, storefront_theme_row(&now_iso())).await?;
     ensure_builtin_theme(db, community_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, journal_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, portfolio_theme_row(&now_iso())).await?;
+    ensure_builtin_theme(db, blank_canvas_theme_row(&now_iso())).await?;
     Ok(())
 }
 
@@ -861,6 +1346,33 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), COMMUNITY_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
+    if row.slug == JOURNAL_THEME_SLUG {
+        // Built-in Journal (theme pack): same bundle treatment.
+        let mut files: Vec<(String, String)> = JOURNAL_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), JOURNAL_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
+    if row.slug == PORTFOLIO_THEME_SLUG {
+        // Built-in Portfolio (theme pack): same bundle treatment.
+        let mut files: Vec<(String, String)> = PORTFOLIO_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), PORTFOLIO_THEME_STYLE_CSS.to_string()));
+        return Ok(files);
+    }
+    if row.slug == BLANK_CANVAS_THEME_SLUG {
+        // Built-in Blank Canvas (theme pack): same bundle treatment.
+        let mut files: Vec<(String, String)> = BLANK_CANVAS_THEME_FILES
+            .iter()
+            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .collect();
+        files.push(("style.css".to_string(), BLANK_CANVAS_THEME_STYLE_CSS.to_string()));
         return Ok(files);
     }
     let prefix = format!("themes/{}/", row.slug);
@@ -1542,29 +2054,31 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(DEFAULT_THEME_VERSION, "0.7.1");
+        assert_eq!(DEFAULT_THEME_VERSION, "0.8.0");
         // The bundle matches the v1 repo copy except for the v3 menu
         // layer in style.css (0.7.1: dropdowns, mega panel, mobile
-        // drawer) — a deliberate divergence; the generated theme.json
-        // CSS is still byte-identical to v1 (test below).
-        assert!(DEFAULT_THEME_STYLE_CSS.contains("Version: 0.7.1"));
-        assert_eq!(DEFAULT_THEME_FILES.len(), 9);
+        // drawer) and the theme-pack surface (0.8.0: customizer schema,
+        // suite templates, flat header) — deliberate divergences; the
+        // generated theme.json CSS golden below is updated for them.
+        assert!(DEFAULT_THEME_STYLE_CSS.contains("Version: 0.8.0"));
+        assert_eq!(DEFAULT_THEME_FILES.len(), 17);
     }
 
     #[test]
     fn generated_default_theme_css_matches_v1_byte_for_byte() {
-        // Golden values from v1's own generateThemeCss on the same
-        // theme.json (run in Node against the v1 repo, 2026-11-19):
-        // 2346 bytes, cyrb53 hash b2f0cc32848c. The hash covers the
-        // full byte content, so this is a byte-for-byte parity check.
-        // (Theme 0.7.0: fluid display type, wider measure, generous
-        // whitespace — the previous goldens were 2184 / 50ae0b9fe999
-        // for the 0.6.0 theme.)
+        // Golden values for the theme-pack theme.json (0.8.0): the
+        // v1 goldens were 2346 bytes / cyrb53 hash b2f0cc32848c
+        // (2026-11-19). The theme pack adds seven settings.custom
+        // defaults (header-direction, header-align, footer-columns,
+        // show-search, show-tagline, sidebar-position, section-gap),
+        // which the engine emits as --wp--custom--* on :root — the
+        // extra bytes are exactly those vars. The hash covers the
+        // full byte content, so this stays a byte-for-byte check.
         let value: Value = serde_json::from_str(DEFAULT_THEME_JSON).unwrap();
         let parsed = parse_theme_json(&value);
         let css = generate_theme_css(&parsed);
-        assert_eq!(css.len(), 2346);
-        assert_eq!(stylesheet_hash(&css), "b2f0cc32848c");
+        assert_eq!(css.len(), 2611);
+        assert_eq!(stylesheet_hash(&css), "d171aafdae42");
         assert!(css.starts_with(":root {\n  --wp--preset--color--base: #FFFFFF;"));
     }
 
@@ -1573,15 +2087,19 @@ mod tests {
         let db = FakeDb::new();
         let store = FakeStore::new();
         let themes = block_on(list_themes(&db)).unwrap();
-        // Four built-ins are seeded: the default theme, Campus (P3,
-        // the Edu default), Storefront (P4, the Market default) and
-        // Community (P4, the Socio default), ordered by slug.
-        assert_eq!(themes.len(), 4);
-        assert_eq!(themes[0].slug, "campus");
-        assert_eq!(themes[1].slug, "community");
-        assert_eq!(themes[2].slug, "storefront");
-        assert_eq!(themes[3].slug, "wordless-default");
-        assert_eq!(themes[3].status, "active");
+        // Seven built-ins are seeded: the default theme, Campus (P3,
+        // the Edu default), Storefront (P4, the Market default),
+        // Community (P4, the Socio default), and the theme pack
+        // (Journal, Portfolio, Blank Canvas), ordered by slug.
+        assert_eq!(themes.len(), 7);
+        assert_eq!(themes[0].slug, "blank-canvas");
+        assert_eq!(themes[1].slug, "campus");
+        assert_eq!(themes[2].slug, "community");
+        assert_eq!(themes[3].slug, "journal");
+        assert_eq!(themes[4].slug, "portfolio");
+        assert_eq!(themes[5].slug, "storefront");
+        assert_eq!(themes[6].slug, "wordless-default");
+        assert_eq!(themes[6].status, "active");
         let loaded = block_on(load_active_theme(&db, 1, &store, None)).unwrap();
         assert!(
             loaded
@@ -1602,12 +2120,17 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(CAMPUS_THEME_VERSION, "0.1.0");
-        assert!(CAMPUS_THEME_STYLE_CSS.contains("Version: 0.1.0"));
-        assert_eq!(CAMPUS_THEME_FILES.len(), 11);
+        assert_eq!(CAMPUS_THEME_VERSION, "0.2.0");
+        assert!(CAMPUS_THEME_STYLE_CSS.contains("Version: 0.2.0"));
+        assert_eq!(CAMPUS_THEME_FILES.len(), 21);
         let paths: Vec<&str> = CAMPUS_THEME_FILES.iter().map(|(p, _)| *p).collect();
         assert!(paths.contains(&"templates/course.html"));
         assert!(paths.contains(&"templates/exam.html"));
+        // Suite frontend dashboards (Edu): one template per role.
+        assert!(paths.contains(&"templates/dashboard-student.html"));
+        assert!(paths.contains(&"templates/dashboard-tutor.html"));
+        assert!(paths.contains(&"templates/dashboard-parent.html"));
+        assert!(paths.contains(&"templates/dashboard-admin.html"));
         assert!(paths.contains(&"templates/home.html"));
         // The home page carries the three Edu entry points
         // (contract 03 §2.2): notice board, admissions banner,
@@ -1640,11 +2163,15 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(STOREFRONT_THEME_VERSION, "0.1.0");
-        assert!(STOREFRONT_THEME_STYLE_CSS.contains("Version: 0.1.0"));
-        assert_eq!(STOREFRONT_THEME_FILES.len(), 10);
+        assert_eq!(STOREFRONT_THEME_VERSION, "0.2.0");
+        assert!(STOREFRONT_THEME_STYLE_CSS.contains("Version: 0.2.0"));
+        assert_eq!(STOREFRONT_THEME_FILES.len(), 20);
         let paths: Vec<&str> = STOREFRONT_THEME_FILES.iter().map(|(p, _)| *p).collect();
         assert!(paths.contains(&"templates/product.html"));
+        // Suite frontend (Market): category, customer account, seller.
+        assert!(paths.contains(&"templates/category.html"));
+        assert!(paths.contains(&"templates/account.html"));
+        assert!(paths.contains(&"templates/vendor.html"));
         assert!(paths.contains(&"templates/home.html"));
         // The home page carries the shop and cart entry points
         // (contract 03 §2.2): /shop and /shop/cart.
@@ -1680,11 +2207,18 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(COMMUNITY_THEME_VERSION, "0.1.0");
-        assert!(COMMUNITY_THEME_STYLE_CSS.contains("Version: 0.1.0"));
-        assert_eq!(COMMUNITY_THEME_FILES.len(), 10);
+        assert_eq!(COMMUNITY_THEME_VERSION, "0.2.0");
+        assert!(COMMUNITY_THEME_STYLE_CSS.contains("Version: 0.2.0"));
+        assert_eq!(COMMUNITY_THEME_FILES.len(), 22);
         let paths: Vec<&str> = COMMUNITY_THEME_FILES.iter().map(|(p, _)| *p).collect();
         assert!(paths.contains(&"templates/profile.html"));
+        // Suite frontend (Socio): feed, member dashboard, friends,
+        // messages, notifications.
+        assert!(paths.contains(&"templates/feed.html"));
+        assert!(paths.contains(&"templates/dashboard.html"));
+        assert!(paths.contains(&"templates/friends.html"));
+        assert!(paths.contains(&"templates/messages.html"));
+        assert!(paths.contains(&"templates/notifications.html"));
         assert!(paths.contains(&"templates/home.html"));
         // The home page carries the three Socio entry points
         // (contract 03 §2.2): members, groups, activity.
@@ -1713,6 +2247,122 @@ mod tests {
         assert_eq!(detail.record.slug, "community");
         assert!(detail.files.contains_key("templates/profile.html"));
         assert!(detail.files.contains_key("templates/home.html"));
+    }
+
+    #[test]
+    fn bundled_theme_pack_parses_cleanly_and_ships_all_plugin_templates() {
+        // Theme pack: Journal (editorial), Portfolio, Blank Canvas.
+        // Each ships the 7 core templates + all 8 plugin templates, a
+        // 13-setting customizer schema, and suite slots for edu /
+        // market / socio — so no suite page ever needs the plugin
+        // fallback template under these themes (contract 03 SS3.2/SS3.3).
+        for (slug, json, css, files, version) in [
+            (
+                "journal",
+                JOURNAL_THEME_JSON,
+                JOURNAL_THEME_STYLE_CSS,
+                JOURNAL_THEME_FILES,
+                JOURNAL_THEME_VERSION,
+            ),
+            (
+                "portfolio",
+                PORTFOLIO_THEME_JSON,
+                PORTFOLIO_THEME_STYLE_CSS,
+                PORTFOLIO_THEME_FILES,
+                PORTFOLIO_THEME_VERSION,
+            ),
+            (
+                "blank-canvas",
+                BLANK_CANVAS_THEME_JSON,
+                BLANK_CANVAS_THEME_STYLE_CSS,
+                BLANK_CANVAS_THEME_FILES,
+                BLANK_CANVAS_THEME_VERSION,
+            ),
+        ] {
+            let value: Value = serde_json::from_str(json).unwrap();
+            let parsed = parse_theme_json(&value);
+            assert_eq!(parsed.version, 3, "{slug}");
+            assert!(parsed.errors.is_empty(), "{slug}: {:?}", parsed.errors);
+            assert_eq!(version, "0.1.0", "{slug}");
+            assert!(css.contains("Version: 0.1.0"), "{slug}");
+            assert_eq!(files.len(), 17, "{slug}");
+            let paths: Vec<&str> = files.iter().map(|(p, _)| *p).collect();
+            for t in [
+                "templates/home.html",
+                "templates/single.html",
+                "templates/page.html",
+                "templates/archive.html",
+                "templates/search.html",
+                "templates/404.html",
+                "templates/index.html",
+                "templates/product.html",
+                "templates/course.html",
+                "templates/exam.html",
+                "templates/profile.html",
+                "templates/membership.html",
+                "templates/newsletter.html",
+                "templates/form.html",
+                "templates/event.html",
+            ] {
+                assert!(paths.contains(&t), "{slug} is missing {t}");
+            }
+            // No gradients, glass or glow in the shipped stylesheet
+            // (contract 01 SS6.1); no hardcoded palette hex either —
+            // colours come from preset vars.
+            assert!(!css.contains("linear-gradient"), "{slug}");
+            assert!(!css.contains("radial-gradient"), "{slug}");
+            assert!(!css.contains("backdrop-filter"), "{slug}");
+            assert!(!css.contains("font-weight: 800"), "{slug}");
+            assert!(!css.contains("font-weight: 900"), "{slug}");
+        }
+    }
+
+    #[test]
+    fn theme_pack_details_report_every_plugin_template() {
+        let db = FakeDb::new();
+        let store = FakeStore::new();
+        block_on(ensure_default_theme(&db)).unwrap();
+        for slug in ["journal", "portfolio", "blank-canvas"] {
+            let detail = block_on(get_theme_detail(&db, &store, slug)).unwrap();
+            assert_eq!(detail.record.slug, slug);
+            for t in [
+                "templates/product.html",
+                "templates/course.html",
+                "templates/exam.html",
+                "templates/profile.html",
+            ] {
+                assert!(detail.files.contains_key(t), "{slug} is missing {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn bundled_themes_all_ship_every_plugin_template() {
+        // The whole set, not just the pack: activating Edu, Market or
+        // Socio under any shipped theme finds the theme's own template.
+        for files in [
+            DEFAULT_THEME_FILES,
+            CAMPUS_THEME_FILES,
+            STOREFRONT_THEME_FILES,
+            COMMUNITY_THEME_FILES,
+            JOURNAL_THEME_FILES,
+            PORTFOLIO_THEME_FILES,
+            BLANK_CANVAS_THEME_FILES,
+        ] {
+            let paths: Vec<&str> = files.iter().map(|(p, _)| *p).collect();
+            for t in [
+                "templates/product.html",
+                "templates/course.html",
+                "templates/exam.html",
+                "templates/profile.html",
+                "templates/membership.html",
+                "templates/newsletter.html",
+                "templates/form.html",
+                "templates/event.html",
+            ] {
+                assert!(paths.contains(&t), "{t} missing from a bundled theme");
+            }
+        }
     }
 
     #[test]

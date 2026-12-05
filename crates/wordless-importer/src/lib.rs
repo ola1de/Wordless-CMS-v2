@@ -69,4 +69,4 @@ pub mod test_support;
 pub use php::{safe_unserialize, PhpUnserializeError};
 pub use service::{import_sql, import_wxr, import_wxr_with_media, ImportCounts, ImportReport};
 pub use sql::parse_sql_dump;
-pub use wxr::parse_wxr;
+pub use wxr::{parse_wxr, parse_xml, XmlError, XmlNode};

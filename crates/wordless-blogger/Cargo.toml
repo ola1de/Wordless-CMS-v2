@@ -1,0 +1,18 @@
+[package]
+name = "wordless-blogger"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS Blogger XML theme compatibility (docs/v3/09-blogger-compatibility.md): parse a Blogspot template XML (sections, widgets/gadgets, b:skin CSS, layout definitions), import it as a WORDLESS theme (an ADDITIONAL import path — the v3 theme contract in docs/v3/03-theme-contract.md is unchanged), and export back to Blogger XML where feasible. Pure logic, cargo-testable on native targets; XML comes from wordless-importer's hand-rolled reader (no XML crate is available offline)."
+
+[dependencies]
+wordless-importer = { path = "../wordless-importer" }
+wordless-layouts = { path = "../wordless-layouts" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "wordless-polls"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Polls plugin (Package B): ask visitors a question, take one vote each, show live results. Pure logic over wordless-db — no Worker types, cargo-testable on native targets. Vote integrity, results maths, placeholder rendering and the shortcode live here; the HTTP routes live in wordless-worker (routes_polls.rs)."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

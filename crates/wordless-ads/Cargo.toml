@@ -1,0 +1,21 @@
+[package]
+name = "wordless-ads"
+version = "0.1.0"
+edition = "2021"
+description = "WORDLESS v3 Ads plugin: AdSense, Media.net, Ezoic, Adsterra, PropellerAds, generic ad code and house ads. Placements (header, sidebar, footer, in-content, in-feed, sticky, floating) as stored units plus the first-class `ad` builder/layout gadget. Pure logic over wordless-db — no Worker types, cargo-testable on native targets. Consent rule: the server never emits a third-party ad script; slots render as labelled, reserved-space containers and the first-party client script (/wl-client.js) loads network code only after consent when the consent mode requires it."
+
+[dependencies]
+wordless-kernel = { path = "../wordless-kernel" }
+wordless-db = { path = "../wordless-db" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+wasm-bindgen-test = { workspace = true }
+
+[lints]
+workspace = true

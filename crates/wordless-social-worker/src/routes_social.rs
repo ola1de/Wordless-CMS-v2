@@ -21,14 +21,14 @@
 use std::collections::HashMap;
 
 use serde_json::{json, Value};
-use wordless_db::row::row_text;
+use wordless_db::row::{row_int, row_text};
 use wordless_db::Param;
 use wordless_integrations::platform::WorkerHttpClient;
 use wordless_kernel::capabilities::Role;
 use wordless_kernel::envelope::RouteResponse;
 use wordless_kernel::error::{bad_request, not_found, WordlessError};
 use wordless_kernel::html::escape_html;
-use wordless_kernel::router::{read_json_body, RequestContext, RouteOptions, Router};
+use wordless_kernel::router::{read_json_body, HandlerResult, RequestContext, RouteOptions, Router};
 use wordless_mail::{send_templated, site_branding, SendRequest};
 use wordless_social::activity;
 use wordless_social::friends;
@@ -819,6 +819,83 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
         RouteOptions::default(),
     );
 
+    // `/members/me` is registered BEFORE `/members/:id`, or "me"
+    // would match as a member id (the router returns the first match).
+    router.get(
+        "/members/me",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/members/me");
+                }
+                let profile = profiles::ensure_profile(ctx.db.as_ref(), me).await?;
+                let friends_list = friends::list_friends(ctx.db.as_ref(), me, false).await?;
+                let pending = friends::list_friends(ctx.db.as_ref(), me, true).await?;
+                let friend_count = friends_list
+                    .iter()
+                    .filter(|f| f.status == "accepted")
+                    .count();
+                let my_groups: i64 = ctx
+                    .db
+                    .as_ref()
+                    .prepare(
+                        "SELECT COUNT(*) AS n FROM wl_group_members WHERE user_id = ? AND status = 'member'",
+                    )
+                    .bind(vec![Param::Integer(me)])
+                    .first()
+                    .await?
+                    .map(|r| row_int(&r, "n"))
+                    .unwrap_or(0);
+                let threads = messages::list_threads(ctx.db.as_ref(), me, 1, 20).await?;
+                let unread_messages: i64 = threads.iter().map(|t| t.unread_count).sum();
+                let unread_notifs = notifications::unread_count(ctx.db.as_ref(), me).await?;
+                let feed = activity::feed(ctx.db.as_ref(), me, None, 1, 5).await?;
+                let mut body = format!(
+                    "<header class=\"profile-header\"><h1>{}</h1>",
+                    escape_html(&profile.display_name)
+                );
+                if !profile.bio.is_empty() {
+                    body.push_str(&format!("<p>{}</p>", escape_html(&profile.bio)));
+                }
+                body.push_str("</header>");
+                body.push_str(&format!(
+                    "<p>{} friend{} &middot; {} friend request{} waiting &middot; {} group{} &middot; {} unread message{} &middot; {} unread notification{}.</p>",
+                    friend_count,
+                    if friend_count == 1 { "" } else { "s" },
+                    pending.len(),
+                    if pending.len() == 1 { "" } else { "s" },
+                    my_groups,
+                    if my_groups == 1 { "" } else { "s" },
+                    unread_messages,
+                    if unread_messages == 1 { "" } else { "s" },
+                    unread_notifs,
+                    if unread_notifs == 1 { "" } else { "s" },
+                ));
+                body.push_str("<p><a href=\"/socio/friends\">Friends</a> &middot; <a href=\"/groups\">Groups</a> &middot; <a href=\"/socio/messages\">Messages</a> &middot; <a href=\"/socio/notifications\">Notifications</a> &middot; <a href=\"/members\">Member directory</a></p>");
+                if !pending.is_empty() {
+                    body.push_str("<h2>Friend requests waiting</h2><ul class=\"list\">");
+                    for f in &pending {
+                        body.push_str(&format!(
+                            "<li><a href=\"/members/{}\">{}</a>{} <form method=\"post\" action=\"/socio/friends/accept\" style=\"display:inline\"><input type=\"hidden\" name=\"userId\" value=\"{}\"><button type=\"submit\">Accept</button></form> <form method=\"post\" action=\"/socio/friends/decline\" style=\"display:inline\"><input type=\"hidden\" name=\"userId\" value=\"{}\"><button type=\"submit\">Decline</button></form></li>",
+                            f.user_id,
+                            escape_html(&f.display_name),
+                            if f.incoming { " wants to be friends" } else { " — request sent" },
+                            f.user_id,
+                            f.user_id,
+                        ));
+                    }
+                    body.push_str("</ul>");
+                }
+                body.push_str("<div class=\"feed-column\"><h2>Latest activity</h2>");
+                body.push_str(&activity_list_html(&feed));
+                body.push_str("</div>");
+                Ok(social_html("My dashboard", &body))
+            })
+        },
+        RouteOptions::default(),
+    );
+
     router.get(
         "/members/:id",
         |ctx| {
@@ -922,11 +999,305 @@ pub fn register_social_routes(router: &mut Router<Ctx>) {
         "/activity",
         |ctx| {
             Box::pin(async move {
-                let items = activity::feed(ctx.db.as_ref(), 0, None, 1, 20).await?;
+                let me = actor(ctx);
+                let items = activity::feed(ctx.db.as_ref(), me, None, 1, 20).await?;
                 let mut body = String::from("<div class=\"feed-column\"><h1>Activity</h1>");
+                // Signed-in members can post straight from the feed.
+                if me > 0 {
+                    body.push_str("<form method=\"post\" action=\"/activity\"><label for=\"activity-content\">Share an update</label><textarea id=\"activity-content\" name=\"content\" rows=\"3\" required maxlength=\"2000\"></textarea><button type=\"submit\">Post</button></form>");
+                } else {
+                    body.push_str("<p><a href=\"/login?next=/activity\">Sign in</a> to post an update.</p>");
+                }
                 body.push_str(&activity_list_html(&items));
                 body.push_str("</div>");
                 Ok(social_html("Activity", &body))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.post(
+        "/activity",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/activity");
+                }
+                let form = parse_form_body(ctx);
+                let content = form.get("content").cloned().unwrap_or_default();
+                match activity::post(ctx.db.as_ref(), me, &content, "public", None).await {
+                    Ok(_) => redirect_to("/activity"),
+                    Err(e) => Ok(social_html(
+                        "Could not post",
+                        &format!(
+                            "<h1>Could not post</h1><p>{}</p><p><a href=\"/activity\">Back to the feed</a></p>",
+                            escape_html(&e.message)
+                        ),
+                    )),
+                }
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    // ------------------------------------------------- suite frontend: Socio
+    // Member dashboard, friends, messages and notifications. Every
+    // page below needs a signed-in member: anonymous visitors are
+    // sent to `/login?next=…` and come back. Each page shows only
+    // the viewer's own data — a thread, a friend list or a
+    // notification list is never another member's.
+    router.get(
+        "/socio/friends",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/friends");
+                }
+                let all = friends::list_friends(ctx.db.as_ref(), me, false).await?;
+                let pending = friends::list_friends(ctx.db.as_ref(), me, true).await?;
+                let mut body = String::from("<h1>Friends</h1>");
+                if !pending.is_empty() {
+                    body.push_str("<h2>Requests</h2><ul class=\"list\">");
+                    for f in &pending {
+                        body.push_str(&format!(
+                            "<li><a href=\"/members/{}\">{}</a>{} <form method=\"post\" action=\"/socio/friends/accept\" style=\"display:inline\"><input type=\"hidden\" name=\"userId\" value=\"{}\"><button type=\"submit\">Accept</button></form> <form method=\"post\" action=\"/socio/friends/decline\" style=\"display:inline\"><input type=\"hidden\" name=\"userId\" value=\"{}\"><button type=\"submit\">Decline</button></form></li>",
+                            f.user_id,
+                            escape_html(&f.display_name),
+                            if f.incoming { " wants to be friends" } else { " — request sent" },
+                            f.user_id,
+                            f.user_id,
+                        ));
+                    }
+                    body.push_str("</ul>");
+                }
+                body.push_str("<h2>Your friends</h2>");
+                let accepted: Vec<_> = all.iter().filter(|f| f.status == "accepted").collect();
+                if accepted.is_empty() {
+                    body.push_str("<p>No friends yet. Find people in the <a href=\"/members\">member directory</a> and send a request.</p>");
+                } else {
+                    body.push_str("<ul class=\"list\">");
+                    for f in &accepted {
+                        body.push_str(&format!(
+                            "<li><a href=\"/members/{}\">{}</a> &middot; <a href=\"/socio/messages\">Message</a></li>",
+                            f.user_id,
+                            escape_html(&f.display_name),
+                        ));
+                    }
+                    body.push_str("</ul>");
+                }
+                Ok(social_html("Friends", &body))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.post(
+        "/socio/friends/accept",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/friends");
+                }
+                let form = parse_form_body(ctx);
+                if let Some(other) = form.get("userId").and_then(|s| s.parse::<i64>().ok()) {
+                    let _ = friends::accept(ctx.db.as_ref(), me, other).await;
+                }
+                redirect_to("/socio/friends")
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.post(
+        "/socio/friends/decline",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/friends");
+                }
+                let form = parse_form_body(ctx);
+                if let Some(other) = form.get("userId").and_then(|s| s.parse::<i64>().ok()) {
+                    let _ = friends::decline(ctx.db.as_ref(), me, other).await;
+                }
+                redirect_to("/socio/friends")
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/socio/messages",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/messages");
+                }
+                let threads = messages::list_threads(ctx.db.as_ref(), me, 1, 20).await?;
+                let mut body = String::from("<h1>Messages</h1>");
+                if threads.is_empty() {
+                    body.push_str("<p>No conversations yet. Visit a member's profile to start one.</p>");
+                } else {
+                    body.push_str("<ul class=\"list\">");
+                    for t in &threads {
+                        body.push_str(&format!(
+                            "<li><a href=\"/socio/messages/{}\">{}</a>{} <span>{}</span></li>",
+                            t.id,
+                            escape_html(&t.other_display_name),
+                            if t.unread_count > 0 {
+                                format!(" <strong>({} unread)</strong>", t.unread_count)
+                            } else {
+                                String::new()
+                            },
+                            escape_html(t.last_message.as_deref().unwrap_or("")),
+                        ));
+                    }
+                    body.push_str("</ul>");
+                }
+                Ok(social_html("Messages", &body))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/socio/messages/:id",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/messages");
+                }
+                let id = parse_id(ctx, "id", "thread")?;
+                // Not a participant reads as "not found" — never leak
+                // that the thread exists.
+                match messages::get_thread(ctx.db.as_ref(), me, id).await? {
+                    Some(thread) => {
+                        let _ = messages::mark_read(ctx.db.as_ref(), me, id).await;
+                        let items =
+                            messages::list_messages(ctx.db.as_ref(), me, id, 1, 50).await?;
+                        let mut body = format!(
+                            "<h1>{}</h1>",
+                            escape_html(&thread.other_display_name)
+                        );
+                        if items.is_empty() {
+                            body.push_str("<p>No messages yet.</p>");
+                        } else {
+                            for m in &items {
+                                body.push_str(&format!(
+                                    "<article><div class=\"meta\">{} · {}</div><p>{}</p></article>",
+                                    escape_html(&m.sender_name),
+                                    escape_html(&m.created_at),
+                                    escape_html(&m.body),
+                                ));
+                            }
+                        }
+                        body.push_str(&format!(
+                            "<form method=\"post\" action=\"/socio/messages/{}/send\"><label for=\"message-body\">Reply</label><textarea id=\"message-body\" name=\"body\" rows=\"3\" required maxlength=\"2000\"></textarea><button type=\"submit\">Send</button></form><p><a href=\"/socio/messages\">&larr; All messages</a></p>",
+                            id
+                        ));
+                        Ok(social_html(&thread.other_display_name, &body))
+                    }
+                    None => Ok(social_html(
+                        "Conversation not found",
+                        "<h1>Conversation not found</h1><p>This conversation does not exist or is not yours.</p>",
+                    )),
+                }
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.post(
+        "/socio/messages/:id/send",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/messages");
+                }
+                let id = parse_id(ctx, "id", "thread")?;
+                let form = parse_form_body(ctx);
+                let text = form.get("body").cloned().unwrap_or_default();
+                match messages::send(ctx.db.as_ref(), me, id, &text).await {
+                    Ok(_) => redirect_to(&format!("/socio/messages/{id}")),
+                    Err(e) => Ok(social_html(
+                        "Could not send",
+                        &format!(
+                            "<h1>Could not send</h1><p>{}</p><p><a href=\"/socio/messages/{}\">Back to the conversation</a></p>",
+                            escape_html(&e.message),
+                            id
+                        ),
+                    )),
+                }
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.get(
+        "/socio/notifications",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/notifications");
+                }
+                let (items, unread, _) =
+                    notifications::list(ctx.db.as_ref(), me, false, 1, 30).await?;
+                let mut body = format!("<h1>Notifications</h1><p>{} unread.</p>", unread);
+                if unread > 0 {
+                    body.push_str("<form method=\"post\" action=\"/socio/notifications/read-all\"><button type=\"submit\">Mark all as read</button></form>");
+                }
+                if items.is_empty() {
+                    body.push_str("<p>Nothing yet.</p>");
+                } else {
+                    body.push_str("<ul class=\"list\">");
+                    for n in &items {
+                        let what = match n.notif_type.as_str() {
+                            "friend_request" => "sent you a friend request",
+                            "friend_accept" => "accepted your friend request",
+                            "message" => "sent you a message",
+                            "group_invite" => "invited you to a group",
+                            "group_join_request" => "asked to join your group",
+                            "like" => "liked your post",
+                            "mention" => "mentioned you",
+                            other => other,
+                        };
+                        body.push_str(&format!(
+                            "<li>{}{} <span>{} · {}</span></li>",
+                            if n.read_at.is_none() { "<strong>" } else { "" },
+                            format!(
+                                "{} {}",
+                                escape_html(&n.actor_name),
+                                escape_html(what)
+                            ),
+                            if n.read_at.is_none() { "</strong>" } else { "" },
+                            escape_html(&n.created_at),
+                        ));
+                    }
+                    body.push_str("</ul>");
+                }
+                Ok(social_html("Notifications", &body))
+            })
+        },
+        RouteOptions::default(),
+    );
+
+    router.post(
+        "/socio/notifications/read-all",
+        |ctx| {
+            Box::pin(async move {
+                let me = actor(ctx);
+                if me == 0 {
+                    return redirect_to("/login?next=/socio/notifications");
+                }
+                let _ = notifications::mark_all_read(ctx.db.as_ref(), me).await;
+                redirect_to("/socio/notifications")
             })
         },
         RouteOptions::default(),
@@ -1064,7 +1435,8 @@ fn social_html(title: &str, body: &str) -> RouteResponse {
              .feed-column article:last-child{{border-bottom:0}}\
              .member-directory ul.list li{{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}}\
              </style></head><body><nav><a href=\"/\">Home</a><a href=\"/members\">Members</a>\
-             <a href=\"/groups\">Groups</a><a href=\"/activity\">Activity</a></nav>{}</body></html>",
+             <a href=\"/groups\">Groups</a><a href=\"/activity\">Activity</a><a href=\"/members/me\">My dashboard</a>\
+             <a href=\"/socio/friends\">Friends</a><a href=\"/socio/messages\">Messages</a><a href=\"/socio/notifications\">Notifications</a></nav>{}</body></html>",
             escape_html(title),
             body
         ),
@@ -1086,4 +1458,85 @@ fn activity_list_html(items: &[wordless_social::types::ActivityItem]) -> String 
         ));
     }
     out
+}
+
+/// 303 redirect to a same-site path (the suite frontends are plain
+/// forms: post, then redirect back to the page).
+fn redirect_to(url: &str) -> HandlerResult {
+    Ok(RouteResponse::empty(303).with_header("Location", url))
+}
+
+/// Percent-decode one `application/x-www-form-urlencoded` value
+/// (`+` is a space; `%XX` is a byte).
+fn form_url_decode(s: &str) -> String {
+    let mut bytes = Vec::with_capacity(s.len());
+    let raw = s.as_bytes();
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i] {
+            b'+' => {
+                bytes.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < raw.len() => {
+                let hex = |c: u8| match c {
+                    b'0'..=b'9' => Some(c - b'0'),
+                    b'a'..=b'f' => Some(c - b'a' + 10),
+                    b'A'..=b'F' => Some(c - b'A' + 10),
+                    _ => None,
+                };
+                match (hex(raw[i + 1]), hex(raw[i + 2])) {
+                    (Some(h), Some(l)) => {
+                        bytes.push(h * 16 + l);
+                        i += 3;
+                    }
+                    _ => {
+                        bytes.push(b'%');
+                        i += 1;
+                    }
+                }
+            }
+            b => {
+                bytes.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Read an `application/x-www-form-urlencoded` body into fields.
+/// Anything else reads as no fields, so a malformed post fails as
+/// a missing value, never a crash.
+fn parse_form_body(ctx: &Ctx) -> HashMap<String, String> {
+    let mut fields = HashMap::new();
+    let content_type = ctx.header("content-type").unwrap_or("");
+    if !content_type.contains("application/x-www-form-urlencoded") {
+        return fields;
+    }
+    let body = String::from_utf8_lossy(ctx.body()).into_owned();
+    for pair in body.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = match pair.split_once('=') {
+            Some((k, v)) => (k, v),
+            None => (pair, ""),
+        };
+        fields.insert(form_url_decode(key), form_url_decode(value));
+    }
+    fields
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn form_decoding_handles_spaces_and_escapes() {
+        assert_eq!(form_url_decode("Hello+world"), "Hello world");
+        assert_eq!(form_url_decode("a%40b.test"), "a@b.test");
+        assert_eq!(form_url_decode("100%25"), "100%");
+        assert_eq!(form_url_decode("bad%2"), "bad%2");
+    }
 }

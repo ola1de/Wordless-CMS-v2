@@ -14,7 +14,10 @@
 //! - `zip` — ZIP reading via the `zip` crate, in-memory Cursor.
 //! - `registry` — wl_themes rows, import/activate/delete, built-in
 //!   theme refresh, active-theme loading.
-//! - `customizer` — variations + preview tokens.
+//! - `customizer` — variations + preview tokens, the v3 customizer
+//!   schema (contract 03 §5) and the schema → settings mapping.
+//! - `areas` — theme widget areas + suite variant slots
+//!   (`wordless.regions` / `wordless.suites`).
 //! - `patterns` — wp:pattern file helpers + the allowlisted literal
 //!   PHP evaluator (no PHP execution, same rule as v1). The template
 //!   renderer that *uses* these lives in `wordless-render`.
@@ -33,6 +36,7 @@
 //! `"conversion": null`; classic per-file convertibility verdicts are
 //! `partial` until the P3 analyser exists.
 
+pub mod areas;
 pub mod classic;
 pub mod customizer;
 pub mod patterns;
@@ -50,10 +54,15 @@ pub use classic::{
     analyze_classic_theme, find_template_tags, parse_style_css_header, render_classic_report,
     ClassicFileReport, ClassicReport, StyleCssHeader, TEMPLATE_TAGS,
 };
+pub use areas::{
+    theme_suite_slots, theme_widget_areas, validate_theme_areas, SuiteSlots, ThemeAreaIssue,
+    WidgetArea, KNOWN_REGIONS, KNOWN_SUITES,
+};
 pub use customizer::{
-    create_preview, delete_variation, get_preview, get_variation, resolve_variation,
-    save_variation, variation_option_key, ThemePreview, ThemeVariation, PREVIEW_OPTION,
-    PREVIEW_TTL_MS,
+    apply_schema_setting, create_preview, delete_variation, get_preview, get_variation,
+    resolve_variation, save_variation, sidebar_position_default, validate_customizer_schema,
+    variation_option_key, CustomizerIssue, ThemePreview, ThemeVariation, CUSTOMIZER_TYPES,
+    PREVIEW_OPTION, PREVIEW_TTL_MS, RESERVED_CUSTOMIZER_KEYS,
 };
 pub use patterns::{
     escape_html, evaluate_pattern_php, extract_pattern_html, find_pattern_file, kses_post,
@@ -68,6 +77,13 @@ pub use registry::{
     DEFAULT_THEME_NAME, DEFAULT_THEME_SLUG, DEFAULT_THEME_STYLE_CSS, DEFAULT_THEME_VERSION,
     CAMPUS_THEME_AUTHOR, CAMPUS_THEME_FILES, CAMPUS_THEME_JSON, CAMPUS_THEME_NAME,
     CAMPUS_THEME_SLUG, CAMPUS_THEME_STYLE_CSS, CAMPUS_THEME_VERSION,
+    JOURNAL_THEME_AUTHOR, JOURNAL_THEME_FILES, JOURNAL_THEME_JSON, JOURNAL_THEME_NAME,
+    JOURNAL_THEME_SLUG, JOURNAL_THEME_STYLE_CSS, JOURNAL_THEME_VERSION,
+    PORTFOLIO_THEME_AUTHOR, PORTFOLIO_THEME_FILES, PORTFOLIO_THEME_JSON,
+    PORTFOLIO_THEME_NAME, PORTFOLIO_THEME_SLUG, PORTFOLIO_THEME_STYLE_CSS,
+    PORTFOLIO_THEME_VERSION, BLANK_CANVAS_THEME_AUTHOR, BLANK_CANVAS_THEME_FILES,
+    BLANK_CANVAS_THEME_JSON, BLANK_CANVAS_THEME_NAME, BLANK_CANVAS_THEME_SLUG,
+    BLANK_CANVAS_THEME_STYLE_CSS, BLANK_CANVAS_THEME_VERSION,
 };
 pub use themejson::{
     generate_theme_css, generate_theme_css_with_variation, merge_theme_settings, parse_theme_json,

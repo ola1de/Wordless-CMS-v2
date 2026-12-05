@@ -65,10 +65,13 @@ self.addEventListener('fetch', function (e) {
 "#;
 
 /// The client script every public page loads (`defer`): registers
-/// the service worker, and wires search suggestions on pages that
-/// have a `#wl-search-q` box. Nothing here writes content, and a
-/// failed registration or suggestion fetch is silent — the page works
-/// exactly as before without it.
+/// the service worker, wires search suggestions on pages that have a
+/// `#wl-search-q` box, and hydrates poll placeholders
+/// (`[data-wl-poll]`, see `wordless-polls`). Nothing here writes
+/// content, and a failed registration, suggestion fetch, or poll
+/// fetch is silent — the page works exactly as before without it.
+/// A poll that cannot load (plugin inactive, poll deleted, offline)
+/// becomes a plain note, never a broken block.
 pub const CLIENT_JS: &str = r#"// WORDLESS client script (Kernel 3): service-worker registration
 // + search suggestions. No framework, no tracking.
 (function () {
@@ -90,6 +93,307 @@ pub const CLIENT_JS: &str = r#"// WORDLESS client script (Kernel 3): service-wor
       })
       .catch(function () {});
   });
+})();
+
+// Polls (Package B): hydrate every `[data-wl-poll]` placeholder.
+// Fetch the poll, show the vote form (radio for one answer,
+// checkboxes for several), post the vote without a page reload,
+// then show the results with animated bars. Results text is always
+// in the page (screen readers read the numbers); the bars are
+// decoration (`aria-hidden`). A poll that cannot load becomes a
+// plain note — the page never breaks.
+(function () {
+  var nodes = document.querySelectorAll('[data-wl-poll]');
+  if (!nodes.length || !window.fetch) return;
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function note(el, text) {
+    el.innerHTML = '<p class="wl-poll-note">' + esc(text) + '</p>';
+  }
+  function bar(pct) {
+    return '<span class="wl-poll-bar" aria-hidden="true" style="display:block;height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden"><span data-wl-bar data-wl-pct="' + pct + '" style="display:block;height:100%;width:0%;background:#1d4ed8;border-radius:4px;transition:width .6s ease"></span></span>';
+  }
+  function resultsHtml(poll) {
+    var r = poll.results;
+    var items = r.options.map(function (o) {
+      var img = o.imageUrl
+        ? ' <img src="' + esc(o.imageUrl) + '" alt="" loading="lazy" style="max-width:120px;display:block;margin:4px 0">'
+        : '';
+      return '<li style="list-style:none;margin:0 0 12px"><span>' + esc(o.label) + ' — ' + o.votes + ' vote' + (o.votes === 1 ? '' : 's') + ' (' + o.percentage.toFixed(1) + '%)</span>' + img + bar(o.percentage) + '</li>';
+    }).join('');
+    var total = r.totalBallots + (r.totalBallots === 1 ? ' person' : ' people') + ' voted';
+    if (poll.choice === 'multiple') total += ' (more than one answer each was allowed)';
+    return '<div class="wl-poll-results" aria-live="polite"><p><strong>' + esc(poll.question) + '</strong></p><ul style="margin:0;padding:0">' + items + '</ul><p class="wl-poll-note">' + esc(total) + '.</p></div>';
+  }
+  function animateBars(el) {
+    var bars = el.querySelectorAll('[data-wl-bar]');
+    Array.prototype.forEach.call(bars, function (b) {
+      var pct = parseFloat(b.getAttribute('data-wl-pct')) || 0;
+      requestAnimationFrame(function () { b.style.width = pct + '%'; });
+    });
+  }
+  function formHtml(poll) {
+    var inputType = poll.choice === 'multiple' ? 'checkbox' : 'radio';
+    var items = poll.options.map(function (o) {
+      var checked = (poll.votedOptions || []).indexOf(o.id) !== -1 ? ' checked' : '';
+      var img = o.imageUrl
+        ? ' <img src="' + esc(o.imageUrl) + '" alt="" loading="lazy" style="max-width:120px;display:block;margin:4px 0 4px 24px">'
+        : '';
+      return '<label style="display:block;margin:8px 0"><input type="' + inputType + '" name="wl-poll-' + poll.id + '" value="' + o.id + '"' + checked + '> ' + esc(o.label) + '</label>' + img;
+    }).join('');
+    var desc = poll.description ? '<p class="wl-poll-note">' + esc(poll.description) + '</p>' : '';
+    var change = poll.allowChange ? '<p class="wl-poll-note">You can change your vote later.</p>' : '';
+    return '<form class="wl-poll-form"><fieldset style="border:1px solid #d1d5db;border-radius:6px;padding:12px 16px"><legend style="font-weight:700">' + esc(poll.question) + '</legend>' + desc + items + '<button type="submit" style="margin-top:10px;padding:9px 18px;background:#1d4ed8;color:#fff;border:0;border-radius:6px;cursor:pointer">Vote</button>' + change + '<p class="wl-poll-error" role="alert" style="color:#b91c1c"></p></fieldset></form>';
+  }
+  function textButton(label) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = 'margin-top:10px;padding:9px 18px;background:#fff;color:#1d4ed8;border:1px solid #1d4ed8;border-radius:6px;cursor:pointer';
+    return b;
+  }
+  function showResults(el, poll, backLabel, onBack) {
+    el.innerHTML = resultsHtml(poll);
+    animateBars(el);
+    if (backLabel && onBack) {
+      var back = textButton(backLabel);
+      back.addEventListener('click', function () { onBack(); });
+      el.appendChild(back);
+    }
+  }
+  function showPoll(el, poll) {
+    // Voting is over: results if there are any, else a plain note.
+    if (poll.closed) {
+      if (poll.results) showResults(el, poll, null, null);
+      else note(el, 'Voting on this poll is over.');
+      return;
+    }
+    // Already voted and cannot change: results (or a plain note
+    // when this poll hides them — the vote itself is recorded).
+    if (poll.hasVoted && !poll.allowChange) {
+      if (poll.results) showResults(el, poll, null, null);
+      else note(el, 'Thanks — your vote is in.');
+      return;
+    }
+    // Already voted and may change: results first, with a way back
+    // to the form (pre-checked with the current vote).
+    if (poll.hasVoted && poll.allowChange) {
+      if (poll.results) {
+        showResults(el, poll, 'Change my vote', function () {
+          el.innerHTML = formHtml(poll);
+          wireForm(el, poll);
+        });
+      } else {
+        el.innerHTML = formHtml(poll);
+        wireForm(el, poll);
+      }
+      return;
+    }
+    // Not voted yet: the form. When this poll shows results to
+    // everyone ("always"), offer a look at them without voting.
+    el.innerHTML = formHtml(poll);
+    wireForm(el, poll);
+    if (poll.results) {
+      var see = textButton('See results');
+      see.addEventListener('click', function () {
+        showResults(el, poll, 'Back to vote', function () { showPoll(el, poll); });
+      });
+      el.appendChild(see);
+    }
+  }
+  function wireForm(el, poll) {
+    var form = el.querySelector('form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var picked = [];
+      var inputs = form.querySelectorAll('input:checked');
+      Array.prototype.forEach.call(inputs, function (i) { picked.push(Number(i.value)); });
+      if (!picked.length) {
+        var err = form.querySelector('.wl-poll-error');
+        if (err) err.textContent = 'Pick an answer first.';
+        return;
+      }
+      fetch('/api/polls/' + poll.id + '/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ options: picked }),
+      })
+        .then(function (r) {
+          if (r.status === 409 || r.status === 400) return load(el);
+          if (!r.ok) throw new Error('vote failed');
+          return r.json();
+        })
+        .then(function (j) {
+          if (!j) return;
+          var d = (j && j.data) ? j.data : j;
+          if (d && d.results) {
+            poll.results = d.results;
+            poll.hasVoted = true;
+            poll.votedOptions = picked;
+            showPoll(el, poll);
+          }
+        })
+        .catch(function () { load(el); });
+    });
+  }
+  function load(el) {
+    var id = el.getAttribute('data-poll-id');
+    if (!id) { note(el, 'This poll is not available right now.'); return; }
+    fetch('/api/polls/' + encodeURIComponent(id) + '/public')
+      .then(function (r) {
+        if (!r.ok) throw new Error('poll missing');
+        return r.json();
+      })
+      .then(function (j) {
+        var poll = (j && j.data) ? j.data : j;
+        if (!poll || !poll.options) throw new Error('bad poll');
+        showPoll(el, poll);
+      })
+      .catch(function () { note(el, 'This poll is not available right now.'); });
+  }
+  Array.prototype.forEach.call(nodes, load);
+})();
+
+// Ads (Package B, docs/v3/10-ads-contract.md §5): the server never
+// emits a third-party ad script — every slot is a labelled,
+// reserved-space container with `data-wl-ad-*` attributes, and this
+// first-party script loads the network code only when the site's
+// consent mode allows it. That keeps the 60 s anonymous page cache
+// safe: a cached page can never run tracking code before consent.
+// House ads are first-party and always show; their clicks are
+// counted only after consent in strict mode (the click route
+// decides). Everything fails silently — a blocked network or a
+// missing slot leaves the page untouched.
+(function () {
+  var meta = document.querySelector('meta[name="wl-ads-config"]');
+  if (!meta) return;
+  var cfg = {};
+  try { cfg = JSON.parse(meta.getAttribute('content') || '{}'); } catch (e) { cfg = {}; }
+  var mode = cfg.consentMode || 'off';
+  var choice = null;
+  try { choice = window.localStorage.getItem('wl_consent'); } catch (e) { choice = null; }
+  if (!choice) {
+    var m = document.cookie.match(/(?:^|; )wl_consent=([^;]*)/);
+    if (m) choice = decodeURIComponent(m[1]);
+  }
+  var granted = choice === 'granted';
+  var decided = choice === 'granted' || choice === 'declined';
+
+  function storeConsent(value) {
+    try { window.localStorage.setItem('wl_consent', value); } catch (e) {}
+    var d = new Date();
+    d.setFullYear(d.getFullYear() + 1);
+    document.cookie = 'wl_consent=' + encodeURIComponent(value)
+      + '; path=/; expires=' + d.toUTCString() + '; SameSite=Lax';
+  }
+  function showBanner() {
+    if (decided || mode === 'off') return;
+    var bar = document.createElement('div');
+    bar.setAttribute('role', 'dialog');
+    bar.setAttribute('aria-label', 'Ads on this site');
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#111827;color:#f9fafb;padding:14px 16px;font:14px/1.5 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center';
+    var text = document.createElement('span');
+    text.textContent = 'This site shows ads to help keep it running. Some ads use cookies to show you relevant ads. You can accept or decline — the site works either way.';
+    var accept = document.createElement('button');
+    accept.textContent = 'Accept ads';
+    accept.style.cssText = 'background:#f9fafb;color:#111827;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font:inherit';
+    var decline = document.createElement('button');
+    decline.textContent = 'Decline';
+    decline.style.cssText = 'background:transparent;color:#f9fafb;border:1px solid #6b7280;border-radius:6px;padding:8px 14px;cursor:pointer;font:inherit';
+    accept.addEventListener('click', function () {
+      storeConsent('granted');
+      bar.remove();
+      activateAds();
+    });
+    decline.addEventListener('click', function () {
+      storeConsent('declined');
+      bar.remove();
+    });
+    bar.appendChild(text);
+    bar.appendChild(accept);
+    bar.appendChild(decline);
+    document.body.appendChild(bar);
+  }
+  function loadScript(src) {
+    return new Promise(function (resolve) {
+      if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = resolve;
+      document.head.appendChild(s);
+    });
+  }
+  function activateAds() {
+    var slots = document.querySelectorAll('[data-wl-ad]:not([data-wl-ad-done])');
+    Array.prototype.forEach.call(slots, function (slot) {
+      var network = slot.getAttribute('data-wl-ad');
+      var tracking = network !== 'house' && network !== 'generic';
+      if (tracking && mode !== 'off' && !granted) return;
+      slot.setAttribute('data-wl-ad-done', '1');
+      if (network === 'adsense') activateAdsense(slot);
+      else if (network === 'medianet') activateMedianet(slot);
+      else if (network === 'ezoic' || network === 'adsterra' || network === 'propeller') activateScripted(slot);
+      else if (network === 'generic') activateGeneric(slot);
+    });
+    // Auto ads: one loader for the whole page, from the publisher
+    // id the owner pasted once in settings.
+    if (cfg.autoAdsClient && (mode === 'off' || granted)) {
+      loadScript('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(cfg.autoAdsClient));
+    }
+  }
+  function activateAdsense(slot) {
+    var client = slot.getAttribute('data-ad-client') || cfg.publisherId || '';
+    var ins = slot.querySelector('ins.adsbygoogle');
+    if (!ins) return;
+    if (!client) return;
+    if (!ins.getAttribute('data-ad-client')) ins.setAttribute('data-ad-client', client);
+    loadScript('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js')
+      .then(function () {
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+      });
+  }
+  function activateMedianet(slot) {
+    var cid = slot.getAttribute('data-wl-ad-medianet-cid');
+    var crid = slot.getAttribute('data-wl-ad-medianet-crid');
+    if (!cid) return;
+    var div = slot.querySelector('[data-wl-ad-medianet]');
+    if (!div) return;
+    var id = div.getAttribute('id');
+    if (!id) {
+      id = 'wl-medianet-' + (slot.getAttribute('data-wl-ad-unit') || Math.random().toString(36).slice(2));
+      div.setAttribute('id', id);
+    }
+    loadScript('https://contextual.media.net/dmedianet.js?cid=' + encodeURIComponent(cid)
+      + '&crid=' + encodeURIComponent(crid || id));
+  }
+  function activateScripted(slot) {
+    var src = slot.getAttribute('data-wl-ad-script');
+    if (!src) return;
+    loadScript(src);
+  }
+  function activateGeneric(slot) {
+    var tpl = slot.querySelector('template[data-wl-ad-code]');
+    if (!tpl) return;
+    var frag = tpl.content.cloneNode(true);
+    slot.insertBefore(frag, tpl);
+    tpl.remove();
+  }
+  // Sticky and floating slots can be closed by the reader.
+  Array.prototype.forEach.call(document.querySelectorAll('[data-wl-ad-close]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var box = btn.closest('.wl-ad--sticky, .wl-ad--floating');
+      if (box) box.remove();
+    });
+  });
+  if (mode !== 'off' && !decided) showBanner();
+  activateAds();
+  // A banner accept re-runs activation; granted consent from a
+  // previous visit activates straight away.
 })();
 "#;
 
@@ -173,5 +477,43 @@ mod tests {
         assert!(CLIENT_JS.contains("serviceWorker"));
         assert!(CLIENT_JS.contains("wl-search-q"));
         assert!(CLIENT_JS.contains("/api/search/suggest"));
+    }
+
+    #[test]
+    fn client_script_hydrates_polls_without_reload() {
+        // Poll placeholders get a vote form, a fetch POST, and
+        // animated result bars — and a plain note when the poll
+        // cannot load, never a broken block.
+        assert!(CLIENT_JS.contains("data-wl-poll"));
+        assert!(CLIENT_JS.contains("/api/polls/"));
+        assert!(CLIENT_JS.contains("/vote"));
+        assert!(CLIENT_JS.contains("data-wl-bar"));
+        assert!(CLIENT_JS.contains("This poll is not available right now."));
+        assert!(CLIENT_JS.contains("aria-live"));
+        assert!(CLIENT_JS.contains("Pick an answer first."));
+        assert!(CLIENT_JS.contains("See results"));
+        assert!(CLIENT_JS.contains("Change my vote"));
+        assert!(CLIENT_JS.contains("Voting on this poll is over."));
+        // Still small: the public-page JS budget is 50 KB.
+        assert!(CLIENT_JS.len() < 50_000, "CLIENT_JS is {} bytes", CLIENT_JS.len());
+    }
+
+    #[test]
+    fn client_script_gates_ads_behind_consent() {
+        // Slots are inert containers until this script loads the
+        // network code — and only with consent when the site asks
+        // for it. House ads and pasted generic code need no
+        // third-party script at all.
+        assert!(CLIENT_JS.contains("wl-ads-config"));
+        assert!(CLIENT_JS.contains("wl_consent"));
+        assert!(CLIENT_JS.contains("adsbygoogle"));
+        assert!(CLIENT_JS.contains("data-wl-ad"));
+        assert!(CLIENT_JS.contains("data-wl-ad-code"));
+        assert!(CLIENT_JS.contains("data-wl-ad-close"));
+        assert!(CLIENT_JS.contains("Accept ads"));
+        assert!(CLIENT_JS.contains("Decline"));
+        assert!(CLIENT_JS.contains("contextual.media.net"));
+        // Still small: the public-page JS budget is 50 KB.
+        assert!(CLIENT_JS.len() < 50_000, "CLIENT_JS is {} bytes", CLIENT_JS.len());
     }
 }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:version="2" b:layoutsVersion="3" b:defaultwidgetversion="2" b:responsive="true"
+      xmlns:b="http://www.google.com/2005/gml/b" xmlns:data="http://www.google.com/2005/gml/data"
+      xmlns:expr="http://www.google.com/2005/gml/expr">
+<head>
+<title>Variables and Conditionals</title>
+<b:skin><![CDATA[
+<Variable name="linkColor" description="Link color" type="color" default="#0F766E" value="not-a-colour"/>
+<Variable name="headerFont" description="Header font" type="font" default="Georgia, serif" value="Georgia, serif"/>
+<Variable name="contentWidth" description="Content width" type="length" default="720px" value="720px"/>
+<Variable name="showBorder" description="Show border" type="boolean" default="true" value="true"/>
+body { color: $(linkColor); width: $(contentWidth); border: $(missingVar); }
+h1 { font-family: $(headerFont); }
+]]></b:skin>
+</head>
+<body>
+<div class="outer">
+  <b:section class="main" id="main" name="Main" showaddelement="yes" maxwidgets="3">
+    <b:widget id="Blog1" type="Blog" locked="true" title="Blog Posts" pageType="main">
+      <b:includable id="main">
+        <b:if cond="data:blog.pageType == &quot;index&quot;">
+          <b:loop values="data:posts" var="post">
+            <a expr:href="data:post.url"><data:post.title/></a>
+          </b:loop>
+        </b:if>
+        <b:if cond="data:blog.pageType == &quot;item&quot;">
+          <data:post.body/>
+        </b:if>
+        <b:eval expr="data:blog.title"/>
+      </b:includable>
+    </b:widget>
+  </b:section>
+</div>
+</body>
+</html>

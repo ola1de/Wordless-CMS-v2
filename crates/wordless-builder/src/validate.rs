@@ -99,9 +99,9 @@ fn validate_element(
                     .get("elType")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
-                if child_type != "column" {
+                if child_type != "column" && child_type != "container" {
                     errors.push(format!(
-                        "{path}: a section may only contain columns, found {child_type:?} at elements[{i}]"
+                        "{path}: a section may only contain columns or containers, found {child_type:?} at elements[{i}]"
                     ));
                 }
                 validate_element(
@@ -121,9 +121,36 @@ fn validate_element(
                     .get("elType")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
-                if child_type != "widget" {
+                // A column holds widgets, an inner section, or a
+                // container (Elementor's flexbox primitive).
+                if child_type != "widget" && child_type != "section" && child_type != "container"
+                {
                     errors.push(format!(
-                        "{path}: a column may only contain widgets, found {child_type:?} at elements[{i}]"
+                        "{path}: a column may only contain widgets, sections or containers, found {child_type:?} at elements[{i}]"
+                    ));
+                }
+                validate_element(
+                    child,
+                    depth + 1,
+                    &format!("{path}.elements[{i}]"),
+                    errors,
+                    unsupported,
+                    ids,
+                    nodes,
+                );
+            }
+        }
+        "container" => {
+            // A container is the flexible holder: widgets, sections,
+            // columns and containers may all nest inside one.
+            for (i, child) in children.iter().enumerate() {
+                let child_type = child
+                    .get("elType")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !["widget", "section", "column", "container"].contains(&child_type) {
+                    errors.push(format!(
+                        "{path}: a container may only contain widgets, sections, columns or containers, found {child_type:?} at elements[{i}]"
                     ));
                 }
                 validate_element(
@@ -203,6 +230,71 @@ mod tests {
             assert!(v.unsupported.is_empty(), "{t} should be known");
             assert_eq!(v.nodes, 3);
         }
+    }
+
+    #[test]
+    fn new_parity_widgets_are_known() {
+        for t in [
+            "icon-box",
+            "accordion",
+            "toggle",
+            "testimonial",
+            "counter",
+            "social-icons",
+            "icon",
+            "image-gallery",
+            "image-carousel",
+            "star-rating",
+            "html",
+            "call-to-action",
+            "form",
+            "posts",
+            "slides",
+            "price-table",
+            "countdown",
+            "menu-anchor",
+            "poll",
+            "ad",
+        ] {
+            let v = validate_layout(&section(t)).expect("layout should be valid");
+            assert!(v.unsupported.is_empty(), "{t} should be known");
+        }
+    }
+
+    #[test]
+    fn containers_and_inner_sections_are_valid() {
+        // A container under a section, holding a widget.
+        let with_container = json!([
+            { "id": "s1", "elType": "section", "elements": [
+                { "id": "c1", "elType": "container", "elements": [
+                    { "id": "w1", "elType": "widget", "widgetType": "heading", "settings": {} }
+                ] }
+            ] }
+        ]);
+        let v = validate_layout(&with_container).expect("container layout should be valid");
+        assert_eq!(v.nodes, 3);
+        // An inner section inside a column.
+        let inner = json!([
+            { "id": "s1", "elType": "section", "elements": [
+                { "id": "c1", "elType": "column", "elements": [
+                    { "id": "s2", "elType": "section", "elements": [
+                        { "id": "c2", "elType": "column", "elements": [
+                            { "id": "w1", "elType": "widget", "widgetType": "heading", "settings": {} }
+                        ] }
+                    ] }
+                ] }
+            ] }
+        ]);
+        let v = validate_layout(&inner).expect("inner-section layout should be valid");
+        assert_eq!(v.nodes, 5);
+        // A widget directly under a section is still an error.
+        let bad = json!([
+            { "id": "s1", "elType": "section", "elements": [
+                { "id": "w1", "elType": "widget", "widgetType": "heading", "settings": {} }
+            ] }
+        ]);
+        let errs = validate_layout(&bad).unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("only contain columns or containers")));
     }
 
     #[test]

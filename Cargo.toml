@@ -78,6 +78,16 @@ members = [
     # Layouts builder (Package B): theme layouts, per-page choice,
     # plugin layout presets, header/footer builder.
     "crates/wordless-layouts",
+    # Polls (Package B): the inbuilt Poll gadget — one question,
+    # one vote per visitor, live results (main Worker only).
+    "crates/wordless-polls",
+    # Blogger XML themes (docs/v3/09-blogger-compatibility.md):
+    # import a Blogspot template as a WORDLESS theme, edit its
+    # layout Blogger-style, and export back to Blogger XML.
+    "crates/wordless-blogger",
+    # Ads (docs/v3/09-ads-contract.md): AdSense, Media.net, Ezoic,
+    # Adsterra, PropellerAds, generic code and house ads.
+    "crates/wordless-ads",
 ]
 
 [workspace.dependencies]

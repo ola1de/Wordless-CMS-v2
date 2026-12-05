@@ -13,6 +13,9 @@
 //! - `header_footer` — the Appearance header/footer builder config (§8).
 //! - `plugins` — plugin layout registration + the Campus / Storefront /
 //!   Community fallback layouts (§9).
+//! - `widgets` — the widget kinds, the Blogger-style editable layout
+//!   document (sections holding widgets), and the pure edit operations
+//!   the Layout editor uses (add / move / remove / configure).
 
 pub mod css;
 pub mod diagram;
@@ -21,6 +24,7 @@ pub mod model;
 pub mod plugins;
 pub mod regions;
 pub mod resolve;
+pub mod widgets;
 
 pub use css::{layout_css, shell_classes, undeclared_region_comment};
 pub use diagram::{diagram, LayoutDiagram};
@@ -36,3 +40,7 @@ pub use model::{
 pub use plugins::{all_fallback_layouts, fallback_layout, PluginLayoutRegistry};
 pub use regions::{flag_undeclared_regions, RegionFlag};
 pub use resolve::{resolve_layout, select_template, LayoutSource, ResolvedLayout};
+pub use widgets::{
+    settings_for, widget_catalog, LayoutDocument, WidgetEditError, WidgetInstance, WidgetKind,
+    WidgetSection, WidgetSettingDef,
+};

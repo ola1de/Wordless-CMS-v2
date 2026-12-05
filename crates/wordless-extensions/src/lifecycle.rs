@@ -628,6 +628,46 @@ mod tests {
     }
 
     #[test]
+    fn activate_polls_runs_migrations_and_gates() {
+        let db = db();
+        block_on(async {
+            // No row yet: strict gate says inactive.
+            assert!(!is_plugin_active(&db, 1, "polls").await);
+            // Approval is mandatory.
+            let err = activate(&db, 1, &first_party_manifest("polls").unwrap(), false)
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, "bad_request");
+            assert!(get_activation(&db, 1, "polls").await.unwrap().is_none());
+            // Activate: migrations run, tables exist, status active.
+            let act = activate(&db, 1, &first_party_manifest("polls").unwrap(), true)
+                .await
+                .unwrap();
+            assert_eq!(act.status, "active");
+            assert_eq!(act.migrations_applied, vec!["1.0.0".to_string()]);
+            assert!(table_exists(&db, "wl_polls_polls").await);
+            assert!(table_exists(&db, "wl_polls_options").await);
+            assert!(table_exists(&db, "wl_polls_votes").await);
+            assert!(table_exists(&db, "wl_polls_results_cache").await);
+            assert!(table_exists(&db, "wl_polls_rate_limits").await);
+            assert!(is_plugin_active(&db, 1, "polls").await);
+            // Deactivate: the gate refuses, data kept.
+            let act = deactivate(&db, 1, "polls").await.unwrap();
+            assert_eq!(act.status, "inactive");
+            let err = require_plugin_active(&db, 1, "polls", "Polls").await.unwrap_err();
+            assert_eq!(err.code, "plugin_inactive");
+            assert_eq!(err.status, 404);
+            assert!(table_exists(&db, "wl_polls_votes").await);
+            // Re-activate: back, migrations not re-run.
+            let act = activate(&db, 1, &first_party_manifest("polls").unwrap(), true)
+                .await
+                .unwrap();
+            assert_eq!(act.status, "active");
+            assert_eq!(act.migrations_applied, vec!["1.0.0".to_string()]);
+        });
+    }
+
+    #[test]
     fn deactivate_keeps_data_and_reactivation_restores() {
         let db = db();
         block_on(async {
@@ -754,7 +794,7 @@ mod tests {
     fn approval_summary_shows_everything() {
         let s = approval_summary(&market_manifest());
         assert_eq!(s.slug, "market");
-        assert_eq!(s.routes.len(), 76);
+        assert_eq!(s.routes.len(), 80);
         assert_eq!(s.tables.len(), 12);
         assert_eq!(s.templates, vec!["product".to_string()]);
         assert!(s.capabilities.iter().any(|c| c.id == "posts.read"));

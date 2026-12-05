@@ -6,6 +6,8 @@ description = "WORDLESS v2 Elementor content renderer (P3): renders _elementor_d
 
 [dependencies]
 wordless-kernel = { path = "../wordless-kernel" }
+wordless-ads = { path = "../wordless-ads" }
+wordless-polls = { path = "../wordless-polls" }
 serde_json = { workspace = true }
 
 [lints]

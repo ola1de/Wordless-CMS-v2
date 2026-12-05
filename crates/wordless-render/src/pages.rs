@@ -302,6 +302,13 @@ pub struct RenderOptions {
     /// read by the worker in `render_post_page`. `None` → the kind
     /// default layout. An invalid value is ignored at resolve time.
     pub layout_choice: Option<String>,
+    /// Theme pack: the active theme's customizer `sidebar_position`
+    /// (theme.json `settings.custom.sidebar-position`, or the saved
+    /// variation's override). The site-wide default sidebar side:
+    /// it applies only when the page has no stored sidebar choice
+    /// (a stored choice still wins, 05 §5). `None` → the layout's
+    /// own sidebar. Set by the worker from the variation + theme.
+    pub theme_sidebar_default: Option<SidebarSide>,
     /// Layouts (§8): the site's header/footer builder config
     /// (`wl_header_footer` option), loaded best-effort by the worker.
     /// `None` → the defaults (primary menu, search on, no buttons).
@@ -325,6 +332,13 @@ pub struct RenderOptions {
     /// from `wordless_extensions::first_party_template`; this crate
     /// never reads plugin files itself.
     pub plugin_fallback_template: Option<(String, String)>,
+    /// Ads (docs/v3/10-ads-contract.md §3, §5): the request's ad
+    /// context (settings + enabled units, already filtered for this
+    /// page/post), loaded best-effort by the worker. `None` → no ads
+    /// on this page (plugin inactive, or nothing configured). The
+    /// renderer only ever emits labelled, reserved-space slots and
+    /// one `<meta>` config tag — never a third-party script.
+    pub ads: Option<wordless_ads::AdsPageContext>,
 }
 
 impl std::fmt::Debug for RenderOptions {
@@ -339,6 +353,7 @@ impl std::fmt::Debug for RenderOptions {
             )
             .field("woo_client", &self.woo_client.as_ref().map(|_| "WooClient"))
             .field("layout_choice", &self.layout_choice)
+            .field("theme_sidebar_default", &self.theme_sidebar_default)
             .field("header_footer", &self.header_footer)
             .field("site_id", &self.site_id)
             .field("viewer", &self.viewer)
@@ -349,6 +364,7 @@ impl std::fmt::Debug for RenderOptions {
                     .as_ref()
                     .map(|(name, _)| name.as_str()),
             )
+            .field("ads", &self.ads.as_ref().map(|c| c.units.len()))
             .finish()
     }
 }
@@ -1363,6 +1379,94 @@ pub async fn build_analytics_snippet(db: &dyn Db, site_id: i64) -> Result<Option
     }
 }
 
+/// The rendered ads for one page, from the worker-loaded context in
+/// `opts.ads` (docs/v3/10-ads-contract.md §3). `finish_page` reads
+/// this once and places each piece: the head meta in both head
+/// paths, header/footer/sticky/floating wrapped round the body,
+/// sidebar appended to the sidebar, in-feed units injected into the
+/// post list. In-content units are injected separately in
+/// `render_single` / `render_page`, where the article HTML is at hand.
+struct PageAdsHtml {
+    head_meta: String,
+    header: String,
+    sidebar: String,
+    footer: String,
+    sticky: String,
+    floating: String,
+    in_feed: Vec<String>,
+    in_feed_every: u32,
+}
+
+fn page_ads_html(opts: &RenderOptions) -> PageAdsHtml {
+    let empty = PageAdsHtml {
+        head_meta: String::new(),
+        header: String::new(),
+        sidebar: String::new(),
+        footer: String::new(),
+        sticky: String::new(),
+        floating: String::new(),
+        in_feed: Vec::new(),
+        in_feed_every: 5,
+    };
+    let Some(ctx) = &opts.ads else {
+        return empty;
+    };
+    use wordless_ads::{render as ads_render, Placement};
+    let in_feed_units = ctx.units_for(Placement::InFeed);
+    PageAdsHtml {
+        head_meta: ads_render::head_config_meta(ctx).unwrap_or_default(),
+        header: ads_render::render_placement(ctx, Placement::Header),
+        sidebar: ads_render::render_placement(ctx, Placement::Sidebar),
+        footer: ads_render::render_placement(ctx, Placement::Footer),
+        sticky: ads_render::render_placement(ctx, Placement::Sticky),
+        floating: ads_render::render_placement(ctx, Placement::Floating),
+        in_feed: in_feed_units
+            .iter()
+            .map(|u| {
+                ads_render::render_unit_html(
+                    &wordless_ads::render::ResolvedUnit::from(*u),
+                    &ctx.settings,
+                    ctx.consent,
+                )
+            })
+            .collect(),
+        in_feed_every: in_feed_units
+            .first()
+            .and_then(|u| u.every_n)
+            .unwrap_or(ctx.settings.default_in_feed_every),
+    }
+}
+
+/// Insert in-content ad units into one article's HTML, from the
+/// request context. Units take turns after every Nth paragraph (the
+/// unit's own `after_paragraphs`, else the site default). No context
+/// or no in-content units means the HTML comes back unchanged.
+fn inject_in_content_ads(html: &str, opts: &RenderOptions) -> String {
+    let Some(ctx) = &opts.ads else {
+        return html.to_string();
+    };
+    use wordless_ads::{render as ads_render, Placement};
+    let units = ctx.units_for(Placement::InContent);
+    if units.is_empty() {
+        return html.to_string();
+    }
+    let after = units
+        .first()
+        .and_then(|u| u.after_paragraphs)
+        .unwrap_or(ctx.settings.default_in_content_after);
+    let rendered: Vec<String> = units
+        .iter()
+        .map(|u| {
+            ads_render::render_unit_html(
+                &wordless_ads::render::ResolvedUnit::from(*u),
+                &ctx.settings,
+                ctx.consent,
+            )
+        })
+        .collect();
+    ads_render::inject_in_content(html, &rendered, after)
+}
+
 /// `true` when the post carries Elementor data. P3 renders it in
 /// [`render_post_content`]; this helper is for callers that only
 /// need to know whether Elementor data exists.
@@ -1532,10 +1636,28 @@ pub fn resolve_page_layout(opts: &RenderOptions, kind: &str) -> ResolvedLayout {
         .and_then(|s| serde_json::from_str(s).ok())
         .unwrap_or(Value::Null);
     let theme_set = parse_theme_layouts(&theme_json);
-    let choice: Option<PageLayoutChoice> = opts
+    let mut choice: Option<PageLayoutChoice> = opts
         .layout_choice
         .as_deref()
         .and_then(PageLayoutChoice::parse_lenient);
+    // Theme pack: the active theme's customizer sidebar_position is
+    // the site-wide default sidebar side. It fills in only when the
+    // page has no stored sidebar choice — a stored choice still wins
+    // (05 §5). A choice with no slug applies its overrides to the
+    // kind-default layout, so this reaches every page.
+    if let Some(default) = opts.theme_sidebar_default {
+        match &mut choice {
+            Some(c) if c.sidebar.is_none() => c.sidebar = Some(default),
+            None => {
+                choice = Some(PageLayoutChoice {
+                    layout: None,
+                    sidebar: Some(default),
+                    width: None,
+                })
+            }
+            _ => {}
+        }
+    }
     // Integration pass: pass the kernel's per-plugin fallback layouts
     // (05 §9) so a plugin kind (product/course/exam/profile) resolves
     // to its fallback layout — whose template is None — instead of
@@ -1959,6 +2081,11 @@ pub(crate) async fn finish_page(
 ) -> Result<RenderedPage, WordlessError> {
     let status = fallback.status;
     let analytics = build_analytics_snippet(db, opts.site_id).await?;
+    // Ads (docs/v3/10-ads-contract.md §3): the rendered units for
+    // this page, from the worker-loaded context. Nothing configured
+    // (or plugin inactive) means empty strings — the page renders
+    // exactly as before.
+    let page_ads = page_ads_html(opts);
     // Layouts (05 §7 step 1): resolve before rendering. Resolution
     // never fails — the worst case is the kernel default for the kind.
     let resolved = resolve_page_layout(opts, ctx.kind.as_str());
@@ -2009,6 +2136,9 @@ pub(crate) async fn finish_page(
         if let Some(a) = &analytics {
             parts.push(a.clone());
         }
+        if !page_ads.head_meta.is_empty() {
+            parts.push(page_ads.head_meta.clone());
+        }
         // Kernel 3: PWA tags on every public page (manifest + SW).
         parts.push(pwa_head_tags().to_string());
         if parts.is_empty() {
@@ -2017,6 +2147,24 @@ pub(crate) async fn finish_page(
             Some(parts.join("\n"))
         }
     };
+    // Ads, in-feed: on list kinds the fallback body is the post list
+    // (`<ul class="post-list">` + pagination), so units go between
+    // its items here — before the breadcrumbs are prepended, so a
+    // breadcrumb list is never mistaken for feed items. Block themes
+    // render their own loop from `ctx.posts`, so in-feed units on a
+    // themed page need the `ad` gadget in the template instead.
+    let mut list_body = fallback.body.clone();
+    if matches!(
+        ctx.kind,
+        TemplateKind::Home | TemplateKind::Archive | TemplateKind::Search
+    ) && !page_ads.in_feed.is_empty()
+    {
+        list_body = wordless_ads::render::inject_in_feed(
+            &list_body,
+            &page_ads.in_feed,
+            page_ads.in_feed_every,
+        );
+    }
     // P10: visible breadcrumbs go at the top of the page body on both
     // render paths — the fallback layout puts them at the top of
     // <main>, and the block-theme path puts them at the top of
@@ -2025,10 +2173,19 @@ pub(crate) async fn finish_page(
     // both, which is the honest default until P11's builder owns it).
     let body_with_crumbs = match &opts.seo {
         Some(seo) if !seo.breadcrumbs_html.is_empty() => {
-            format!("{}{}", seo.breadcrumbs_html, fallback.body)
+            format!("{}{}", seo.breadcrumbs_html, list_body)
         }
-        _ => fallback.body.clone(),
+        _ => list_body,
     };
+    // Ads, header/footer/sticky/floating: wrapped round the body on
+    // both render paths (the themed path wraps the template output
+    // below). The header unit sits at the top of <main>, directly
+    // under the site header; the footer unit at the bottom of <main>,
+    // above the site footer.
+    let body_with_ads = format!(
+        "{}{}{}{}{}",
+        page_ads.header, body_with_crumbs, page_ads.footer, page_ads.sticky, page_ads.floating
+    );
     // Layouts (§7 step 2): the sidebar renders only when the resolved
     // layout declares one; the hero band renders only on list kinds
     // (single/page carry their title in the article).
@@ -2036,6 +2193,13 @@ pub(crate) async fn finish_page(
         None
     } else {
         let html = sidebar_html(db, opts.site_id, &opts.viewer).await;
+        // Ads, sidebar: the unit goes at the end of the sidebar — and
+        // a sidebar ad on its own is enough to render the sidebar.
+        let html = if page_ads.sidebar.is_empty() {
+            html
+        } else {
+            format!("{html}{}", page_ads.sidebar)
+        };
         if html.is_empty() {
             None
         } else {
@@ -2140,6 +2304,9 @@ pub(crate) async fn finish_page(
                     if let Some(a) = &analytics {
                         parts.push(a.clone());
                     }
+                    if !page_ads.head_meta.is_empty() {
+                        parts.push(page_ads.head_meta.clone());
+                    }
                     // Kernel 3: PWA tags on the themed path too.
                     parts.push(pwa_head_tags().to_string());
                     if parts.is_empty() {
@@ -2148,6 +2315,14 @@ pub(crate) async fn finish_page(
                         Some(parts.join("\n"))
                     }
                 };
+                // Ads on the themed path: the site-wide placements
+                // wrap the template output (a block theme that wants
+                // exact placement uses the `ad` gadget instead).
+                let themed_body = format!(
+                    "{}{}{}{}{}",
+                    page_ads.header, themed_body, page_ads.footer, page_ads.sticky,
+                    page_ads.floating
+                );
                 return Ok(RenderedPage {
                     status: if ctx.kind == TemplateKind::NotFound {
                         404
@@ -2173,7 +2348,7 @@ pub(crate) async fn finish_page(
                 &fallback.site_name,
                 &description,
                 &fallback.nav,
-                &body_with_crumbs,
+                &body_with_ads,
                 fallback_head.as_deref(),
                 Some(&href),
                 &resolved.layout,
@@ -2192,7 +2367,7 @@ pub(crate) async fn finish_page(
             &fallback.site_name,
             &description,
             &fallback.nav,
-            &body_with_crumbs,
+            &body_with_ads,
             fallback_head.as_deref(),
             None,
             &resolved.layout,
@@ -2429,7 +2604,11 @@ pub async fn render_single(
     } else {
         String::new()
     };
-    let post_data = to_template_post(db, site_id, post, true, opts.converter.as_deref()).await?;
+    let mut post_data = to_template_post(db, site_id, post, true, opts.converter.as_deref()).await?;
+    // Ads, in-content: units go between the article's paragraphs
+    // (docs/v3/10-ads-contract.md §3). The same injected HTML rides
+    // in `ctx.post` for block themes.
+    post_data.content_html = inject_in_content_ads(&post_data.content_html, opts);
     let share = share_links(
         &format!("{}{}", site_url(db, site_id).await?, post_data.url),
         if post.title.is_empty() {
@@ -2506,7 +2685,9 @@ pub async fn render_page(
 ) -> Result<RenderedPage, WordlessError> {
     let (site_name, site_description) = site_info(db, site_id).await?;
     let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
-    let post_data = to_template_post(db, site_id, post, false, opts.converter.as_deref()).await?;
+    let mut post_data = to_template_post(db, site_id, post, false, opts.converter.as_deref()).await?;
+    // Ads, in-content: see render_single.
+    post_data.content_html = inject_in_content_ads(&post_data.content_html, opts);
     let body = format!(
         "<article>\n<h1>{}</h1>\n{}\n</article>",
         escape_html(if post.title.is_empty() {
@@ -2988,6 +3169,170 @@ mod tests {
         });
     }
 
+    // Ads (docs/v3/10-ads-contract.md §3, §6): pages render their
+    // units in the right placements, labelled, with reserved space,
+    // and no third-party script anywhere.
+    fn ads_unit(
+        id: i64,
+        placement: wordless_ads::Placement,
+        network: wordless_ads::Network,
+        slot: &str,
+        format: wordless_ads::AdFormat,
+    ) -> wordless_ads::AdUnit {
+        wordless_ads::AdUnit {
+            id,
+            site_id: 1,
+            name: format!("Test {placement:?}"),
+            placement,
+            network,
+            slot: slot.to_string(),
+            format,
+            width: None,
+            height: None,
+            layout_key: String::new(),
+            custom_code: String::new(),
+            script_url: String::new(),
+            house_image_url: String::new(),
+            house_link_url: String::new(),
+            house_alt: String::new(),
+            after_paragraphs: None,
+            every_n: None,
+            show_on: "all".to_string(),
+            enabled: true,
+            house_clicks: 0,
+            created_at: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    fn ads_opts() -> RenderOptions {
+        use wordless_ads::{AdFormat, AdSettings, AdsPageContext, ConsentMode, ConsentState, Network, Placement};
+        let mut settings = AdSettings::default();
+        settings.adsense_publisher_id = "ca-pub-1234567890123456".to_string();
+        settings.consent_mode = ConsentMode::Off;
+        let units = vec![
+            ads_unit(1, Placement::Header, Network::Adsense, "111", AdFormat::Responsive),
+            ads_unit(2, Placement::InContent, Network::Adsense, "222", AdFormat::InArticle),
+            ads_unit(3, Placement::Footer, Network::Adsense, "333", AdFormat::Responsive),
+            ads_unit(4, Placement::Sidebar, Network::Adsense, "444", AdFormat::Responsive),
+            ads_unit(5, Placement::InFeed, Network::Adsense, "555", AdFormat::InFeed),
+        ];
+        let mut units = units;
+        // Per-unit override (site default is every 5): the in-feed
+        // unit goes after every 3rd post.
+        units[4].every_n = Some(3);
+        let mut o = RenderOptions::default();
+        o.ads = Some(AdsPageContext {
+            settings,
+            units,
+            consent: ConsentState::Unknown,
+        });
+        o
+    }
+
+    #[test]
+    fn single_post_with_ads_renders_units_in_the_right_places() {
+        let db = seeded_db();
+        block_on(async {
+            let id = db
+                .insert_post(
+                    "Six paragraphs",
+                    "<p>One</p><p>Two</p><p>Three</p><p>Four</p><p>Five</p><p>Six</p>",
+                    "",
+                    "publish",
+                    "six-paragraphs",
+                    "post",
+                    "2026-11-19T00:00:00.000Z",
+                    1,
+                )
+                .await;
+            let post = get_post_by_id(&db, 1, id).await.unwrap().unwrap();
+            let page = render_single(&db, 1, &post, &ads_opts()).await.unwrap();
+            let html = &page.html;
+            // Head: the client config meta, and nothing else ad-like.
+            assert!(html.contains("wl-ads-config"), "{html}");
+            // No inline script (ads activate through /wl-client.js),
+            // and the only script src is the client script itself.
+            assert!(!html.contains("<script>"), "{html}");
+            assert_eq!(html.matches("<script src=").count(), 1, "{html}");
+            // Every unit renders, labelled, with its slot and its
+            // reserved space — and the right unit in the right place.
+            for slot in ["111", "222", "333", "444"] {
+                assert!(html.contains(&format!("data-ad-slot=\"{slot}\"")), "{html}");
+            }
+            assert_eq!(html.matches("Advertisement").count(), 4, "{html}");
+            let header_at = html.find("data-ad-slot=\"111\"").unwrap();
+            let article_at = html.find("<article>").unwrap();
+            assert!(header_at < article_at, "header ad sits above the article");
+            let in_content_at = html.find("data-ad-slot=\"222\"").unwrap();
+            assert_eq!(html[..in_content_at].matches("</p>").count(), 3, "in-content ad after paragraph 3");
+            let footer_at = html.find("data-ad-slot=\"333\"").unwrap();
+            let article_end = html.find("</article>").unwrap();
+            assert!(footer_at > article_end, "footer ad sits below the article");
+            // The sidebar unit renders even with no sidebar widgets.
+            assert!(html.contains("data-ad-slot=\"444\""), "{html}");
+            assert!(html.contains("wl-ad--sidebar"), "{html}");
+        });
+    }
+
+    #[test]
+    fn home_with_ads_renders_in_feed_between_posts() {
+        let db = seeded_db();
+        block_on(async {
+            for i in 1..=6 {
+                db.insert_post(
+                    &format!("Post {i}"),
+                    "Body",
+                    "",
+                    "publish",
+                    &format!("post-{i}"),
+                    "post",
+                    "2026-11-19T00:00:00.000Z",
+                    1,
+                )
+                .await;
+            }
+            let page = render_home(&db, 1, 1, &ads_opts()).await.unwrap();
+            let html = &page.html;
+            // In-feed unit (slot 555) after the 3rd list item; header
+            // and footer units present; no in-content unit on a list.
+            let feed_at = html.find("data-ad-slot=\"555\"").unwrap();
+            // Count list items from the post list itself — the nav
+            // above it has <li> items of its own.
+            let list_at = html.find("<ul class=\"post-list\">").unwrap();
+
+
+            assert_eq!(html[list_at..feed_at].matches("</li>").count(), 3, "{html}");
+            assert!(html.contains("data-ad-slot=\"111\""), "{html}");
+            assert!(html.contains("data-ad-slot=\"333\""), "{html}");
+            assert!(!html.contains("data-ad-slot=\"222\""), "{html}");
+            assert!(!html.contains("<script>"), "{html}");
+            assert_eq!(html.matches("<script src=").count(), 1, "{html}");
+        });
+    }
+
+    #[test]
+    fn ads_off_renders_exactly_like_before() {
+        let db = seeded_db();
+        block_on(async {
+            db.insert_post(
+                "Plain",
+                "<p>One</p><p>Two</p><p>Three</p><p>Four</p>",
+                "",
+                "publish",
+                "plain",
+                "post",
+                "2026-11-19T00:00:00.000Z",
+                1,
+            )
+            .await;
+            let page = render_home(&db, 1, 1, &opts()).await.unwrap();
+            assert!(!page.html.contains("Advertisement"), "{}", page.html);
+            assert!(!page.html.contains("wl-ads-config"), "{}", page.html);
+            assert!(!page.html.contains("wl-ad"), "{}", page.html);
+        });
+    }
+
     #[test]
     fn not_found_page_v1_vector() {
         let db = seeded_db();
@@ -3032,10 +3377,12 @@ mod tests {
                 converter: None,
                 woo_client: None,
                 layout_choice: None,
+                theme_sidebar_default: None,
                 header_footer: None,
                 site_id: 1,
                 viewer: Viewer::anonymous(),
                 plugin_fallback_template: None,
+                ads: None,
             };
             let page = render_home(&db, 1, 1, &opts).await.unwrap();
             assert!(
@@ -3389,6 +3736,23 @@ mod tests {
         let resolved = resolve_page_layout(&opts, "page");
         assert_eq!(resolved.layout.slug, "landing");
         assert!(!resolved.warnings.is_empty());
+        // Theme pack: the theme's customizer sidebar_position is
+        // the site-wide default — it applies when the page stores no
+        // sidebar choice, and a stored choice still wins over it.
+        opts.layout_choice = None;
+        opts.theme_sidebar_default = Some(SidebarSide::Left);
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.sidebar(), SidebarSide::Left);
+        opts.layout_choice = Some(r#"{"sidebar":"right"}"#.to_string());
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.sidebar(), SidebarSide::Right);
+        opts.theme_sidebar_default = Some(SidebarSide::None);
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.sidebar(), SidebarSide::Right);
+        opts.layout_choice = None;
+        let resolved = resolve_page_layout(&opts, "page");
+        assert_eq!(resolved.layout.sidebar(), SidebarSide::None);
+        opts.theme_sidebar_default = None;
         // Garbage choice: kind default.
         opts.layout_choice = Some("not json".to_string());
         assert_eq!(resolve_page_layout(&opts, "page").layout.slug, "landing");

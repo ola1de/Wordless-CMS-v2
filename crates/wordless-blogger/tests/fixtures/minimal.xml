@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:version="2" b:layoutsVersion="3" b:defaultwidgetversion="2" b:responsive="true"
+      xmlns:b="http://www.google.com/2005/gml/b" xmlns:data="http://www.google.com/2005/gml/data"
+      xmlns:expr="http://www.google.com/2005/gml/expr">
+<head>
+<title>Minimal Blog</title>
+<b:skin><![CDATA[
+<Variable name="linkColor" description="Link color" type="color" default="#0F766E" value="#0F766E"/>
+<Variable name="bgColor" description="Background color" type="color" default="#FFFFFF" value="#FFFFFF"/>
+body { background: $(bgColor); }
+a { color: $(linkColor); }
+]]></b:skin>
+</head>
+<body>
+<b:section class="main" id="main" name="Main" showaddelement="yes">
+  <b:widget id="Blog1" type="Blog" locked="true" title="Blog Posts">
+    <b:widget-settings>
+      <b:widget-setting name="postsPerPage">5</b:widget-setting>
+    </b:widget-settings>
+    <b:includable id="main">
+      <b:loop values="data:posts" var="post">
+        <data:post.title/>
+      </b:loop>
+    </b:includable>
+  </b:widget>
+</b:section>
+<b:section class="sidebar" id="sidebar" name="Sidebar" showaddelement="yes">
+  <b:widget id="BlogSearch1" type="BlogSearch" locked="false" title="Search" />
+  <b:widget id="Label1" type="Label" locked="false" title="Labels">
+    <b:widget-settings>
+      <b:widget-setting name="display">list</b:widget-setting>
+      <b:widget-setting name="showFreqNumbers">true</b:widget-setting>
+    </b:widget-settings>
+  </b:widget>
+</b:section>
+</body>
+</html>

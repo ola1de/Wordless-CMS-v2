@@ -1137,7 +1137,19 @@ fn register_public_school_routes(router: &mut Router<Ctx>) {
                     list_courses(ctx.db.as_ref(), viewer(ctx), is_admin(ctx), "", page, per_page)
                         .await?;
                 let settings = get_settings(ctx.db.as_ref(), ctx.site_id).await?;
-                let mut body = String::from("<h1>School</h1>\n<p>All courses.</p>\n");
+                // The school home is the portal's front door: a hero
+                // with what the school is, the admissions call to
+                // action, the notice board, staff highlights, then
+                // the course list.
+                let mut body = format!(
+                    "<section class=\"school-hero\">\n<h1>{}</h1>\n<p>{}</p>\n<p>A day and boarding school: classes from JSS 1 to SSS 3, with teachers who know every student by name.</p>\n<p><a href=\"/school/admissions\">Apply for a place</a> &middot; <a href=\"/school/dashboard\">Sign in to the portal</a> &middot; <a href=\"/school/results/check\">Check a result</a></p>\n</section>\n",
+                    escape_html(&settings.site_title),
+                    escape_html(if settings.site_tagline.is_empty() {
+                        "Admissions, classes, results and fees."
+                    } else {
+                        &settings.site_tagline
+                    }),
+                );
                 // P3 Edu (Campus): the admissions banner, the notice
                 // board and the result-checker entry point live on
                 // the school home, above the course list.
@@ -1152,6 +1164,23 @@ fn register_public_school_routes(router: &mut Router<Ctx>) {
                                 "<li><strong>{}</strong> &mdash; {}</li>\n",
                                 escape_html(&n.title),
                                 escape_html(&n.body),
+                            ));
+                        }
+                        body.push_str("</ul>\n</section>\n");
+                    }
+                }
+                // Staff highlights: the people parents meet first.
+                if let Ok(staff) =
+                    wordless_school::people::list_staff(ctx.db.as_ref(), ctx.site_id).await
+                {
+                    if !staff.is_empty() {
+                        body.push_str("<section class=\"staff-highlights\">\n<h2>Meet the staff</h2>\n<ul>\n");
+                        for s in staff.iter().take(4) {
+                            body.push_str(&format!(
+                                "<li><strong>{}</strong> &mdash; {} &middot; {}</li>\n",
+                                escape_html(&s.display_name),
+                                escape_html(&s.job_title),
+                                escape_html(&s.department),
                             ));
                         }
                         body.push_str("</ul>\n</section>\n");

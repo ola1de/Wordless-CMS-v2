@@ -576,6 +576,56 @@ pub async fn list_orders(
     })
 }
 
+/// Orders for one customer, matched on the email the order was
+/// placed with (orders carry no user id — the checkout form records
+/// name + email). Used by the storefront account page
+/// (`GET /shop/account`): a signed-in customer sees only their own
+/// orders, newest first. The email is lowercased on both sides so a
+/// customer who checks out as `Ada@Example.ng` still finds the
+/// order when signed in as `ada@example.ng`.
+pub async fn list_orders_by_email(
+    db: &dyn Db,
+    email: &str,
+    page: i64,
+    per_page: i64,
+) -> Result<OrderList, WordlessError> {
+    let page = page.max(1);
+    let per_page = per_page.clamp(1, 100);
+    let offset = (page - 1) * per_page;
+    let email = email.trim().to_lowercase();
+    let total_row: Option<Row> = db
+        .prepare("SELECT COUNT(*) AS n FROM wl_orders WHERE LOWER(customer_email) = ?")
+        .bind(vec![Param::Text(email.clone())])
+        .first()
+        .await?;
+    let total = total_row.as_ref().map(|r| row_int(r, "n")).unwrap_or(0);
+    let rows = db
+        .prepare(
+            "SELECT * FROM wl_orders WHERE LOWER(customer_email) = ? \
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+        )
+        .bind(vec![
+            Param::Text(email),
+            Param::Integer(per_page),
+            Param::Integer(offset),
+        ])
+        .all::<Row>()
+        .await?;
+    let mut orders = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let id = row_text(row, "id");
+        let items = order_items(db, &id).await?;
+        orders.push(row_to_order(row, items));
+    }
+    Ok(OrderList {
+        orders,
+        total,
+        page,
+        per_page,
+        total_pages: ((total + per_page - 1) / per_page).max(1),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -717,5 +767,30 @@ mod tests {
             .unwrap()
             .is_some());
         assert!(block_on(get_order_by_reference(&db, "")).unwrap().is_none());
+    }
+
+    #[test]
+    fn lists_only_the_customers_own_orders_by_email() {
+        let db = SqliteDb::new();
+        let mine = make_pending_order(&db, 1);
+        // A second customer orders the same product.
+        let product = make_product(&db, 5);
+        let token = new_cart_token().unwrap();
+        block_on(add_to_cart(&db, &token, product.id, &json!(1))).unwrap();
+        block_on(create_order_from_cart(
+            &db,
+            &token,
+            &json!("Bola"),
+            &json!("bola@example.test"),
+        ))
+        .unwrap();
+        // Case does not matter: checkout used lowercase, sign-in may not.
+        let list = block_on(list_orders_by_email(&db, "ADA@EXAMPLE.TEST", 1, 20)).unwrap();
+        assert_eq!(list.total, 1);
+        assert_eq!(list.orders[0].id, mine.id);
+        assert_eq!(list.orders[0].customer_email, "ada@example.test");
+        let none = block_on(list_orders_by_email(&db, "nobody@example.test", 1, 20)).unwrap();
+        assert_eq!(none.total, 0);
+        assert!(none.orders.is_empty());
     }
 }

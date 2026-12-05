@@ -13,26 +13,46 @@
 //!   Elementor drag-and-drop editor is a separate JavaScript
 //!   application and is NOT included: pages are edited in Wordless's
 //!   own block editor.
-//! - Supported widgets ([`SUPPORTED_ELEMENTOR_WIDGETS`]): heading,
-//!   text-editor, image, button, spacer, divider, video, icon-list,
-//!   image-box, google-maps. Unknown widgets render nothing; their
-//!   types are collected in
-//!   [`ElementorRenderResult::unsupported`] and listed so the gap is
-//!   visible, never silent.
+//! - Supported widgets ([`SUPPORTED_ELEMENTOR_WIDGETS`]): the
+//!   original ten (heading, text-editor, image, button, spacer,
+//!   divider, video, icon-list, image-box, google-maps) plus the
+//!   P11 expansion toward Elementor parity: icon-box, accordion,
+//!   toggle, testimonial, counter, social-icons, icon,
+//!   image-gallery, image-carousel, star-rating, html,
+//!   call-to-action, form (lite, no submission handling), posts
+//!   (hand-picked grid — the renderer is pure and has no database,
+//!   so a live post feed is plugin work), slides, price-table,
+//!   countdown, menu-anchor, and the Wordless-native `poll` and
+//!   `ad` widgets. Unknown widgets render nothing; their types are
+//!   collected in [`ElementorRenderResult::unsupported`] and listed
+//!   so the gap is visible, never silent.
 //! - Icon glyphs are not rendered (Elementor icons are a Font Awesome
 //!   font Wordless does not bundle); icon-list items render as a plain
-//!   list with their text.
+//!   list with their text, and the `icon`, `icon-box` and
+//!   `social-icons` widgets render a `<span>` / link carrying a
+//!   `data-icon` / `data-network` hook (plus an `aria-label`) so a
+//!   theme can draw the glyph — the name is never invented, only the
+//!   author's chosen name is emitted.
 //! - Video embeds only allow YouTube, Vimeo and Dailymotion embeds and
 //!   self-hosted `<video>` files. Anything else renders nothing.
 //! - All text is escaped; all URLs must be http(s) or site-relative.
-//!   text-editor HTML goes through the same `strip_dangerous_html`
-//!   the block renderer uses (scripts, event handlers and
-//!   `javascript:` links removed).
+//!   text-editor and `html` widget HTML goes through the same
+//!   `strip_dangerous_html` the block renderer uses (scripts, event
+//!   handlers and `javascript:` links removed).
+//! - Style settings (`settings.style`, `settings.responsive`, set
+//!   from the builder's Style / Responsive tabs) render as an inline
+//!   style on a `data-wl-widget` wrapper plus a `<style>` block of
+//!   hover and media-query rules, prepended to the output. Only
+//!   widgets that actually carry style settings get a wrapper, so
+//!   unstyled layouts render byte-identical to before. Colour values
+//!   are allow-listed to a safe CSS charset; anything else is dropped
+//!   rather than emitted.
 //!
 //! # Public API
 //!
 //! - [`ELEMENTOR_META_KEY`] — the `wp_postmeta` key (`"_elementor_data"`).
-//! - [`SUPPORTED_ELEMENTOR_WIDGETS`] — the ten renderable widget types.
+//! - [`SUPPORTED_ELEMENTOR_WIDGETS`] — the renderable widget types
+//!   (10 original + 20 P11 additions).
 //! - [`render_elementor_data`] — render parsed `_elementor_data`
 //!   JSON (`&serde_json::Value`, expected to be an array) to an HTML
 //!   string. Non-array data renders as `""`.
@@ -63,7 +83,8 @@ use wordless_kernel::html::{escape_html, strip_dangerous_html};
 /// The `wp_postmeta` key Elementor stores its layout under (v1 `ELEMENTOR_META_KEY`).
 pub const ELEMENTOR_META_KEY: &str = "_elementor_data";
 
-/// The widgets this renderer knows how to render (v1 `SUPPORTED_ELEMENTOR_WIDGETS`).
+/// The widgets this renderer knows how to render (v1 `SUPPORTED_ELEMENTOR_WIDGETS`,
+/// expanded in P11 toward Elementor parity — see the module docs).
 pub const SUPPORTED_ELEMENTOR_WIDGETS: &[&str] = &[
     "heading",
     "text-editor",
@@ -75,6 +96,30 @@ pub const SUPPORTED_ELEMENTOR_WIDGETS: &[&str] = &[
     "icon-list",
     "image-box",
     "google-maps",
+    // P11 expansion: Elementor free parity, then Wordless-native.
+    "icon-box",
+    "accordion",
+    "toggle",
+    "testimonial",
+    "counter",
+    "social-icons",
+    "icon",
+    "image-gallery",
+    "image-carousel",
+    "star-rating",
+    "html",
+    "call-to-action",
+    "form",
+    "posts",
+    "slides",
+    "price-table",
+    "countdown",
+    "menu-anchor",
+    // Wordless-native: the Polls plugin hydrates `poll` by id and
+    // it renders a plain placeholder without one. `ad` renders for
+    // real (docs/v3/10-ads-contract.md §4) — see the render arm.
+    "poll",
+    "ad",
 ];
 
 /// P11 (Visual Builder) — the builder-native widget types, one per
@@ -458,6 +503,218 @@ fn initials(name: &str) -> String {
         out.push('?');
     }
     out
+}
+
+/// A colour (or other author-supplied CSS token) is only emitted
+/// when every character is in the safe set — hex colours, `rgb()`,
+/// and plain names pass; `;`, `{`, `}`, `<`, quotes and anything
+/// that could break out of a declaration are dropped with the whole
+/// property. Returns the trimmed value, or `None` to skip it.
+fn css_token(value: &str) -> Option<String> {
+    let v = value.trim();
+    if v.is_empty() || v.len() > 64 {
+        return None;
+    }
+    if v.chars().all(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, '#' | '%' | '(' | ')' | ',' | '.' | '_' | '-' | ' ')
+    }) {
+        Some(v.to_string())
+    } else {
+        None
+    }
+}
+
+/// Escape a value for a `"..."` CSS attribute selector
+/// (`[data-wl-widget="..."]`): backslash and double quote only.
+fn css_attr_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        if c == '\\' || c == '"' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The inline style for a widget's `settings.style` object (the
+/// builder's Style tab): text/background colour, font size/weight,
+/// margins, padding, border and shadow. Only set values are emitted;
+/// a widget with no style settings yields `""`.
+fn inline_widget_style(settings: &Value) -> String {
+    let style = as_settings(setting(settings, "style"));
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(c) = css_token(as_str(setting(style, "color"))) {
+        parts.push(format!("color:{c};"));
+    }
+    if let Some(c) = css_token(as_str(setting(style, "background"))) {
+        parts.push(format!("background-color:{c};"));
+    }
+    let font_size = as_number(setting(style, "font_size"), 0.0);
+    if font_size > 0.0 {
+        parts.push(format!("font-size:{}px;", js_num(font_size.clamp(8.0, 200.0))));
+    }
+    let weight = as_str(setting(style, "font_weight"));
+    if ["100", "300", "400", "500", "600", "700", "800", "900"].contains(&weight) {
+        parts.push(format!("font-weight:{weight};"));
+    }
+    for key in ["margin_top", "margin_bottom"] {
+        let v = as_number(setting(style, key), 0.0);
+        if v != 0.0 {
+            parts.push(format!(
+                "{}:{}px;",
+                key.replace('_', "-"),
+                js_num(v.clamp(-500.0, 1000.0))
+            ));
+        }
+    }
+    let padding = as_number(setting(style, "padding"), 0.0);
+    if padding > 0.0 {
+        parts.push(format!("padding:{}px;", js_num(padding.clamp(0.0, 200.0))));
+    }
+    let radius = as_number(setting(style, "border_radius"), 0.0);
+    if radius > 0.0 {
+        parts.push(format!("border-radius:{}px;", js_num(radius.clamp(0.0, 200.0))));
+    }
+    let border_width = as_number(setting(style, "border_width"), 0.0);
+    if border_width > 0.0 {
+        let colour = css_token(as_str(setting(style, "border_color")))
+            .map(|c| format!(" {c}"))
+            .unwrap_or_default();
+        parts.push(format!(
+            "border:{}px solid{};",
+            js_num(border_width.clamp(0.0, 20.0)),
+            colour
+        ));
+    }
+    let shadow = match as_str(setting(style, "box_shadow")) {
+        "small" => Some("0 1px 3px rgba(0,0,0,0.2)"),
+        "medium" => Some("0 4px 12px rgba(0,0,0,0.18)"),
+        "large" => Some("0 10px 30px rgba(0,0,0,0.2)"),
+        _ => None,
+    };
+    if let Some(s) = shadow {
+        parts.push(format!("box-shadow:{s};"));
+    }
+    parts.concat()
+}
+
+/// Hover + responsive (tablet ≤1024px, phone ≤767px) rules for one
+/// widget, keyed on its `data-wl-widget` id. Empty when the widget
+/// carries no hover or responsive settings, or has no id to target.
+fn widget_style_rules(id: &str, settings: &Value) -> Vec<String> {
+    if id.is_empty() {
+        return Vec::new();
+    }
+    let mut rules: Vec<String> = Vec::new();
+    let style = as_settings(setting(settings, "style"));
+    let mut hover = String::new();
+    if let Some(c) = css_token(as_str(setting(style, "hover_color"))) {
+        hover.push_str(&format!("color:{c};"));
+    }
+    if let Some(c) = css_token(as_str(setting(style, "hover_background"))) {
+        hover.push_str(&format!("background-color:{c};"));
+    }
+    if !hover.is_empty() {
+        rules.push(format!(
+            "[data-wl-widget=\"{}\"]:hover{{{hover}}}",
+            css_attr_escape(id)
+        ));
+    }
+    let responsive = as_settings(setting(settings, "responsive"));
+    for (device, max_width) in [("tablet", 1024), ("phone", 767)] {
+        let dev = as_settings(setting(responsive, device));
+        let mut decls = String::new();
+        let font_size = as_number(setting(dev, "font_size"), 0.0);
+        if font_size > 0.0 {
+            decls.push_str(&format!(
+                "font-size:{}px;",
+                js_num(font_size.clamp(8.0, 200.0))
+            ));
+        }
+        let align = as_str(setting(dev, "align"));
+        if ["left", "center", "right"].contains(&align) {
+            decls.push_str(&format!("text-align:{align};"));
+        }
+        if setting(dev, "hide").and_then(|v| v.as_bool()).unwrap_or(false) {
+            decls.push_str("display:none;");
+        }
+        if !decls.is_empty() {
+            rules.push(format!(
+                "@media (max-width:{max_width}px){{[data-wl-widget=\"{}\"]{{{decls}}}}}",
+                css_attr_escape(id)
+            ));
+        }
+    }
+    rules
+}
+
+/// True when a widget carries any style, hover or responsive setting
+/// (so it needs the `data-wl-widget` wrapper).
+fn has_widget_style(settings: &Value) -> bool {
+    if !inline_widget_style(settings).is_empty() {
+        return true;
+    }
+    let style = as_settings(setting(settings, "style"));
+    if css_token(as_str(setting(style, "hover_color"))).is_some()
+        || css_token(as_str(setting(style, "hover_background"))).is_some()
+    {
+        return true;
+    }
+    let responsive = as_settings(setting(settings, "responsive"));
+    ["tablet", "phone"].iter().any(|device| {
+        let dev = as_settings(setting(responsive, device));
+        as_number(setting(dev, "font_size"), 0.0) > 0.0
+            || ["left", "center", "right"].contains(&as_str(setting(dev, "align")))
+            || setting(dev, "hide")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+    })
+}
+
+/// One inline SVG star (Material star path), filled or outline-grey.
+/// Stars are drawn, never typed: no emoji, no `★` text glyphs.
+fn star_svg(filled: bool) -> String {
+    let fill = if filled { "#f5a623" } else { "#d4d4d4" };
+    format!(
+        "<svg class=\"elementor-star\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"{fill}\" aria-hidden=\"true\"><path d=\"M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z\"/></svg>"
+    )
+}
+
+/// An icon placeholder: a span carrying the author's icon name as a
+/// `data-icon` hook (plus `aria-label`) so a theme can draw the
+/// glyph. The glyph itself is not rendered — same honest limit as
+/// icon-list (see the module docs).
+fn icon_span(name: &str) -> String {
+    format!(
+        "<span class=\"elementor-icon\" data-icon=\"{}\" role=\"img\" aria-label=\"{} icon\"></span>",
+        escape_html(name),
+        escape_html(name)
+    )
+}
+
+/// A menu-anchor id: only letters, digits, `-` and `_` survive, so
+/// the emitted `id` can never break out of the attribute.
+fn anchor_id(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(128)
+        .collect()
+}
+
+/// A social network name clamped to the allow-list, else `"link"`.
+fn social_network(raw: &str) -> String {
+    let n = raw.trim().to_ascii_lowercase();
+    if [
+        "facebook", "x", "twitter", "instagram", "youtube", "linkedin", "tiktok", "whatsapp",
+        "telegram", "pinterest",
+    ]
+    .contains(&n.as_str())
+    {
+        n
+    } else {
+        "link".to_string()
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1084,11 +1341,522 @@ fn render_widget(widget_type: &str, settings: &Value) -> String {
                 escape_html(label)
             )
         }
+        "ad" => {
+            // Ads (docs/v3/10-ads-contract.md §4): the first-class
+            // `ad` gadget. The converter Worker is stateless (no
+            // settings, no DB), so the gadget's inline spec renders
+            // here; a `unit_id` reference falls back to that spec
+            // and resolves where the DB is available (worker-side
+            // layout rendering). Consent is unknown on this path, so
+            // tracking units render deferred — the client script
+            // activates them after consent — and the publisher id is
+            // backfilled from the page's `wl-ads-config` meta.
+            match wordless_ads::gadget::resolve_gadget_settings(settings, |_| None) {
+                Some(unit) => wordless_ads::render::render_unit_html(
+                    &unit,
+                    &wordless_ads::AdSettings::default(),
+                    wordless_ads::ConsentState::Unknown,
+                ),
+                None => String::new(),
+            }
+        }
+        // ------------------------------------------------ P11 expansion
+        // — Elementor parity widgets. Same rules as the original ten:
+        // every value escaped, every URL http(s) or site-relative,
+        // lists capped so a hostile layout cannot force an unbounded
+        // render, empty settings render nothing.
+        "icon-box" => {
+            let icon = as_str(setting(settings, "icon"));
+            let title = as_str(setting(settings, "title_text"));
+            let description = as_str(setting(settings, "description_text"));
+            if icon.is_empty() && title.is_empty() && description.is_empty() {
+                return String::new();
+            }
+            let (href, extra) = link_attrs(setting(settings, "link"));
+            let icon_html = if icon.is_empty() {
+                String::new()
+            } else {
+                icon_span(icon)
+            };
+            let inner = format!(
+                "<div class=\"elementor-icon-box\">{icon_html}<h3>{}</h3><p>{}</p></div>",
+                escape_html(title),
+                escape_html(description)
+            );
+            if href.is_empty() {
+                inner
+            } else {
+                format!("<a href=\"{}\"{}>{}</a>", escape_html(&href), extra, inner)
+            }
+        }
+        "accordion" | "toggle" => {
+            let items = as_obj_list(setting(settings, "items"), 20);
+            let panels: Vec<(String, String)> = items
+                .iter()
+                .map(|i| {
+                    let s = as_settings(Some(i));
+                    (
+                        as_str(setting(s, "title")).to_string(),
+                        as_str(setting(s, "content")).to_string(),
+                    )
+                })
+                .filter(|(t, _)| !t.is_empty())
+                .collect();
+            if panels.is_empty() {
+                return String::new();
+            }
+            let class = if widget_type == "accordion" {
+                "elementor-accordion"
+            } else {
+                "elementor-toggle"
+            };
+            let details: String = panels
+                .iter()
+                .enumerate()
+                .map(|(i, (title, content))| {
+                    let open = if i == 0 { " open" } else { "" };
+                    format!(
+                        "<details{open}><summary>{}</summary><div>{}</div></details>",
+                        escape_html(title),
+                        escape_html(content)
+                    )
+                })
+                .collect();
+            format!("<div class=\"{class}\">{details}</div>")
+        }
+        "testimonial" => {
+            let (url, alt) = image_url(settings);
+            let name = as_str(setting(settings, "name"));
+            let title = as_str(setting(settings, "title"));
+            let content = as_str(setting(settings, "content"));
+            let rating = as_number(setting(settings, "rating"), 0.0).clamp(0.0, 5.0).round() as usize;
+            if name.is_empty() && content.is_empty() {
+                return String::new();
+            }
+            let img = if url.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<img src=\"{}\" alt=\"{}\" loading=\"lazy\">",
+                    escape_html(&url),
+                    escape_html(&alt)
+                )
+            };
+            let stars: String = (0..5).map(|i| star_svg(i < rating)).collect();
+            format!(
+                "<figure class=\"elementor-testimonial\"><blockquote>{}</blockquote><figcaption>{img}<div><strong>{}</strong><span>{}</span><span class=\"elementor-star-rating\" role=\"img\" aria-label=\"Rated {rating} out of 5\">{stars}</span></div></figcaption></figure>",
+                escape_html(content),
+                escape_html(name),
+                escape_html(title)
+            )
+        }
+        "counter" => {
+            let number = as_str(setting(settings, "number"));
+            let prefix = as_str(setting(settings, "prefix"));
+            let suffix = as_str(setting(settings, "suffix"));
+            let label = as_str(setting(settings, "label"));
+            if number.is_empty() && label.is_empty() {
+                return String::new();
+            }
+            format!(
+                "<div class=\"elementor-counter\"><div class=\"elementor-counter-number\">{}{}{}</div><div class=\"elementor-counter-label\">{}</div></div>",
+                escape_html(prefix),
+                escape_html(number),
+                escape_html(suffix),
+                escape_html(label)
+            )
+        }
+        "social-icons" => {
+            let icons = as_obj_list(setting(settings, "icons"), 12);
+            let links: Vec<(String, String)> = icons
+                .iter()
+                .map(|i| {
+                    let s = as_settings(Some(i));
+                    (
+                        social_network(as_str(setting(s, "network"))),
+                        safe_url(setting(s, "url")),
+                    )
+                })
+                .filter(|(_, href)| !href.is_empty())
+                .collect();
+            if links.is_empty() {
+                return String::new();
+            }
+            let anchors: String = links
+                .iter()
+                .map(|(network, href)| {
+                    let label = {
+                        let mut c = network.chars();
+                        match c.next() {
+                            Some(f) => f.to_ascii_uppercase().to_string() + c.as_str(),
+                            None => network.clone(),
+                        }
+                    };
+                    format!(
+                        "<a class=\"elementor-social-icon elementor-social-icon--{network}\" href=\"{}\" data-network=\"{network}\" aria-label=\"{label}\">{label}</a>",
+                        escape_html(href)
+                    )
+                })
+                .collect();
+            format!("<div class=\"elementor-social-icons\">{anchors}</div>")
+        }
+        "icon" => {
+            let icon = as_str(setting(settings, "icon"));
+            if icon.is_empty() {
+                return String::new();
+            }
+            let (href, extra) = link_attrs(setting(settings, "link"));
+            let span = icon_span(icon);
+            let inner = if href.is_empty() {
+                span
+            } else {
+                format!("<a href=\"{}\"{}>{}</a>", escape_html(&href), extra, span)
+            };
+            let style = align_style(settings);
+            if style.is_empty() {
+                format!("<div class=\"elementor-widget-icon\">{inner}</div>")
+            } else {
+                format!("<div class=\"elementor-widget-icon\" style=\"{style}\">{inner}</div>")
+            }
+        }
+        "image-gallery" | "image-carousel" => {
+            let images = as_obj_list(setting(settings, "images"), 30);
+            let figures: Vec<(String, String, String)> = images
+                .iter()
+                .map(|i| {
+                    let s = as_settings(Some(i));
+                    (
+                        safe_url(setting(s, "url")),
+                        as_str(setting(s, "alt")).to_string(),
+                        as_str(setting(s, "caption")).to_string(),
+                    )
+                })
+                .filter(|(url, _, _)| !url.is_empty())
+                .collect();
+            if figures.is_empty() {
+                return String::new();
+            }
+            let items: String = figures
+                .iter()
+                .map(|(url, alt, caption)| {
+                    let cap = if caption.is_empty() {
+                        String::new()
+                    } else {
+                        format!("<figcaption>{}</figcaption>", escape_html(caption))
+                    };
+                    format!(
+                        "<figure><img src=\"{}\" alt=\"{}\" loading=\"lazy\">{cap}</figure>",
+                        escape_html(url),
+                        escape_html(alt)
+                    )
+                })
+                .collect();
+            if widget_type == "image-gallery" {
+                let columns = as_number(setting(settings, "columns"), 3.0).clamp(1.0, 6.0) as usize;
+                format!(
+                    "<div class=\"elementor-image-gallery\" style=\"grid-template-columns:repeat({columns},minmax(0,1fr))\" role=\"list\">{items}</div>"
+                )
+            } else {
+                let autoplay = setting(settings, "autoplay")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                format!(
+                    "<div class=\"elementor-image-carousel\" data-autoplay=\"{autoplay}\">{items}</div>"
+                )
+            }
+        }
+        "star-rating" => {
+            let Some(rating_value) = setting(settings, "rating") else {
+                return String::new();
+            };
+            let rating = as_number(Some(rating_value), 0.0).clamp(0.0, 5.0);
+            let filled = rating.round() as usize;
+            let stars: String = (0..5).map(|i| star_svg(i < filled)).collect();
+            format!(
+                "<div class=\"elementor-star-rating\" role=\"img\" aria-label=\"Rated {} out of 5\">{stars}<span>{} out of 5</span></div>",
+                js_num(rating),
+                js_num(rating)
+            )
+        }
+        "html" => {
+            let raw = as_str(setting(settings, "html"));
+            if raw.trim().is_empty() {
+                return String::new();
+            }
+            strip_dangerous_html(raw)
+        }
+        "call-to-action" => {
+            let (url, alt) = image_url(settings);
+            let title = as_str(setting(settings, "title"));
+            let description = as_str(setting(settings, "description"));
+            let button_text = as_str(setting(settings, "button_text"));
+            if title.is_empty() && description.is_empty() && button_text.is_empty() {
+                return String::new();
+            }
+            let (href, extra) = link_attrs(setting(settings, "link"));
+            let img = if url.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<img src=\"{}\" alt=\"{}\" loading=\"lazy\">",
+                    escape_html(&url),
+                    escape_html(&alt)
+                )
+            };
+            let btn = if button_text.is_empty() {
+                String::new()
+            } else if href.is_empty() {
+                format!(
+                    "<span class=\"elementor-button\">{}</span>",
+                    escape_html(button_text)
+                )
+            } else {
+                format!(
+                    "<a class=\"elementor-button\" href=\"{href}\"{extra}>{}</a>",
+                    escape_html(button_text)
+                )
+            };
+            format!(
+                "<div class=\"elementor-call-to-action\">{img}<h3>{}</h3><p>{}</p>{btn}</div>",
+                escape_html(title),
+                escape_html(description)
+            )
+        }
+        "form" => {
+            // Lite form: fields render, nothing is submitted anywhere
+            // by this crate — submission handling is plugin work.
+            let fields = as_obj_list(setting(settings, "fields"), 20);
+            let button_text = as_str(setting(settings, "button_text"));
+            if fields.is_empty() && button_text.is_empty() {
+                return String::new();
+            }
+            let inputs: String = fields
+                .iter()
+                .map(|f| {
+                    let s = as_settings(Some(f));
+                    let label = as_str(setting(s, "label"));
+                    let placeholder = as_str(setting(s, "placeholder"));
+                    let required = setting(s, "required")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    let req = if required { " required" } else { "" };
+                    let lab = if label.is_empty() {
+                        String::new()
+                    } else {
+                        format!("<label>{}</label>", escape_html(label))
+                    };
+                    match as_str(setting(s, "type")) {
+                        "textarea" => format!(
+                            "<div class=\"wl-field\">{lab}<textarea placeholder=\"{}\"{}></textarea></div>",
+                            escape_html(placeholder),
+                            req
+                        ),
+                        "email" | "tel" | "number" => format!(
+                            "<div class=\"wl-field\">{lab}<input type=\"{}\" placeholder=\"{}\"{}></div>",
+                            as_str(setting(s, "type")),
+                            escape_html(placeholder),
+                            req
+                        ),
+                        _ => format!(
+                            "<div class=\"wl-field\">{lab}<input type=\"text\" placeholder=\"{}\"{}></div>",
+                            escape_html(placeholder),
+                            req
+                        ),
+                    }
+                })
+                .collect();
+            let submit = if button_text.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<button type=\"submit\" class=\"elementor-button\">{}</button>",
+                    escape_html(button_text)
+                )
+            };
+            format!("<form class=\"elementor-form\" method=\"post\">{inputs}{submit}</form>")
+        }
+        "posts" => {
+            // Hand-picked grid: the renderer is pure and has no
+            // database, so a live post feed is plugin work. Authors
+            // pick the posts in the settings; an empty grid says so
+            // plainly instead of rendering nothing.
+            let posts = as_obj_list(setting(settings, "posts"), 12);
+            let columns = as_number(setting(settings, "columns"), 3.0).clamp(1.0, 6.0) as usize;
+            if posts.is_empty() {
+                return format!(
+                    "<div class=\"elementor-posts elementor-posts--empty\">Post grid — add posts in the settings, or connect the Posts feed.</div>"
+                );
+            }
+            let cards: String = posts
+                .iter()
+                .map(|p| {
+                    let s = as_settings(Some(p));
+                    let title = as_str(setting(s, "title"));
+                    let excerpt = as_str(setting(s, "excerpt"));
+                    let href = safe_url(setting(s, "url"));
+                    let img_url = safe_url(setting(s, "image"));
+                    let img = if img_url.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "<img src=\"{}\" alt=\"\" loading=\"lazy\">",
+                            escape_html(&img_url)
+                        )
+                    };
+                    let heading = if title.is_empty() {
+                        String::new()
+                    } else if href.is_empty() {
+                        format!("<h3>{}</h3>", escape_html(title))
+                    } else {
+                        format!(
+                            "<h3><a href=\"{}\">{}</a></h3>",
+                            escape_html(&href),
+                            escape_html(title)
+                        )
+                    };
+                    format!(
+                        "<article class=\"elementor-post-card\">{img}{heading}<p>{}</p></article>",
+                        escape_html(excerpt)
+                    )
+                })
+                .collect();
+            format!(
+                "<div class=\"elementor-posts\" style=\"grid-template-columns:repeat({columns},minmax(0,1fr))\" role=\"list\">{cards}</div>"
+            )
+        }
+        "slides" => {
+            let slides = as_obj_list(setting(settings, "slides"), 12);
+            let items: Vec<(String, String, String)> = slides
+                .iter()
+                .map(|s| {
+                    let st = as_settings(Some(s));
+                    (
+                        safe_url(setting(st, "image")),
+                        as_str(setting(st, "title")).to_string(),
+                        as_str(setting(st, "text")).to_string(),
+                    )
+                })
+                .filter(|(img, title, text)| !img.is_empty() || !title.is_empty() || !text.is_empty())
+                .collect();
+            if items.is_empty() {
+                return String::new();
+            }
+            let rendered: String = items
+                .iter()
+                .map(|(img, title, text)| {
+                    let image = if img.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "<img src=\"{}\" alt=\"\" loading=\"lazy\">",
+                            escape_html(img)
+                        )
+                    };
+                    format!(
+                        "<div class=\"elementor-slide\">{image}<h3>{}</h3><p>{}</p></div>",
+                        escape_html(title),
+                        escape_html(text)
+                    )
+                })
+                .collect();
+            format!("<div class=\"elementor-slides\">{rendered}</div>")
+        }
+        "price-table" => {
+            let title = as_str(setting(settings, "title"));
+            let price = as_str(setting(settings, "price"));
+            let features = as_str_list(setting(settings, "features"), 20);
+            if title.is_empty() && price.is_empty() && features.is_empty() {
+                return String::new();
+            }
+            let currency = as_str(setting(settings, "currency"));
+            let currency = if currency.is_empty() { "₦" } else { currency };
+            let period = as_str(setting(settings, "period"));
+            let button_text = as_str(setting(settings, "button_text"));
+            let (href, extra) = link_attrs(setting(settings, "link"));
+            let featured = setting(settings, "featured")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let feats: String = features
+                .iter()
+                .map(|f| format!("<li>{}</li>", escape_html(f)))
+                .collect();
+            let btn = if button_text.is_empty() {
+                String::new()
+            } else if href.is_empty() {
+                format!(
+                    "<span class=\"elementor-button\">{}</span>",
+                    escape_html(button_text)
+                )
+            } else {
+                format!(
+                    "<a class=\"elementor-button\" href=\"{href}\"{extra}>{}</a>",
+                    escape_html(button_text)
+                )
+            };
+            let class = if featured {
+                "elementor-price-table elementor-price-table--featured"
+            } else {
+                "elementor-price-table"
+            };
+            format!(
+                "<div class=\"{class}\"><h3>{}</h3><div class=\"elementor-price\">{}{}</div><div class=\"elementor-price-period\">{}</div><ul>{feats}</ul>{btn}</div>",
+                escape_html(title),
+                escape_html(currency),
+                escape_html(price),
+                escape_html(period)
+            )
+        }
+        "countdown" => {
+            let target = as_str(setting(settings, "target_date"));
+            if target.trim().is_empty() {
+                return String::new();
+            }
+            let label = as_str(setting(settings, "label"));
+            let lab = if label.is_empty() {
+                String::new()
+            } else {
+                format!("<span>{}</span>", escape_html(label))
+            };
+            format!(
+                "<div class=\"elementor-countdown\" data-target=\"{}\">Countdown to {}{lab}</div>",
+                escape_html(target.trim()),
+                escape_html(target.trim())
+            )
+        }
+        "menu-anchor" => {
+            let id = anchor_id(as_str(setting(settings, "anchor")));
+            if id.is_empty() {
+                return String::new();
+            }
+            format!("<div id=\"{id}\" class=\"elementor-menu-anchor\"></div>")
+        }
+        "poll" => {
+            // The Polls plugin hydrates `data-wl-poll` when it is
+            // active; without it the element is a plain message, never
+            // a broken vote box. The placeholder is the canonical one
+            // from `wordless-polls` — the same HTML the Writer block,
+            // the shortcode, and the public page render — so every
+            // surface hydrates the same way. Settings key is `pollId`
+            // (the Builder schema); `poll_id` is read too, for
+            // layouts stored before the key was settled.
+            let id = setting(settings, "pollId")
+                .and_then(wordless_polls::poll_id_from_value)
+                .or_else(|| setting(settings, "poll_id").and_then(wordless_polls::poll_id_from_value));
+            match id {
+                Some(id) => wordless_polls::poll_placeholder_html(id),
+                None => String::new(),
+            }
+        }
         _ => String::new(),
     }
 }
 
-fn render_element(el: &Value, unsupported: &mut Vec<String>, depth: usize) -> String {
+fn render_element(
+    el: &Value,
+    unsupported: &mut Vec<String>,
+    css_rules: &mut Vec<String>,
+    depth: usize,
+) -> String {
     if depth > 10 {
         return String::new();
     }
@@ -1106,15 +1874,37 @@ fn render_element(el: &Value, unsupported: &mut Vec<String>, depth: usize) -> St
     // unknown widget nested inside one is still recorded).
     let child_html: String = children
         .iter()
-        .map(|c| render_element(c, unsupported, depth + 1))
+        .map(|c| render_element(c, unsupported, css_rules, depth + 1))
         .collect();
     match as_str(el.get("elType")) {
         "section" => format!("<section class=\"elementor-section\">{child_html}</section>"),
         "column" => format!("<div class=\"elementor-column\">{child_html}</div>"),
+        // P11: Elementor containers (the flexbox layout primitive)
+        // render as a plain div; widgets, sections and columns may
+        // nest inside one.
+        "container" => format!("<div class=\"elementor-container\">{child_html}</div>"),
         "widget" => {
             let widget_type = as_str(el.get("widgetType"));
             if is_supported_widget(widget_type) {
-                render_widget(widget_type, settings)
+                let inner = render_widget(widget_type, settings);
+                if inner.is_empty() || !has_widget_style(settings) {
+                    return inner;
+                }
+                // Style settings (Style / Responsive tabs): an inline
+                // style plus hover/media-query rules on a
+                // `data-wl-widget` wrapper. Unstyled widgets render
+                // exactly as before — no wrapper, no rules.
+                let id = as_str(el.get("id"));
+                css_rules.extend(widget_style_rules(id, settings));
+                let inline = inline_widget_style(settings);
+                if inline.is_empty() {
+                    format!("<div data-wl-widget=\"{}\">{inner}</div>", escape_html(id))
+                } else {
+                    format!(
+                        "<div data-wl-widget=\"{}\" style=\"{inline}\">{inner}</div>",
+                        escape_html(id)
+                    )
+                }
             } else {
                 if !widget_type.is_empty() && !unsupported.iter().any(|u| u == widget_type) {
                     unsupported.push(widget_type.to_string());
@@ -1139,16 +1929,24 @@ pub fn render_elementor_data(data: &Value) -> String {
 /// seen but not rendered (v1 `renderElementorData` in full).
 pub fn render_elementor_data_detailed(data: &Value) -> ElementorRenderResult {
     let mut unsupported: Vec<String> = Vec::new();
+    let mut css_rules: Vec<String> = Vec::new();
     let Some(arr) = data.as_array() else {
         return ElementorRenderResult {
             html: String::new(),
             unsupported,
         };
     };
-    let html: String = arr
+    let body: String = arr
         .iter()
-        .map(|el| render_element(el, &mut unsupported, 0))
+        .map(|el| render_element(el, &mut unsupported, &mut css_rules, 0))
         .collect();
+    // Hover + responsive rules from styled widgets, one <style>
+    // block up front. Nothing is emitted for unstyled layouts.
+    let html = if css_rules.is_empty() {
+        body
+    } else {
+        format!("<style>{}</style>{body}", css_rules.join(""))
+    };
     ElementorRenderResult { html, unsupported }
 }
 
@@ -1316,20 +2114,113 @@ mod tests {
     fn supports_the_documented_widget_list() {
         let mut got = SUPPORTED_ELEMENTOR_WIDGETS.to_vec();
         got.sort_unstable();
+        // 10 original + 20 P11 additions (the module docs list them);
+        // a new widget updates this list deliberately, not silently.
         let mut expected = vec![
+            "accordion",
+            "ad",
             "button",
+            "call-to-action",
+            "countdown",
+            "counter",
             "divider",
+            "form",
             "google-maps",
             "heading",
+            "html",
+            "icon",
+            "icon-box",
             "icon-list",
             "image",
             "image-box",
+            "image-carousel",
+            "image-gallery",
+            "menu-anchor",
+            "poll",
+            "posts",
+            "price-table",
+            "slides",
+            "social-icons",
             "spacer",
+            "star-rating",
+            "testimonial",
             "text-editor",
+            "toggle",
             "video",
         ];
         expected.sort_unstable();
         assert_eq!(got, expected);
+    }
+
+    #[test]
+    fn poll_widget_renders_the_canonical_placeholder() {
+        // The Polls plugin hydrates `data-wl-poll` from the Polls
+        // API; the renderer only emits the canonical placeholder
+        // (same HTML as the Writer block and the shortcode), so a
+        // Builder poll hydrates exactly like any other poll.
+        let data = json!([
+            { "id": "p", "elType": "widget", "widgetType": "poll", "settings": { "pollId": "12" } },
+        ]);
+        let result = render_elementor_data_detailed(&data);
+        assert!(result.unsupported.is_empty(), "{:?}", result.unsupported);
+        assert!(result.html.contains("data-wl-poll"), "{}", result.html);
+        assert!(result.html.contains("data-poll-id=\"12\""), "{}", result.html);
+        assert!(!result.html.contains("<script"));
+        // Numeric ids and the legacy `poll_id` key render too.
+        let num = render_elementor_data(&json!([
+            { "id": "p", "elType": "widget", "widgetType": "poll", "settings": { "pollId": 7 } },
+        ]));
+        assert!(num.contains("data-poll-id=\"7\""), "{num}");
+        let legacy = render_elementor_data(&json!([
+            { "id": "p", "elType": "widget", "widgetType": "poll", "settings": { "poll_id": "9" } },
+        ]));
+        assert!(legacy.contains("data-poll-id=\"9\""), "{legacy}");
+        // No id at all renders nothing (and is not "unsupported" —
+        // the type is known, the settings are just empty).
+        let empty = render_elementor_data_detailed(&json!([
+            { "id": "p", "elType": "widget", "widgetType": "poll", "settings": {} },
+        ]));
+        assert_eq!(empty.html, "");
+        assert!(empty.unsupported.is_empty());
+        let bad = render_elementor_data(&json!([
+            { "id": "p", "elType": "widget", "widgetType": "poll", "settings": { "pollId": "abc" } },
+        ]));
+        assert_eq!(bad, "");
+    }
+
+    #[test]
+    fn ad_widget_renders_a_labelled_deferred_slot() {
+        // Docs/v3/10-ads-contract.md §4: the `ad` gadget renders a
+        // real slot from its inline spec. The converter has no
+        // settings and no consent state, so the AdSense slot renders
+        // deferred with no client id — the client script backfills
+        // it from the page meta and activates after consent.
+        let data = json!([
+            { "id": "a", "elType": "widget", "widgetType": "ad", "settings": { "network": "adsense", "slot": "1234567890", "format": "responsive", "placement": "sidebar" } },
+        ]);
+        let result = render_elementor_data_detailed(&data);
+        assert!(result.unsupported.is_empty(), "{:?}", result.unsupported);
+        assert!(result.html.contains("Advertisement"));
+        assert!(result.html.contains("data-ad-slot=\"1234567890\""));
+        assert!(result.html.contains("data-wl-ad-deferred=\"1\""));
+        assert!(!result.html.contains("data-ad-client="));
+        assert!(!result.html.contains("<script"));
+        // No spec at all renders nothing (and is not "unsupported" —
+        // the type is known, the settings are just empty).
+        let empty = json!([
+            { "id": "b", "elType": "widget", "widgetType": "ad", "settings": {} },
+        ]);
+        let result = render_elementor_data_detailed(&empty);
+        assert_eq!(result.html, "");
+        assert!(result.unsupported.is_empty());
+        // A house-ad gadget renders live with its banner.
+        let house = json!([
+            { "id": "c", "elType": "widget", "widgetType": "ad", "settings": { "network": "house", "house_image_url": "https://example.test/banner.png", "house_link_url": "/courses", "house_alt": "Courses" } },
+        ]);
+        let html = render_elementor_data(&house);
+        assert!(html.contains("https://example.test/banner.png"));
+        assert!(html.contains("rel=\"sponsored\""));
+        assert!(!html.contains("data-wl-ad-deferred"));
     }
 
     // P11 — the builder-native element widgets: one test per type
@@ -1492,10 +2383,11 @@ mod tests {
             .chain(WORDLESS_ELEMENT_WIDGETS.iter())
             .copied()
             .collect();
-        assert_eq!(all.len(), 29);
+        // 30 Elementor widgets + 19 builder-native element widgets.
+        assert_eq!(all.len(), 49);
         all.sort_unstable();
         all.dedup();
-        assert_eq!(all.len(), 29);
+        assert_eq!(all.len(), 49);
     }
 
     #[test]
@@ -1600,5 +2492,334 @@ mod tests {
         assert!(html.contains("rel=\"nofollow\">Docs</a>"));
         assert!(!html.contains("target=\"_blank\" rel=\"nofollow\">Docs"));
         assert!(html.contains("target=\"_blank\" rel=\"noopener nofollow\""));
+    }
+
+    // P11 expansion — one render case per new widget type, plus the
+    // empty/escape rules and the style/container behaviour.
+    #[test]
+    fn new_parity_widgets_render() {
+        let cases: Vec<(&str, Value, &str)> = vec![
+            (
+                "icon-box",
+                json!({ "icon": "star", "title_text": "Fast", "description_text": "Very fast", "link": { "url": "https://example.test/fast" } }),
+                "elementor-icon-box",
+            ),
+            (
+                "accordion",
+                json!({ "items": [{ "title": "Q1", "content": "A1" }, { "title": "Q2", "content": "A2" }] }),
+                "<details open><summary>Q1</summary>",
+            ),
+            (
+                "toggle",
+                json!({ "items": [{ "title": "T1", "content": "C1" }] }),
+                "elementor-toggle",
+            ),
+            (
+                "testimonial",
+                json!({ "name": "Ada Lovelace", "title": "Author", "content": "Loved it", "rating": 5 }),
+                "elementor-testimonial",
+            ),
+            (
+                "counter",
+                json!({ "number": "1,204", "suffix": "+", "label": "Readers" }),
+                "elementor-counter-number",
+            ),
+            (
+                "social-icons",
+                json!({ "icons": [{ "network": "facebook", "url": "https://facebook.com/example" }] }),
+                "data-network=\"facebook\"",
+            ),
+            (
+                "icon",
+                json!({ "icon": "star", "align": "center" }),
+                "data-icon=\"star\"",
+            ),
+            (
+                "image-gallery",
+                json!({ "images": [{ "url": "https://example.test/a.jpg", "alt": "A" }], "columns": 2 }),
+                "elementor-image-gallery",
+            ),
+            (
+                "image-carousel",
+                json!({ "images": [{ "url": "https://example.test/a.jpg", "alt": "A" }], "autoplay": true }),
+                "data-autoplay=\"true\"",
+            ),
+            (
+                "star-rating",
+                json!({ "rating": 4 }),
+                "aria-label=\"Rated 4 out of 5\"",
+            ),
+            (
+                "html",
+                json!({ "html": "<p>Raw <strong>HTML</strong></p>" }),
+                "<p>Raw <strong>HTML</strong></p>",
+            ),
+            (
+                "call-to-action",
+                json!({ "title": "Join us", "description": "Today", "button_text": "Sign up", "link": { "url": "https://example.test/join" } }),
+                "elementor-call-to-action",
+            ),
+            (
+                "form",
+                json!({ "fields": [{ "label": "Email", "type": "email", "placeholder": "you@example.test", "required": true }], "button_text": "Send" }),
+                "type=\"email\" placeholder=\"you@example.test\" required",
+            ),
+            (
+                "posts",
+                json!({ "posts": [{ "title": "Hello", "excerpt": "First post", "url": "/hello" }], "columns": 2 }),
+                "elementor-post-card",
+            ),
+            (
+                "slides",
+                json!({ "slides": [{ "image": "https://example.test/s.jpg", "title": "Slide one", "text": "Hello" }] }),
+                "elementor-slide",
+            ),
+            (
+                "price-table",
+                json!({ "title": "Starter", "price": "5000", "currency": "₦", "period": "/month", "features": ["One site", "Email support"], "button_text": "Choose", "featured": true }),
+                "elementor-price-table--featured",
+            ),
+            (
+                "countdown",
+                json!({ "target_date": "2026-12-25", "label": "Christmas" }),
+                "data-target=\"2026-12-25\"",
+            ),
+            (
+                "menu-anchor",
+                json!({ "anchor": "pricing" }),
+                "id=\"pricing\" class=\"elementor-menu-anchor\"",
+            ),
+        ];
+        assert_eq!(cases.len(), 18);
+        for (widget_type, settings, needle) in cases {
+            assert!(
+                is_supported_widget(widget_type),
+                "{widget_type} must be in the supported list"
+            );
+            let html = render_widget(widget_type, &settings);
+            assert!(
+                html.contains(needle),
+                "{widget_type} should render {needle:?}, got {html:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn new_parity_widgets_escape_and_empty() {
+        // Script in a setting never reaches the page unescaped; a
+        // javascript: link is never emitted.
+        let html = render_widget(
+            "icon-box",
+            &json!({ "icon": "star", "title_text": "<script>alert(1)</script>" }),
+        );
+        assert!(!html.contains("<script>"));
+        assert!(html.contains("&lt;script&gt;"));
+        let html = render_widget(
+            "call-to-action",
+            &json!({ "title": "Go", "button_text": "Go", "link": { "url": "javascript:alert(1)" } }),
+        );
+        assert!(!html.contains("javascript:"));
+        let html = render_widget(
+            "html",
+            &json!({ "html": "<p onclick=\"evil()\">Safe</p><script>bad()</script>" }),
+        );
+        assert!(html.contains("<p>Safe</p>"));
+        assert!(!html.contains("<script>"));
+        assert!(!html.contains("onclick"));
+        // Menu anchors keep only id-safe characters.
+        let html = render_widget("menu-anchor", &json!({ "anchor": "my section!" }));
+        assert!(html.contains("id=\"mysection\""));
+        // Empty settings render nothing — except `posts`, whose empty
+        // state is a plain placeholder (see its render arm).
+        for widget_type in [
+            "icon-box",
+            "accordion",
+            "toggle",
+            "testimonial",
+            "counter",
+            "social-icons",
+            "icon",
+            "image-gallery",
+            "image-carousel",
+            "star-rating",
+            "html",
+            "call-to-action",
+            "form",
+            "slides",
+            "price-table",
+            "countdown",
+            "menu-anchor",
+        ] {
+            let html = render_widget(widget_type, &json!({}));
+            assert!(
+                html.is_empty(),
+                "{widget_type} with empty settings should render nothing, got {html:?}"
+            );
+        }
+        let html = render_widget("posts", &json!({}));
+        assert!(html.contains("elementor-posts--empty"));
+    }
+
+    #[test]
+    fn poll_and_ad_widgets_render() {
+        // Poll: the canonical placeholder from wordless-polls (the
+        // Polls plugin hydrates it); no id renders nothing.
+        let html = render_widget("poll", &json!({ "pollId": "12" }));
+        assert!(html.contains("data-poll-id=\"12\""));
+        assert!(html.contains("data-wl-poll"));
+        assert!(render_widget("poll", &json!({})).is_empty());
+        assert!(render_widget("poll", &json!({ "poll_id": "not-a-number" })).is_empty());
+        // Ad: the canonical unit render from wordless-ads (the Ads
+        // feature owns the schema and the render). A gadget with
+        // nothing to show renders nothing.
+        assert!(render_widget("ad", &json!({})).is_empty());
+        let html = render_widget(
+            "ad",
+            &json!({ "network": "adsense", "slot": "123456", "format": "responsive" }),
+        );
+        assert!(html.contains("data-wl-ad-network=\"adsense\""));
+        assert!(html.contains("data-wl-ad-slot=\"123456\""));
+        assert!(html.contains("wl-ad-label"));
+        // A house ad renders its image; a fixed unit honours width
+        // and height in the reserved space.
+        let html = render_widget(
+            "ad",
+            &json!({ "network": "house", "house_image_url": "https://example.test/ad.jpg", "house_alt": "Sale", "house_link_url": "https://example.test/sale" }),
+        );
+        assert!(html.contains("src=\"https://example.test/ad.jpg\""));
+        assert!(html.contains("rel=\"sponsored\""));
+        let html = render_widget(
+            "ad",
+            &json!({ "network": "adsense", "slot": "9", "format": "fixed", "width": 300, "height": 250 }),
+        );
+        assert!(html.contains("width:300px;max-width:100%;min-height:250px"));
+        // Pasted ad code rides inert in a <template> — it cannot run
+        // from the render — and no network script is ever emitted.
+        let html = render_widget(
+            "ad",
+            &json!({ "network": "adsense", "slot": "1", "custom_code": "<b>code</b>" }),
+        );
+        assert!(!html.contains("<script>"));
+        let html = render_widget(
+            "ad",
+            &json!({ "network": "generic", "custom_code": "<b>house code</b>" }),
+        );
+        assert!(html.contains("<template data-wl-ad-code>"));
+        assert!(html.contains("<b>house code</b>"));
+    }
+
+    #[test]
+    fn style_settings_wrap_widget_and_emit_rules() {
+        // An unstyled widget renders exactly as before: no wrapper,
+        // no <style> block.
+        let plain = render_elementor_data_detailed(&json!([
+            { "id": "w1", "elType": "widget", "widgetType": "heading", "settings": { "title": "Plain" } }
+        ]));
+        assert!(!plain.html.contains("data-wl-widget"));
+        assert!(!plain.html.contains("<style>"));
+        assert!(plain.html.contains("<h2>Plain</h2>"));
+        // A styled widget gets the wrapper with the inline style, and
+        // hover + responsive rules land in one <style> block up front.
+        let styled = render_elementor_data_detailed(&json!([
+            { "id": "w2", "elType": "widget", "widgetType": "heading", "settings": {
+                "title": "Styled",
+                "style": { "color": "#123456", "font_size": 28, "margin_top": 10, "hover_color": "#654321" },
+                "responsive": { "tablet": { "font_size": 22 }, "phone": { "hide": true } }
+            } }
+        ]));
+        assert!(styled.html.contains(
+            "<div data-wl-widget=\"w2\" style=\"color:#123456;font-size:28px;margin-top:10px;\">"
+        ));
+        assert!(styled
+            .html
+            .contains("[data-wl-widget=\"w2\"]:hover{color:#654321;}"));
+        assert!(styled.html.contains(
+            "@media (max-width:1024px){[data-wl-widget=\"w2\"]{font-size:22px;}}"
+        ));
+        assert!(styled.html.contains(
+            "@media (max-width:767px){[data-wl-widget=\"w2\"]{display:none;}}"
+        ));
+        assert!(styled.html.starts_with("<style>"));
+        assert!(styled.unsupported.is_empty());
+    }
+
+    #[test]
+    fn style_values_are_sanitised() {
+        // A colour that tries to break out of its declaration is
+        // dropped with the whole property; the rest still renders.
+        let styled = render_elementor_data_detailed(&json!([
+            { "id": "w3", "elType": "widget", "widgetType": "heading", "settings": {
+                "title": "Sneaky",
+                "style": { "color": "#000;position:absolute", "background": "#ffffff" }
+            } }
+        ]));
+        assert!(!styled.html.contains("position:absolute"));
+        assert!(styled.html.contains("background-color:#ffffff;"));
+    }
+
+    #[test]
+    fn containers_and_inner_sections_render() {
+        // An Elementor container renders its widgets; an inner
+        // section (a section inside a column) renders too.
+        let data = json!([
+            { "id": "s1", "elType": "section", "elements": [
+                { "id": "c1", "elType": "container", "elements": [
+                    { "id": "w1", "elType": "widget", "widgetType": "heading", "settings": { "title": "In a container" } }
+                ] },
+                { "id": "col1", "elType": "column", "elements": [
+                    { "id": "s2", "elType": "section", "elements": [
+                        { "id": "col2", "elType": "column", "elements": [
+                            { "id": "w2", "elType": "widget", "widgetType": "heading", "settings": { "title": "Inner section" } }
+                        ] }
+                    ] }
+                ] }
+            ] }
+        ]);
+        let result = render_elementor_data_detailed(&data);
+        assert!(result.html.contains("<div class=\"elementor-container\">"));
+        assert!(result.html.contains("In a container"));
+        assert!(result.html.contains("Inner section"));
+        assert!(result.unsupported.is_empty());
+    }
+
+    #[test]
+    fn golden_builder_widgets_fixture_renders() {
+        // The golden fixture (tests/golden/fixtures/builder-widgets.json)
+        // exercises every new widget, a styled widget, and a container
+        // through the real renderer: nothing unsupported, every widget
+        // leaves its mark.
+        let raw = include_str!("../../../tests/golden/fixtures/builder-widgets.json");
+        let fixture: Value = serde_json::from_str(raw).expect("fixture must be valid JSON");
+        let data = &fixture["layout"];
+        let result = render_elementor_data_detailed(data);
+        assert!(result.unsupported.is_empty(), "unsupported: {:?}", result.unsupported);
+        for needle in [
+            "elementor-icon-box",
+            "elementor-accordion",
+            "elementor-toggle",
+            "elementor-testimonial",
+            "elementor-counter",
+            "elementor-social-icons",
+            "data-icon=\"star\"",
+            "elementor-image-gallery",
+            "elementor-image-carousel",
+            "elementor-star-rating",
+            "elementor-call-to-action",
+            "elementor-form",
+            "elementor-post-card",
+            "elementor-slide",
+            "elementor-price-table",
+            "elementor-countdown",
+            "elementor-menu-anchor",
+            "data-poll-id=\"12\"",
+            "data-wl-ad-slot=\"123456\"",
+            "elementor-container",
+            "data-wl-widget=",
+        ] {
+            assert!(
+                result.html.contains(needle),
+                "fixture render should contain {needle:?}"
+            );
+        }
     }
 }
