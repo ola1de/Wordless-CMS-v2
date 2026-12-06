@@ -1393,6 +1393,33 @@ fn p3_fee_verify_refuses_amount_mismatch_and_real_providers() {
 }
 
 #[test]
+fn p3_fee_back_to_back_payments_mint_distinct_references() {
+    // Regression: the reference used to be a hash of (student, schedule,
+    // wall-clock ms) only, so two payments minted in the same millisecond
+    // for the same student and schedule collided on the UNIQUE reference
+    // (409 `reference_taken`) — a timing-dependent flake that failed CI
+    // run #27. Mint 50 in a tight loop: every reference must be distinct.
+    let db = setup();
+    let arm_id = p3_arm(&db);
+    let student_id = p3_student(&db, arm_id);
+    let schedule = block_on(fees::create_fee_schedule(
+        &db, 1, "First Term Fees", Some(arm_id), 25_000_00, SESSION, TERM, None,
+    ))
+    .unwrap();
+    let mut references = Vec::new();
+    for _ in 0..50 {
+        let payment =
+            block_on(fees::create_fee_payment(&db, 1, student_id, schedule.id, "mock"))
+                .unwrap();
+        assert!(payment.reference.starts_with("WLF-"));
+        references.push(payment.reference);
+    }
+    references.sort();
+    references.dedup();
+    assert_eq!(references.len(), 50, "minted references must all be distinct");
+}
+
+#[test]
 fn p3_fee_paystack_webhook_needs_a_valid_signature_and_amount() {
     use hmac::{Hmac, Mac};
     use sha2::Sha512;

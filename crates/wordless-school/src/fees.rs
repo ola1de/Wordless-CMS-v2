@@ -32,6 +32,8 @@
 //! by the worker (same pattern as certificates — no PDF library
 //! in the Worker).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use sha2::{Digest, Sha256};
 use wordless_commerce::payments::{verify_webhook, PaymentSecrets};
 use wordless_db::row::{row_int, row_opt_text, row_text};
@@ -48,6 +50,33 @@ fn sha_hex(input: &str, take: usize) -> String {
         .take(take)
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// Process-wide sequence mixed into every minted payment reference.
+///
+/// The reference used to be a hash of (student, schedule, wall-clock ms)
+/// only, so two payments created in the same millisecond for the same
+/// student and schedule minted the *identical* reference and the second
+/// INSERT hit the UNIQUE constraint (409 `reference_taken`). That is a
+/// real production race, not just a test flake — and it gets more likely
+/// on faster machines. The counter makes two mints in one process never
+/// share an input; the retry in `create_fee_payment` covers the residual
+/// cross-process case.
+static PAYMENT_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn mint_fee_reference(student_id: i64, fee_schedule_id: i64) -> String {
+    let seq = PAYMENT_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!(
+        "WLF-{}",
+        sha_hex(
+            &format!(
+                "wl-fee|{student_id}|{fee_schedule_id}|{}|{}|{seq}",
+                now_ms(),
+                now_iso()
+            ),
+            6
+        )
+    )
 }
 
 fn row_to_schedule(row: &wordless_db::Row) -> FeeSchedule {
@@ -323,36 +352,52 @@ pub async fn create_fee_payment(
         return Err(conflict("That fee is already paid in full.", "fee_already_paid"));
     }
     let now = now_iso();
-    let reference = format!(
-        "WLF-{}",
-        sha_hex(
-            &format!("wl-fee|{student_id}|{fee_schedule_id}|{}|{}", now_ms(), now),
-            6
+    // Mint-and-insert with a retry: `reference` is UNIQUE, and two mints
+    // in the same millisecond (same process) can no longer collide thanks
+    // to the sequence in `mint_fee_reference`, but a second process could
+    // still theoretically mint the same value — retry with a fresh
+    // reference instead of surfacing a 409 to the payer.
+    let mut last_unique_err: Option<WordlessError> = None;
+    let mut inserted_id: Option<i64> = None;
+    for _ in 0..5 {
+        let reference = mint_fee_reference(student_id, fee_schedule_id);
+        match exec_run(
+            db,
+            "INSERT INTO wl_edu_fee_payments (site_id, student_id, fee_schedule_id, reference, provider, amount_kobo, status, created_at) \
+             VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)",
+            &[
+                Param::Integer(site_id),
+                Param::Integer(student_id),
+                Param::Integer(fee_schedule_id),
+                Param::Text(reference),
+                Param::Text(provider.to_string()),
+                Param::Integer(schedule.amount_kobo),
+                Param::Text(now.clone()),
+            ],
         )
-    );
-    let meta = exec_run(
-        db,
-        "INSERT INTO wl_edu_fee_payments (site_id, student_id, fee_schedule_id, reference, provider, amount_kobo, status, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)",
-        &[
-            Param::Integer(site_id),
-            Param::Integer(student_id),
-            Param::Integer(fee_schedule_id),
-            Param::Text(reference),
-            Param::Text(provider.to_string()),
-            Param::Integer(schedule.amount_kobo),
-            Param::Text(now),
-        ],
-    )
-    .await
-    .map_err(|e| {
-        if e.to_string().contains("UNIQUE") {
-            conflict("Payment reference collision — try again.", "reference_taken")
-        } else {
-            WordlessError::from(e)
+        .await
+        {
+            Ok(meta) => {
+                inserted_id = meta.last_row_id;
+                break;
+            }
+            Err(e) if e.to_string().contains("UNIQUE") => {
+                last_unique_err = Some(conflict(
+                    "Payment reference collision — try again.",
+                    "reference_taken",
+                ));
+            }
+            Err(e) => return Err(WordlessError::from(e)),
         }
-    })?;
-    let id = meta.last_row_id.unwrap_or(0);
+    }
+    let id = match inserted_id {
+        Some(id) => id,
+        None => {
+            return Err(last_unique_err.unwrap_or_else(|| {
+                conflict("Payment reference collision — try again.", "reference_taken")
+            }))
+        }
+    };
     get_fee_payment(db, id).await?.ok_or_else(|| not_found("Payment not found."))
 }
 
