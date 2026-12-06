@@ -746,7 +746,7 @@ pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
 /// `docs/v3/11-azuranook-replica.md`.
 pub const AZURANOOK_THEME_SLUG: &str = "azuranook";
 pub const AZURANOOK_THEME_NAME: &str = "Azuranook";
-pub const AZURANOOK_THEME_VERSION: &str = "0.3.2";
+pub const AZURANOOK_THEME_VERSION: &str = "0.3.4";
 pub const AZURANOOK_THEME_AUTHOR: &str = "Wordless";
 pub const AZURANOOK_THEME_JSON: &str =
     include_str!("../../../themes/azuranook/theme.json");
@@ -754,8 +754,8 @@ pub const AZURANOOK_THEME_JSON: &str =
 /// the round-2 layers that must load after it, concatenated in
 /// order — dark mode (`dark.css`), search (`search.css`),
 /// stories (`stories.css`). One request, cache-busted by the
-/// theme version (0.3.2) + `stylesheet_hash`, so installs refresh
-/// the stylesheet. `category.css` and `header-footer.css` are NOT
+/// theme version + `stylesheet_hash`, so installs refresh the
+/// stylesheet. `category.css` and `header-footer.css` are NOT
 /// concatenated: they ship as separate `/assets/…` files (linked
 /// from `archive.html` / `header.html`) and are embedded in
 /// `AZURANOOK_THEME_ASSETS` instead.
@@ -2557,8 +2557,28 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(AZURANOOK_THEME_VERSION, "0.3.2");
-        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.3.2"));
+        assert_eq!(AZURANOOK_THEME_VERSION, "0.3.4");
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.3.4"));
+        // Round 3 curved edges: one radius system for every image,
+        // defined as :root variables in style.css (first in the
+        // concat, so dark/search/stories see them too) and used by
+        // every image selector — no one-off pixel radius on an img.
+        for var in [
+            "--az-radius-sm: 8px",
+            "--az-radius-md: 12px",
+            "--az-radius-lg: 16px",
+            "--az-radius-round: 50%",
+        ] {
+            assert!(
+                AZURANOOK_THEME_STYLE_CSS.contains(var),
+                "radius system is missing {var}"
+            );
+        }
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains(".az-hero { position: relative; border-radius: var(--az-radius-lg);"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains(".az-single .wp-block-post-featured-image img { width: 100%; height: auto; display: block; border-radius: var(--az-radius-md);"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("#author-item img { float: left; width: 64px; height: 64px; border-radius: var(--az-radius-round);"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains(".wl-related .item-thumbnail { overflow: hidden; border-radius: var(--az-radius-sm);"));
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains(".widget-image img { border-radius: var(--az-radius-sm); }"));
         assert_eq!(AZURANOOK_THEME_FILES.len(), 19);
         let paths: Vec<&str> = AZURANOOK_THEME_FILES.iter().map(|(p, _)| *p).collect();
         for t in [

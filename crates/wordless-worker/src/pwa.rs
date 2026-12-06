@@ -855,6 +855,43 @@ pub const CLIENT_JS: &str = r#"// WORDLESS client script (Kernel 3): service-wor
     }
   });
 })();
+
+// Copy-link button (Azuranook round 3 audit): the single post's
+// second share row carries a `salin-url` item — the template's
+// copyToClipboard, which copies "title:\nurl" and shows the
+// `#popup` ("URL copied to clipboard!") for 3 seconds. Delegated,
+// so it works wherever the block renders the button; no-ops when
+// the page has none. Appended after the dark-mode IIFE — never
+// inside the ads IIFE (see the round-2 placement regression).
+(function () {
+  function showPopup() {
+    var popup = document.getElementById('popup');
+    if (!popup) return;
+    popup.textContent = 'URL copied to clipboard!';
+    popup.style.display = 'block';
+    popup.style.position = 'fixed';
+    popup.style.bottom = '20px';
+    popup.style.right = '20px';
+    popup.style.backgroundColor = '#4682B4';
+    popup.style.color = '#fff';
+    popup.style.padding = '10px 20px';
+    popup.style.borderRadius = '5px';
+    popup.style.boxShadow = '0 0 10px rgba(0, 0, 0, 0.1)';
+    popup.style.zIndex = '1000';
+    setTimeout(function () { popup.style.display = 'none'; }, 3000);
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('.salin-url a') : null;
+    if (!a) return;
+    e.preventDefault();
+    var text = document.title + ':\n' + window.location.href;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(showPopup, showPopup);
+    } else {
+      showPopup();
+    }
+  });
+})();
 "#;
 
 /// Build the install manifest for a site. `name` / `description`
@@ -996,6 +1033,17 @@ mod tests {
             .find("// Azuranook search dropdown")
             .expect("search block");
         assert!(ads_close < r2, "R2 blocks must follow the ads IIFE close");
+        // Round 3: the copy-link handler (single post's salin-url
+        // button) also sits at the top level, after the R2 blocks.
+        assert!(CLIENT_JS.contains("salin-url"));
+        assert!(CLIENT_JS.contains("URL copied to clipboard!"));
+        let copy = CLIENT_JS
+            .find("// Copy-link button (Azuranook round 3 audit)")
+            .expect("copy-link block");
+        let dark = CLIENT_JS
+            .find("// Dark-mode persistence (Azuranook round 2)")
+            .expect("dark-mode block");
+        assert!(dark < copy, "copy handler must follow the dark-mode block");
         // Still small: the public-page JS budget is 50 KB.
         assert!(CLIENT_JS.len() < 50_000, "CLIENT_JS is {} bytes", CLIENT_JS.len());
     }

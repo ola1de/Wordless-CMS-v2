@@ -33,6 +33,20 @@
 //! `wordless-themes` (`loadActiveTheme`). This crate does not read
 //! R2 itself.
 //!
+//! Site-name placeholders in theme files: a template or part may
+//! write `{{site_name}}` (or `{{site_year}}` for the current year)
+//! wherever it would otherwise hard-code the site's name — search
+//! box labels, the footer copyright, a widget caption carried in
+//! the theme's default layout. `render_template_file` expands
+//! both from the context (escaped, so a name holding markup stays
+//! text) before the page is wrapped, so the shipped theme never
+//! prints another site's name. The expansion runs on the rendered
+//! output, so a literal `{{site_name}}` in a post body expands too
+//! — that is the token doing what it says, not a leak. Theme
+//! identity (the theme's own name, the replica's provenance in
+//! `theme.json` / `style.css`) is not a placeholder: it names the
+//! theme, not the site.
+//!
 //! Pattern PHP: a literal evaluator, not a PHP runtime — no variable
 //! lookup, no function definition, no control flow, no file access,
 //! no `eval`. Anything outside the allowlist makes the whole pattern
@@ -760,13 +774,17 @@ fn share_icon(label: &str) -> &'static str {
 /// `compact` drops the "Share this post" heading (the top share row)
 /// and renders icon-only circular buttons; `heading` (e.g. `"SHARE"`)
 /// renders that word as a `<span class="az-share-heading">` before
-/// the same icon-only buttons.
+/// the same icon-only buttons. `copy` adds the original's
+/// copy-link button (`li.salin-url`, clipboard icon, mobile-only
+/// like the template) plus the `#popup` the client script shows on
+/// copy — the template's `salin-url` item in `bagikan1`.
 fn post_share_html(
     post: &TemplatePostData,
     site_url: &str,
     networks: &[&str],
     compact: bool,
     heading: &str,
+    copy: bool,
 ) -> String {
     let page_url = if site_url.is_empty() {
         post.url.clone()
@@ -814,7 +832,7 @@ fn post_share_html(
         all.sort_by_key(|(label, _)| order(label));
     }
     let icon_only = compact || !heading.is_empty();
-    let links = all
+    let mut links = all
         .into_iter()
         .filter(|(label, _)| wanted(label))
         .map(|(label, url)| {
@@ -838,19 +856,29 @@ fn post_share_html(
         })
         .collect::<Vec<_>>()
         .join("");
+    if copy {
+        // The template's `salin-url` item: a clipboard icon that
+        // copies "title:\nurl" (CLIENT_JS) and shows #popup.
+        links.push_str("<li class=\"salin-url\"><span><a class=\"wl-share-link wl-share-copy\" href=\"#\" title=\"Copy to clipboard\" aria-label=\"Copy link\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/><rect x=\"8\" y=\"2\" width=\"8\" height=\"4\" rx=\"1\" ry=\"1\"/></svg></a></span></li>");
+    }
+    let popup = if copy {
+        "<div id=\"popup\" style=\"display: none;\">URL copied to clipboard!</div>"
+    } else {
+        ""
+    };
     if !heading.is_empty() {
         format!(
-            "<div class=\"wl-share wl-share--compact az-share\" data-wl-region=\"after-content\" aria-label=\"{}\"><span class=\"az-share-heading\">{}</span><ul>{links}</ul></div>",
+            "<div class=\"wl-share wl-share--compact az-share\" data-wl-region=\"after-content\" aria-label=\"{}\"><span class=\"az-share-heading\">{}</span><ul>{links}</ul></div>{popup}",
             escape_html(heading),
             escape_html(heading)
         )
     } else if compact {
         format!(
-            "<div class=\"wl-share wl-share--compact\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><ul>{links}</ul></div>"
+            "<div class=\"wl-share wl-share--compact\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><ul>{links}</ul></div>{popup}"
         )
     } else {
         format!(
-            "<section class=\"wl-share\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><h2>Share this post</h2><ul>{links}</ul></section>"
+            "<section class=\"wl-share\" data-wl-region=\"after-content\" aria-label=\"Share this post\"><h2>Share this post</h2><ul>{links}</ul></section>{popup}"
         )
     }
 }
@@ -1986,8 +2014,11 @@ fn render_template_block(
                 // the "Share this post" heading for the top share
                 // row and renders icon-only circles;
                 // `{"heading":"SHARE"}` renders that word before the
-                // icon-only buttons. No attrs means all four
-                // networks, headed, with text labels.
+                // icon-only buttons. `{"copy":true}` adds the
+                // template's copy-link button + #popup (second
+                // share row only, mobile-only like the original).
+                // No attrs means all four networks, headed, with
+                // text labels.
                 let networks: Vec<&str> = attr_str("networks")
                     .split(',')
                     .map(str::trim)
@@ -1995,7 +2026,15 @@ fn render_template_block(
                     .collect();
                 let compact =
                     attrs.get("compact").and_then(|v| v.as_bool()) == Some(true);
-                post_share_html(post, &ctx.site_url, &networks, compact, attr_str("heading"))
+                let copy = attrs.get("copy").and_then(|v| v.as_bool()) == Some(true);
+                post_share_html(
+                    post,
+                    &ctx.site_url,
+                    &networks,
+                    compact,
+                    attr_str("heading"),
+                    copy,
+                )
             }
             None => String::new(),
         },
@@ -2472,10 +2511,25 @@ pub fn render_template_file(
     };
     let blocks = parse_template_blocks(source);
     let html = render_blocks(&blocks, ctx, &mut state);
+    // Site-name placeholders (see the module docs): theme files
+    // write `{{site_name}}` / `{{site_year}}` where they would
+    // otherwise hard-code a name, and the configured name wins.
+    // Expanded after rendering so parts and patterns are covered
+    // too; the name is escaped, so markup in a name stays text.
+    let html = expand_site_placeholders(&html, ctx);
     RenderedTemplate {
         html,
         warnings: state.warnings,
     }
+}
+
+/// Expand `{{site_name}}` / `{{site_year}}` in rendered theme HTML
+/// to the configured site name / current year. The replacement is
+/// a plain (non-recursive) substitution on the rendered output, so
+/// a site name that itself contains braces is never re-expanded.
+pub fn expand_site_placeholders(html: &str, ctx: &TemplateContext) -> String {
+    html.replace("{{site_name}}", &escape_html(&ctx.site_name))
+        .replace("{{site_year}}", &crate::pages::current_year().to_string())
 }
 
 /// Wrap rendered template body in a full HTML document.
@@ -2707,6 +2761,54 @@ mod tests {
             rendered.html
         );
         assert!(rendered.html.contains("Powered by"), "{}", rendered.html);
+    }
+
+    #[test]
+    fn site_name_placeholders_expand_from_the_context_and_escape() {
+        // Round 3 workstream 1: `{{site_name}}` / `{{site_year}}`
+        // in a template (or part) expand to the configured name /
+        // current year, escaped — a name holding markup stays text,
+        // and a template with no token renders exactly as before.
+        let mut files: BTreeMap<String, String> = BTreeMap::new();
+        files.insert(
+            "parts/footer.html".to_string(),
+            "<div class=\"copy-right\">Copyright &copy;{{site_year}} {{site_name}}</div>"
+                .to_string(),
+        );
+        files.insert(
+            "templates/index.html".to_string(),
+            "<!-- wp:template-part {\"slug\":\"footer\"} /--><p>Search {{site_name}}</p>"
+                .to_string(),
+        );
+        let mut ctx = ctx_home();
+        ctx.site_name = "Test <Blog> & Friends".to_string();
+        let rendered = render_template_file("index.html", &files, &ctx);
+        assert!(
+            rendered.html.contains(&format!(
+                "Copyright &copy;{} Test &lt;Blog&gt; &amp; Friends",
+                crate::pages::current_year()
+            )),
+            "{}",
+            rendered.html
+        );
+        assert!(
+            rendered
+                .html
+                .contains("<p>Search Test &lt;Blog&gt; &amp; Friends</p>"),
+            "{}",
+            rendered.html
+        );
+        assert!(
+            !rendered.html.contains("{{site_name}}"),
+            "{}",
+            rendered.html
+        );
+        assert!(
+            !rendered.html.contains("{{site_year}}"),
+            "{}",
+            rendered.html
+        );
+        assert!(!rendered.html.contains("<Blog>"), "{}", rendered.html);
     }
 
     #[test]
@@ -3470,6 +3572,47 @@ mod tests {
         let html = render_one("<!-- wp:post-share /-->", &ctx).html;
         assert!(html.contains("<h2>Share this post</h2>"), "{html}");
         assert!(html.contains(">Facebook<"), "{html}");
+    }
+
+    #[test]
+    fn post_share_copy_adds_copy_link_button_and_popup() {
+        // Round 3 audit: the template's second share row
+        // (`bagikan1`) has a `salin-url` copy-link button plus the
+        // `#popup` the script shows on copy. `{"copy":true}` adds
+        // both; without it the row is unchanged.
+        let mut ctx = TemplateContext::new(
+            "Wordless",
+            "A site",
+            vec![TemplateLink::leaf("Home", "/")],
+            TemplateKind::Single,
+        );
+        ctx.site_url = "https://example.com".to_string();
+        ctx.post = Some(sample_post("Shared", "/shared"));
+        let html = render_one(
+            "<!-- wp:post-share {\"networks\":\"facebook,x,whatsapp\",\"compact\":true,\"heading\":\"SHARE\",\"copy\":true} /-->",
+            &ctx,
+        )
+        .html;
+        assert!(html.contains("<li class=\"salin-url\">"), "{html}");
+        assert!(html.contains("aria-label=\"Copy link\""), "{html}");
+        assert!(html.contains("title=\"Copy to clipboard\""), "{html}");
+        assert!(
+            html.contains("<div id=\"popup\" style=\"display: none;\">URL copied to clipboard!</div>"),
+            "{html}"
+        );
+        // The copy item sits inside the same <ul> as the networks.
+        assert!(
+            html.find("<li class=\"salin-url\">").unwrap()
+                > html.find("aria-label=\"WhatsApp\"").unwrap(),
+            "{html}"
+        );
+        let html = render_one(
+            "<!-- wp:post-share {\"networks\":\"facebook,x,whatsapp\",\"compact\":true,\"heading\":\"SHARE\"} /-->",
+            &ctx,
+        )
+        .html;
+        assert!(!html.contains("salin-url"), "{html}");
+        assert!(!html.contains("id=\"popup\""), "{html}");
     }
 
     #[test]

@@ -17,8 +17,10 @@
 //! when `ctx.kind` is search, so the themed page highlights too —
 //! the fallback body below is still the reference implementation
 //! (and the only path with numbered pagination). The form markup in
-//! `search_form_html` is mirrored literally in `search.html` and in
-//! `parts/search-box.html` — keep the three in sync.
+//! `search_form_html` is mirrored in `search.html` and in
+//! `parts/search-box.html` (there through the `{{site_name}}`
+//! placeholder, here through the `site_name` argument) — keep the
+//! three in sync.
 //!
 //! JavaScript: there is no per-theme script route. `/assets/` serves
 //! media/font extensions only (`.js` 404s) and inline `<script>` is
@@ -136,18 +138,23 @@ pub fn results_heading(query: &str, total: i64) -> String {
 /// template uses `wl-search-q-main` / `wl-suggest-main` because the
 /// header box owns `wl-search-q` there. The clear button is a
 /// `type="reset"` — it clears the field with no JavaScript.
-pub fn search_form_html(query: &str, input_id: &str, list_id: &str) -> String {
+/// `site_name` is the configured site name (`blogname`): the label,
+/// placeholder and aria-label all name the site, never a hard-coded
+/// name — the themed templates carry the same wording through the
+/// `{{site_name}}` placeholder, so keep the three in sync.
+pub fn search_form_html(query: &str, input_id: &str, list_id: &str, site_name: &str) -> String {
     format!(
         "<form class=\"az-search-form\" role=\"search\" method=\"get\" action=\"/search\">\
         <div class=\"az-search-box\">\
         <svg class=\"az-search-box-icon\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z\" fill=\"currentColor\"/></svg>\
-        <label class=\"az-search-box-label\" for=\"{input_id}\">Search Azura Nook</label>\
-        <input id=\"{input_id}\" name=\"q\" type=\"search\" value=\"{q}\" placeholder=\"Search Azura Nook\u{2026}\" autocomplete=\"off\" list=\"{list_id}\" aria-controls=\"{list_id}\" aria-label=\"Search Azura Nook\">\
+        <label class=\"az-search-box-label\" for=\"{input_id}\">Search {site_name}</label>\
+        <input id=\"{input_id}\" name=\"q\" type=\"search\" value=\"{q}\" placeholder=\"Search {site_name}\u{2026}\" autocomplete=\"off\" list=\"{list_id}\" aria-controls=\"{list_id}\" aria-label=\"Search {site_name}\">\
         <datalist id=\"{list_id}\"></datalist>\
         <button class=\"az-search-clear\" type=\"reset\" aria-label=\"Clear search\">\u{d7}</button>\
         <button class=\"az-search-submit\" type=\"submit\" aria-label=\"Search\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" aria-hidden=\"true\"><path d=\"M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z\" fill=\"currentColor\"/></svg><span>Search</span></button>\
         </div></form>",
         q = escape_html(query),
+        site_name = escape_html(site_name),
         input_id = input_id,
         list_id = list_id,
     )
@@ -428,8 +435,14 @@ pub async fn search_results_html(
     total_pages: i64,
     posts: &[TemplatePostData],
 ) -> Result<String, WordlessError> {
+    let (site_name, _) = super::site_info(db, site_id).await?;
     let mut body = String::new();
-    body.push_str(&search_form_html(query, "wl-search-q", "wl-suggest"));
+    body.push_str(&search_form_html(
+        query,
+        "wl-search-q",
+        "wl-suggest",
+        &site_name,
+    ));
     body.push_str(&format!(
         "<h1 class=\"az-search-heading\">{}</h1>\n<p class=\"az-search-count\">{} result{}.</p>",
         escape_html(&results_heading(query, total)),
@@ -519,7 +532,7 @@ mod tests {
 
     #[test]
     fn form_uses_the_wired_ids_and_a_reset_clear() {
-        let html = search_form_html("wolves", "wl-search-q", "wl-suggest");
+        let html = search_form_html("wolves", "wl-search-q", "wl-suggest", "Test Blog");
         assert!(html.contains("id=\"wl-search-q\""), "{html}");
         assert!(html.contains("list=\"wl-suggest\""), "{html}");
         assert!(html.contains("<datalist id=\"wl-suggest\">"), "{html}");
@@ -527,5 +540,22 @@ mod tests {
         assert!(html.contains("type=\"reset\""), "{html}");
         assert!(html.contains("role=\"search\""), "{html}");
         assert!(!html.contains("<script"), "{html}");
+    }
+
+    #[test]
+    fn form_names_the_configured_site_not_a_hard_coded_one() {
+        // Round 3 workstream 1: the fallback search form names the
+        // site from `blogname`, exactly like the themed templates
+        // do through the `{{site_name}}` placeholder.
+        let html = search_form_html("wolves", "wl-search-q", "wl-suggest", "Test Blog");
+        assert!(html.contains(">Search Test Blog</label>"), "{html}");
+        assert!(
+            html.contains("placeholder=\"Search Test Blog\u{2026}\""),
+            "{html}"
+        );
+        assert!(html.contains("aria-label=\"Search Test Blog\""), "{html}");
+        assert!(!html.contains("Azura Nook"), "{html}");
+        assert!(!html.contains("Azuranook"), "{html}");
+        assert!(!html.contains("Wordless"), "{html}");
     }
 }

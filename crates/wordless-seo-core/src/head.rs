@@ -598,6 +598,17 @@ mod tests {
         assert!(page
             .head_tags
             .contains("<meta name=\"twitter:card\" content=\"summary_large_image\">"));
+        // Round 3 workstream 1: og:site_name and the JSON-LD
+        // WebSite/Organization names read the configured site name
+        // (`blogname`), never a hard-coded name.
+        assert!(page.head_tags.contains(
+            "<meta property=\"og:site_name\" content=\"Wolf Site\">"
+        ));
+        assert!(page.head_tags.contains(
+            "\"@type\":\"WebSite\",\"name\":\"Wolf Site\""
+        ));
+        assert!(!page.head_tags.contains("Azura Nook"));
+        assert!(!page.head_tags.contains("Azuranook"));
         assert!(page.head_tags.contains("\"@type\":\"Article\""));
         assert!(page.head_tags.contains("\"@type\":\"BreadcrumbList\""));
         assert!(page.head_tags.contains("\"@type\":\"WebSite\""));

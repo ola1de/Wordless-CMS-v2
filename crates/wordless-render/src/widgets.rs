@@ -308,6 +308,16 @@ fn inject_one(html: &str, area: &str, inner: &str) -> Option<String> {
     None
 }
 
+/// Expand the `{{site_name}}` placeholder in theme-shipped widget
+/// text to the configured site name. Only the theme's own default
+/// layout uses the token (the Azuranook footer-logo caption,
+/// `"{{site_name}} | Eyes in the Sky"`); user-written widget text
+/// is never expanded. Applied before escaping, so the name is
+/// escaped exactly once at the use site.
+fn expand_site_name(text: &str, site_name: &str) -> String {
+    text.replace("{{site_name}}", site_name)
+}
+
 fn setting_str(settings: &Value, key: &str) -> String {
     settings
         .get(key)
@@ -518,7 +528,7 @@ async fn render_widget(
         }
         WidgetKind::LinkList => {
             let links = setting_str(settings, "links");
-            let items: Vec<String> = links
+            let mut items: Vec<String> = links
                 .lines()
                 .filter_map(|line| {
                     let line = line.trim();
@@ -550,6 +560,15 @@ async fn render_widget(
                     ))
                 })
                 .collect();
+            // Blogger's `shownum`: show at most that many links
+            // (the Azuranook file sets 3 on the drawer's Service
+            // list and 5 on Connect With Us; 0 / absent means all).
+            // The footer cleanup used to rely on the layout file
+            // being pre-cut and the drawer on a CSS clamp instead.
+            let shownum = setting_usize(settings, "shownum", 0);
+            if shownum > 0 {
+                items.truncate(shownum);
+            }
             if items.is_empty() {
                 return Ok(String::new());
             }
@@ -592,7 +611,11 @@ async fn render_widget(
             if image_url.is_empty() {
                 return Ok(String::new());
             }
-            let caption = setting_str(settings, "caption");
+            // The theme's shipped default caption carries the
+            // `{{site_name}}` placeholder (footer logo); expand it
+            // to the configured name before escaping, like the
+            // template engine does for theme files.
+            let caption = expand_site_name(&setting_str(settings, "caption"), site_name);
             let link = setting_str(settings, "linkUrl");
             let link = if link.is_empty() {
                 setting_str(settings, "link")
@@ -600,7 +623,7 @@ async fn render_widget(
                 link
             };
             let alt = if caption.is_empty() {
-                widget.title.clone()
+                expand_site_name(&widget.title, site_name)
             } else {
                 caption.clone()
             };
@@ -956,6 +979,64 @@ mod tests {
             .unwrap();
             let html = &areas["menu-mobile"];
             assert!(html.contains("<ul><li><a href=\"/search/label/Crypto\">Crypto</a></li>"), "{html}");
+        });
+    }
+
+    #[test]
+    fn link_list_honours_shownum() {
+        // Round 3 audit: the Azuranook file sets `shownum` on its
+        // LinkLists (3 on the drawer's Service list, 5 on Connect
+        // With Us) and the engine used to ignore it — the footer
+        // only looked right because layout.json was pre-cut and
+        // the drawer list was clamped by CSS instead.
+        let db = SqliteDb::new();
+        block_on(async {
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "side-mobile",
+                    vec![widget(
+                        "LinkList2",
+                        WidgetKind::LinkList,
+                        "Service",
+                        json!({
+                            "links": "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html\nTerms and Conditions, /p/terms-and-conditions.html\nPhotography, /search/label/Photography\nNature, /search/label/Nature",
+                            "shownum": 3,
+                        }),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["side-mobile"];
+            assert_eq!(html.matches("<li>").count(), 3, "{html}");
+            assert!(html.contains("About Us"), "{html}");
+            assert!(html.contains("Terms and Conditions"), "{html}");
+            assert!(!html.contains("Photography"), "{html}");
+
+            // No shownum: the whole list, exactly as before.
+            let areas = render_widget_areas(
+                &db,
+                1,
+                &doc(
+                    "footer3",
+                    vec![widget(
+                        "LinkList1",
+                        WidgetKind::LinkList,
+                        "Services",
+                        json!({
+                            "links": "About Us, /p/about-us.html\nPrivacy Policy, /p/privacy-policy.html\nTerms and Conditions, /p/terms-and-conditions.html",
+                        }),
+                    )],
+                ),
+                "Wordless",
+            )
+            .await
+            .unwrap();
+            let html = &areas["footer3"];
+            assert_eq!(html.matches("<li>").count(), 3, "{html}");
         });
     }
 

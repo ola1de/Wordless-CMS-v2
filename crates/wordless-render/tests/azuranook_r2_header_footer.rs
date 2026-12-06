@@ -28,7 +28,8 @@ use rusqlite::{params_from_iter, Connection};
 use serde_json::Value;
 use wordless_db::{Db, DbError, Param, Row, RunMeta};
 use wordless_render::pages::{
-    get_post_by_id, render_home, render_single, resolve_site_url_from, RenderOptions, ThemeView,
+    current_year, get_post_by_id, render_home, render_single, resolve_site_url_from,
+    RenderOptions, ThemeView,
 };
 use wordless_render::templates::themed_document;
 
@@ -397,7 +398,14 @@ fn header_and_footer_render_every_expected_element() {
     ] {
         assert!(html.contains(service), "{html}");
     }
-    assert!(html.contains("Copyright &copy;2026 My Azura Nook"), "{html}");
+    // Copyright: the configured site name + current year (round 3
+    // workstream 1) — no longer the hard-coded "My Azura Nook"
+    // literal the replica used to ship.
+    assert!(
+        html.contains(&format!("Copyright &copy;{} Azura Nook", current_year())),
+        "{html}"
+    );
+    assert!(!html.contains("My Azura Nook"), "{html}");
     // No footer2: the original template has only footer1 + footer3.
     assert!(!html.contains("id=\"footer2\""), "{html}");
     assert!(!html.contains("Wordless"), "{html}");

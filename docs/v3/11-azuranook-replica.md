@@ -998,3 +998,253 @@ Osimhen post, search finds it via fallback, titles suggest it).
   rebuild (`POST /api/search/rebuild`, admin auth) is still the right
   step when the site owner signs in, and will switch search back to
   the index path (`fallback_used: false`).
+
+## §14 — Round 3 full template re-audit (6 Dec 2026, workstream 4 of 4)
+
+The user said, plainly, many things from the template are still
+missing. This section is the element-by-element audit of the whole
+file (`theme-5761540174949754271_0_kki5.xml`, 3,512 lines) against
+what the theme actually renders, plus everything this pass built.
+Method: the file read in full (sections/widgets grepped, then the
+head, skin, framebar, Blog1 includables, sidebars, footer and
+closing scripts read line by line); the live blog re-fetched 6 Dec
+2026 (homepage text + the Most Popular page, which now 404s on
+both `/p/most-popular.html` and `/p/Most%20Popular.html`); a local
+seeded render of the 29-post live fixture re-run after the fixes,
+checked for each new element. Local only; production untouched; no
+push. **Version: 0.3.3 → 0.3.4** (registry const + style.css header
++ registry test), so installs refresh the stylesheet.
+
+### What this pass built
+
+1. **`shownum` honoured for LinkList widgets** (`widgets.rs` +
+   test `link_list_honours_shownum`). The file sets `shownum` 3 on
+   the drawer's Service list and 5 on Connect With Us; the engine
+   ignored it, so the footer only looked right because layout.json
+   was pre-cut and the drawer list was clamped by CSS. Now the
+   engine truncates. The drawer's 9-link Service list renders 3
+   (About Us / Privacy Policy / Terms and Conditions); Connect
+   With Us keeps its curated 5.
+2. **Copy-link button on the single post** (`templates.rs`
+   `post-share {"copy":true}` + test
+   `post_share_copy_adds_copy_link_button_and_popup` +
+   `CLIENT_JS` handler + placement test). The template's
+   `salin-url` item in `bagikan1`: clipboard icon, copies
+   `title:\nurl`, shows `#popup` ("URL copied to clipboard!")
+   for 3 seconds. Mobile-only, exactly like the template
+   (`.salin-url span{display:none}` on desktop). Wired on the
+   second share row of `single.html` only, never the top row.
+   The handler is appended after the dark-mode IIFE, per the
+   §11 placement lesson, and `node --check` passes on the
+   extracted const (33,634 bytes, inside the 50 KB budget).
+3. **Visible feed links on list pages** (`home.html`,
+   `archive.html`, `index.html`, `search.html` + `.blog-feeds`
+   CSS). The template's `feedLinks` includable ("Subscribe to:")
+   had no visible rendering — only the head `<link rel>`. The
+   line names the one feed the site serves honestly: `Posts
+   (RSS)` → `/feed`, not the original's Atom/RSS/comments trio.
+4. **Search pager home square** (`search.html` + `search.css`).
+   The template's search `blog-pager` is Prev / home / Next; the
+   engine renders Prev/Next only. The orange 30px home square
+   now follows the pager as its own centred row (the pager nav is
+   a full-width flex row the template cannot wrap, so a shared
+   row is not possible without engine work).
+5. **Search page layout matches the template** (`search.html` +
+   `search.css`). The template's sidebar sections are
+   homepage-only and post pages get `sidebar-post*` — search
+   pages have NO sidebar, and `#main` is 782px floated right.
+   The replica rendered an empty 320px `#sidebar-outer` (dead
+   `data-wl-widget-area="widgets"` area, matching no layout
+   section) that narrowed the results column for nothing. The
+   empty column is gone; `#main.az-search-page` is 782px float
+   right on desktop (id-qualified selector — plain
+   `.az-search-page` loses to style.css `#main{width:692px}`).
+6. **Index template sidebar fixed** (`index.html`): the same dead
+   `"widgets"` area now renders `sidebar-desk` + `sidebar`, the
+   archive pattern from round 2.
+7. **Scroll progress bar** (`parts/header.html` + `style.css`).
+   The template's `#scrollProgressBar` (fixed 4px top bar,
+   blue→red fill, JS-driven) was entirely absent. Pure CSS here:
+   a scroll-timeline `scaleX` fill, no JS in the rendered
+   output; browsers without scroll-driven animations keep an
+   invisible empty bar rather than a broken one.
+8. **Version 0.3.4** (see the header of this section).
+
+### Audit table
+
+Legend: **Present** = renders as the template/live blog shows it.
+**Built** = this pass. **Partial** = renders with a documented
+difference. **Cannot reproduce** = honestly not reproducible in
+WORDLESS, with the reason — not silently skipped.
+
+#### Head
+
+| Template item | Status | Note |
+|---|---|---|
+| `robots noindex, nofollow` on every page | Cannot reproduce — deliberately not reproduced | Would deindex the whole site. The SEO core (`wordless-seo-core/src/head.rs`) emits `noindex` only on search/404 pages. |
+| `og:title/description/image/url/site_name/type`, Twitter Card, canonical, JSON-LD | Present (via SEO core) | Emitted from the site's configured values through `opts.seo`, not the template's hardcoded "Azura Nook" strings. The template's static `og:image` (header PNG) becomes the post image / site logo when available. |
+| `<title>` ("Page not found" / `pageName`) | Present | Renderer title from the page; the error page is `404.html` ("Page not found"). The template's own error redirect (`isError` → homepage JS) is not reproduced — WORDLESS serves a real 404 page. |
+| Atom/RSS/comments-feed `<link rel="alternate">` | Present (one feed) | Head carries `/feed` (RSS). The Atom + comments-RSS links have no WORDLESS equivalent. |
+| Favicon / apple-touch-icon (`blogspotFaviconUrl`) | Partial | The PWA head emits the manifest + theme-color; the site favicon comes from the site's configured icon, not a Blogger URL. |
+| `theme-color` (`skin.vars.themeColor`) | Partial | PWA head emits `#1D4ED8` (the P0 accent), not the template's skin colour. The theme's own blue is `#21409A`. |
+| AMP scripts (`cdn.ampproject.org` x4) | Cannot reproduce — third-party | AMP custom elements; no AMP output in WORDLESS. Nothing on the live blog's rendered pages needs them. |
+| Search-engine ping script (Google/Bing `fetch` on load) | Cannot reproduce — third-party fetch | Outbound pings to google.com/bing.com on every page load; violates the self-hosting rule. Sitemaps are served by WORDLESS instead. |
+| AdSense `pagead2` scripts + `ca-pub-1418762146732936` | Cannot reproduce — third-party | Replaced by house ad slots (doc §3). Client/slot IDs kept for export. |
+| jQuery 2.2.4 (inlined, ~90 KB) | Cannot reproduce — not needed | The replica needs no jQuery; tickers, slider, tabs and toggles are server-rendered or CSS-only. |
+| `timeago` plugin (`abbr.timeago` → "x ago") | Present (server-side) | Relative dates render server-side (`post-date {"relative":true}`); no JS plugin. |
+| `label_pilihan` Video badge (fa-play badge on "Videos" posts) | Missing — not built | A JS `document.write` badge for posts labelled Videos. No engine hook renders a per-label badge on list cards. Small; needs a render-path addition, left open. |
+| Scroll-progress CSS + JS (`#scrollProgressBar`) | Built (this pass) | CSS scroll-timeline fill; see item 7 above. |
+| Sticky framebar JS, theiaStickySidebar, LazyAdSense, multitab JS, right-click blocker, URL-cleaner JS | Cannot reproduce — JS behaviours | The renderer strips scripts; the visual outcomes are covered otherwise (framebar is fixed by CSS, sidebar is not sticky, multitab is the one exception below). The right-click blocker is deliberately not reproduced. |
+
+#### Framebar / drawer / header
+
+| Template item | Status | Note |
+|---|---|---|
+| Framebar: hamburger, HOME (red, bold), today's date, Latest / Most Popular links, search button, running-text ticker pill | Present | Date is server-rendered; ticker is server-rendered from latest posts. Framebar date format differs slightly from the original's JS date. |
+| `menu-mobile` Label7 (Crypto, Educational, Fashion, Health & Fitness, Scholarships, Tech, Tips) | Present | Horizontal scroll row on mobile. |
+| Drawer `#css-menu`: close ×, date (`.tglhariini1`), quick links Home / Latest / Most Popular, mobile search box, `side-mobile` (Label3 News + LinkList2 Service) | Present except drawer date | Drawer date omitted (framebar already shows the same date; doc §11). Quick-link "Most Popular" anchors to `#populer` on home; the template links to `/p/Most Popular.html` (see multitab row below). |
+| Drawer copyright line (`Copyright © <year>`, no site name) | Cannot reproduce — hidden in the file itself | The div exists in the file but the skin sets `.copyright{display:none}`, so the live blog never shows it. Not rendered, faithfully. |
+| `side-mobile` search toggle ("Search Box" hide/show, `#tombol_show`/`#box`) | Partial | The drawer renders the mobile search form directly, without the collapsed toggle. Same form, same fields (`q`, `max-results=10`, `by-date=true`). |
+| Header logo (Header1, 550×98) + header ad 728×90 (HTML1 "Iklan") | Present | Self-hosted logo PNG; ad slot is a house-ad area. |
+| Dark-mode toggle `#modedark` (fixed top-right, moon/sun SVG) | Present (moved) | Round 2: the toggle lives in the framebar, not fixed at top-right of the header ad; same checkbox + `Night` class + cookie persistence. Position differs, function identical. |
+| Navbar-first Label2 (Latest Update lead link + Crypto/Fashion/Tech) | Present | Curated from the live blog, not the file's list (doc §10). |
+| Navbar-second Label4 (Tips + #crypto #educational #fashion #tech) | Present | Tips is a real link with the live blog's 5px red dot. |
+| `top-ads` / `top-ads-mobile` (HTML2 / HTML11 "Iklan") | Present | House-ad areas. |
+| `top-popular` PopularPosts1 "Trending" (5, thumbs + snippets, LAST_WEEK) | Present | Newest-first (no view counts without Analytics); the live blog's strip is the same 5. |
+
+#### Home / list
+
+| Template item | Status | Note |
+|---|---|---|
+| Hero slider (HTML32: Owl carousel, `postarea4`, 5 newest with images) + "More Updates" strip (`xmlsrp`, 7 recent) | Present | WORDLESS-native `hero-slider` block; same 5 slides + bullet strip. |
+| "Latest Update — View More" heading | Present | Exactly one, below the hero. |
+| Post cards: label chip, title, date, thumbnail, "Last Updated" | Present | First card is the 2-column featured grid (300×225); rest 210×158 alternating sides; no excerpts on home. |
+| `box-header1` / `box-header2` (empty divs at stream positions 6 and 13) | Present (empty, as in the file) | The file inserts empty divs nothing populates; the replica does not invent content for them. |
+| In-feed Advertorial (`iklan-infeed`, Sponsored posts, `tag-promoted`) | Partial | The ads plugin injects in-feed house units; the template's Sponsored-post Advertorial block (1 top + 1 bottom Sponsored post) is not reproduced as a content block. |
+| "See More" button (`#more-news`) | Present | Links to `/search?max-results=20`. |
+| `nextprev` blog-pager (Prev/Next + home square) on search pages | Partial | Prev/Next via `query-pagination`; home square built this pass (own centred row, not the template's one-row pager). |
+| `feedLinks` ("Subscribe to: Posts (Atom/RSS), Comments") | Built (this pass, list pages) | One honest line, `Posts (RSS)` → `/feed`. The per-post comment feed on single pages has no WORDLESS equivalent — see below. |
+| `status-message` (`navMessage`, e.g. "Showing posts with label X") | Partial | Search/archive headers carry the query/term + count; the literal `navMessage` box is not rendered. |
+| `indeks` (Label5 "News Index", Scholarships) | Present (hidden, as in the file) | The area renders but the skin sets `#indeks{display:none}` — same as the live blog. |
+| `Label8` "Most Popular Tags" (7 labels, main section) | Partial | The main-section 7-label widget has no area in `home.html`, so it does not render; the sidebar-desk 4-tag row is the one that shows (doc verify item 11). The file renders Label8 in the main section on all viewports (plain list on desktop, styled block ≤768px) — the replica drops it entirely. |
+
+#### Sidebars
+
+| Template item | Status | Note |
+|---|---|---|
+| `sidebar-desk`: HTML4 "Iklan", Label1 Most Popular Tags (4), HTML5 "Iklan", PopularPosts2 "Trending" (10, thumbs, LAST_WEEK) | Present | Homepage-only, as in the file. |
+| `sidebar`: HTML6 "Iklan", category sections Educational / Health & Fitness / Sponsored / Fashion / Tech / Scholarships / Crypto (HTML81x), HTML12 + HTML3 + HTML9 "Iklan", PopularPosts3 "Most Popular Updates" (5, no thumbs) | Present | Category sections render the category's own posts (up to 5, thumbnails, `Go to X →`; `More →` on first Fashion/Tech/Crypto item) and heading-only when the category has no posts — never another category's posts (pinned test). The sidebar category sections use the `labelthumbssidebar` layout (1 top + list) in the file; the replica's list + "Go to" is the documented approximation. HTML14/HTML91/HTML92 in `sidebar-post*` use the `labelthumbssidebar3` variant (200×113 thumbs) — same approximation. |
+| `sidebar-post-desk` / `sidebar-post`: HTML7/HTML10 "Iklan", HTML91 Sponsored, HTML92 Educational, HTML14 Scholarships, PopularPosts4 (5, thumbs), HTML8 "Iklan" (dead `###` link/img) | Present | Post pages only. HTML8's `href="###"` + `src="###"` placeholder is an empty ad slot in the replica — the dead link is not reproduced. |
+| `shownum` on LinkLists | Built (this pass) | See item 1 above. |
+
+#### Single post
+
+| Template item | Status | Note |
+|---|---|---|
+| Schema.org BlogPosting (author, publisher, image, datePublished/Modified) | Present (via SEO core) | JSON-LD from the SEO core; the template's inline `itemprop` microdata on the post wrapper is not reproduced element-for-element. |
+| Breadcrumb Home › category › title | Present | Home icon + first category only; the template lists every label — the replica shows the first (doc §10). Archive/label pages have no breadcrumb (the archive header carries the term + count instead). |
+| Title (blue, centred), byline (orange Admin + check, weekday date \| short date, "Last Updated") | Present | Long-format byline; relative age and comment count are dropped from the byline itself (doc §10). |
+| Top share row (`#bagikan`: Comment pill + Share Facebook/X/WhatsApp) | Present | Comment pill links to `#comments`; the template's `fb-comments-count` (Facebook comment count) is not reproduced — WORDLESS counts its own comments. |
+| Right ad rail (`.ad-right-post`, 120×600, sticky) | Partial | No 120×600 rail; house-ad slots are the substitute. The file's rail is an empty comment, no ad code. |
+| Body split at 2/3 with "See also" (max 2, text-only) between the halves + mid-post ad (`iklan-tengah`) | Partial — position differs | The replica renders the full body, then "See also" (same-category, up to 6 with thumbnails via `post-related`), then Next Article, second share row, "Related Updates". The 2/3 body split + mid-post ad slot is not reproduced — splitting post HTML at render time is the same class of work as the lead-photo dedupe, left open. "See also" shows 6 with thumbnails where the template shows 2 text-only — the replica's two related blocks share one list. |
+| "Next Article" (newer post, title loaded from the post page) | Present | Labelled "Next Article" / "Previous Article". |
+| Bottom labels (`#post-labels-bawah`, category pills) | Present | |
+| Second share row (`#bagikan1` + copy-link button + `#popup`) | Built (this pass) | Copy button is mobile-only, as in the file. |
+| Bottom ad (`iklan-bawah`, 970×250/728×90) | Partial | House-ad slot; no fixed 970×250 unit. |
+| "Related Updates" (max 8, thumbnails) | Present | Up to 6 with thumbnails (render_single supplies 7, `take(6)`). |
+| Comments: Blogger iframe comments / IntenseDebate wrapper | Cannot reproduce — Google/third-party service | WORDLESS `wp:post-comments` (the site's own comments, textarea first, Name/Email, "Submit Comment"). The IntenseDebate account id in the file is a third-party service that cannot move. |
+| `post-feeds` (per-post comment feed links) | Cannot reproduce — no equivalent | No per-post comment feed in WORDLESS; the head `/feed` link and the list-page subscribe line are the feed surface. |
+| `fbcomment` section (`#fbcomment` iframe) | Cannot reproduce — Facebook service | A Facebook comments iframe; third-party, not reproduced. |
+| Backlinks (`backlinks` includable, `showBacklinks: false`) | Not rendered (off in the file) | The widget setting disables it; nothing to build. |
+| Post quick-edit icon, comment delete icons, admin controls | Cannot reproduce — Blogger admin surface | The WORDLESS admin edits posts; no Blogger admin icons in public output. |
+| Lightbox on post images (`.lighter`) | Cannot reproduce — JS lightbox | Clicking a linked image opens the lighter overlay in the template. In the replica the image's own link still works (navigates to the image); no overlay. |
+| YouTube lazy-load on mobile (iframe `data-src` swap) | Cannot reproduce — JS behaviour | Iframes render normally; no deferred loading. |
+| `download-button` click handler (navigates to `data-url`) | Cannot reproduce — no hook | No `.download-button` elements are emitted by the renderer; the handler has nothing to attach to. |
+| TOC floating sidebar + toggle (HTML99 CSS + end-of-body script) | Missing — not built | The CSS ships (HTML99's content is in `style.css`, and the file's own `@media (min-width:768px)` hides it on desktop), but no `.toc-sidebar` markup or toggle button is ever rendered — the file builds it with JS from the post's h2/h3 headings. A server-rendered TOC needs a `post-content` heading scan; not built this pass. |
+| Floating "Latest updates — UPDATE ×" card (`#update-box`) | Present | CSS checkbox dismiss, no JS. |
+| Fixed side ads (`.fixed-lside` / `.fixed-rside`, 120×600) | Cannot reproduce — empty in the file | Both rails are empty comments, no ad code; nothing to reproduce. House-ad slots are the substitute. |
+| `replaceText` "default" → "mqdefault" hacks (related posts + sidebar) | Cannot reproduce — Blogger URL hack | Rewrites Blogger feed URLs in rendered HTML; meaningless off Blogger. |
+| Image `alt`/`title` = post title on load | Partial | Featured images carry the post title as alt; body images keep their own alt text (the template's blanket rewrite is not reproduced). |
+
+#### Most Popular page + multitab
+
+| Template item | Status | Note |
+|---|---|---|
+| `#populer` page (`/p/Most Popular.html`): h2 "Most Popular Updates" + "Update: <today's date>" + tabs Last Week / Last Month / Last Year + `populertab1/2/3` | Partial — week tab only | The home/archive strip renders `populertab1` (week). The month/year tabs (`populertab2/3`) have no template area anywhere, and the dedicated page does not exist in WORDLESS (a static page renders `page.html`: title + content). **The live page itself 404s now** (checked 6 Dec 2026 on both URL spellings), so there is no live behaviour left to match. Building it needs a slug-gated page template — left open, and weak justification while the live page is gone. |
+| `update-populer` "Update: <date>" line | Missing — not built | Tied to the page above; the home strip has no update line. |
+
+#### Mobile variants
+
+| Template item | Status | Note |
+|---|---|---|
+| `mobile-main` / `mobile-index-post` / `mobile-post` / `mobile-nextprev` includables | Cannot reproduce — Blogger mobile detection | WORDLESS serves one responsive render; the mobile CSS (≤768px / ≤480px) carries the equivalent layout (stacked columns, 50% related grid, hidden navbars/top-popular/header-ads). The mobile pager (`‹` / `›` / home / desktop-link) is not reproduced — themed pagination is prev/next only. |
+| `b:if data:blog.isMobileRequest` gating (running-text, header-ads, slider `xmlsrp`, PopularPosts2) | Cannot reproduce — no server-side device detection | The replica gates the same things by viewport width in CSS instead. |
+
+#### Footer
+
+| Template item | Status | Note |
+|---|---|---|
+| `footer1`: Image1 logo + caption "Azura Nook \| Eyes in the Sky", LinkList3 "Connect With Us" | Present | Logo self-hosted; social circles with inline SVG (Facebook, Instagram, Pinterest, X, YouTube — the file lists 10 links incl. LinkedIn/TikTok/WhatsApp/duplicates; `shownum: 5` + the curated layout keep 5). The file's `<h2>Connect With Us</h2>` is hidden by CSS, as on the live blog. |
+| `footer3`: LinkList1 "Services" (About Us / Privacy Policy / Terms and Conditions) | Present | Bulleted links; the file's `<h3>` title renders. |
+| `breakingnews` HTML17 (marquee of latest 10 titles) | Present | Server-rendered in-flow bar, no marquee animation (CSS-only; no JS in rendered output). |
+| Copyright line (`Copyright © <year> <blog.title>`, footer) | Present | Literal "Copyright ©2026 My Azura Nook" in the part — the same hardcoded-year limitation as the template's JS year; the owner updates the literal. |
+| `#footer2` | Not in the file | The template has only footer1/footer3; no footer2 column exists (doc §2). |
+| `b:template-skin` (Blogger layout-editor styling) | Cannot reproduce — Blogger admin surface | Styles the Blogger layout editor only; meaningless in WORDLESS. |
+
+#### Skin (155,929 chars, no `<Variable>`s)
+
+| Template item | Status | Note |
+|---|---|---|
+| Palette, Montserrat (self-hosted latin woff2), measures (header 90px, 692/320 columns, 1080 max-width), Night dark mode | Present | Condensed into `style.css` + `assets/dark.css`; Rubik dropped (theme never names it). Non-latin font subsets dropped on import (doc §7). |
+| Homepage-only `<style>` block (slider, `xmlsrp`, `.post-outer:nth-child` grid rules, advertorial, mobile rules) | Present (as theme CSS) | The nth-child post-grid rules are the home list's layout; the replica's first-card grid + card CSS carry them. |
+| Search/page/post `<style>` blocks (pager, breadcrumbs, share rows, related, night rules) | Present (as theme CSS) | Rebuilt as `search.css` / `style.css` / `dark.css`. |
+| Font Awesome 4.7 (bootstrapcdn) | Cannot reproduce — third-party icon font | Inline SVG throughout (doc §7). |
+| `b:skin` variables / skin vars (`themeColor`) | Cannot reproduce — Blogger skin vars | No `<Variable>` definitions exist in the file at all; colours are literals carried into the theme tokens. |
+
+### Verification (this pass)
+
+- `cargo test --workspace --lib`: **1049 passed, 0 failed** (baseline
+  1040 at §11; +2 this pass — `link_list_honours_shownum`,
+  `post_share_copy_adds_copy_link_button_and_popup` — the rest are
+  sibling workstreams' tests).
+- `cargo test -p wordless-render --tests`: **115 passed, 0 failed**
+  (84 lib-adjacent incl. live-seed + 9/5/4/6/7 integration files).
+- Golden: **337 passed, 0 failed** (5 sites).
+- `node --check` on the extracted CLIENT_JS: syntax OK, 33,634
+  bytes (< 50 KB budget).
+- Seeded render (29 real posts, `AZURANOOK_VERIFY_OUT`): home
+  contains `#scrollProgressBar` + the `blog-feeds` subscribe line;
+  single contains `#scrollProgressBar`, `li.salin-url`,
+  `#popup`, `aria-label="Copy link"`. One own-goal caught by the
+  check: my first feed-links comment contained the word "WORDLESS",
+  which would have rendered into the page — reworded; the render
+  now has no "Wordless" string in single and only pre-existing
+  round-2 comments (`wordless-layout` warning, stories part
+  comment) in home.
+- The search-page layout change (no sidebar, 782px main) was
+  verified by the search integration tests (5/5) and the template
+  render, not by a fresh CDP screenshot pass — the R2 screenshots
+  predate it. A CDP pass on the new search layout belongs to the
+  next visual verification.
+
+### Still open — stated plainly
+
+- The Most Popular month/year tabs and the "Update:" line have no
+  surface (see the multitab row); the live page 404s, so this is
+  low priority until the owner wants the page back.
+- The body-split "See also" position (mid-body, max 2 text-only)
+  vs the replica's after-body related list; the Video label badge;
+  the server-rendered TOC sidebar; the lightbox; the mobile pager
+  (`‹`/`›`).
+- `shownum` is now honoured for LinkList; the layout.json
+  pre-cut lists stay as they are (no change needed).
+- The search layout in `theme.json` still declares a
+  `sidebar-right` region the template no longer renders — the
+  Layout editor offers it, same as `side-mobile`, which has no
+  template area and stays editor-only. Left as is deliberately.
+- Saved layout on staging will NOT pick up the new `layout.json`
+  seed or the template edits that live in the theme files (see
+  §10): the theme-row version refresh updates `theme_json` /
+  stylesheet only. The `shownum` engine change and the template
+  changes arrive with the deploy; the layout document itself is
+  untouched.

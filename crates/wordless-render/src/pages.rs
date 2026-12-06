@@ -3907,6 +3907,144 @@ mod tests {
         });
     }
 
+    /// Round 3 workstream 1 — site-name branding: every text
+    /// surface of the themed pages reads the configured site name
+    /// (`blogname`), never a hard-coded name. The site here is
+    /// deliberately neither "Azura Nook" nor "Wordless" ("Test
+    /// Blog"), so the assertions prove dynamism instead of passing
+    /// by coincidence with a default. Renders home, single and
+    /// search through the real paths with the shipped default
+    /// layout, and checks: `<title>`, the header search box
+    /// (label / placeholder / aria-label), the logo `alt`, the
+    /// footer logo caption, and the copyright line — plus that no
+    /// hard-coded name survives anywhere in the three pages. The
+    /// one exemption is the footer social links: those hrefs name
+    /// the original blog's social accounts (external identities,
+    /// not the site name), so they are stripped before the
+    /// "Azuranook" check. `og:site_name` / JSON-LD already read
+    /// `blogname` (`wordless-seo-core::head::build_page_seo`, wired
+    /// in by the worker's `with_seo`) and are covered by its own
+    /// tests; the render crate does not depend on that crate.
+    #[test]
+    fn themed_pages_use_the_configured_site_name_not_a_hard_coded_one() {
+        let db = seeded_db();
+        block_on(async {
+            db.set_option_raw("blogname", "\"Test Blog\"").await;
+            let post_id = db
+                .insert_post(
+                    "Test Post",
+                    "Body of the test post.",
+                    "Intro.",
+                    "publish",
+                    "test-post",
+                    "post",
+                    "2026-12-06T08:00:00.000Z",
+                    1,
+                )
+                .await;
+            let doc = wordless_layouts::LayoutDocument::from_json(
+                wordless_themes::AZURANOOK_DEFAULT_LAYOUT_JSON,
+            )
+            .unwrap();
+            let home = render_home(&db, 1, 1, &azuranook_opts(Some(doc.clone())))
+                .await
+                .unwrap();
+            assert_eq!(home.status, 200);
+            let post = get_post_by_id(&db, 1, post_id).await.unwrap().unwrap();
+            let single = render_single(&db, 1, &post, &azuranook_opts(Some(doc.clone())))
+                .await
+                .unwrap();
+            assert_eq!(single.status, 200);
+            let search = render_search_page(&db, 1, "test", 1, &azuranook_opts(Some(doc)))
+                .await
+                .unwrap();
+            assert_eq!(search.status, 200);
+            for (what, html) in [
+                ("home", home.html.as_str()),
+                ("single", single.html.as_str()),
+                ("search", search.html.as_str()),
+            ] {
+                // Configured name on every text surface …
+                assert!(html.contains("Test Blog"), "{what}: {html}");
+                // … and no hard-coded name anywhere. The social
+                // hrefs are the original blog's accounts (see the
+                // doc comment above), so strip those before the
+                // "Azuranook" check.
+                assert!(!html.contains("Azura Nook"), "{what}: {html}");
+                assert!(!html.contains("Wordless"), "{what}: {html}");
+                let without_socials = html
+                    .replace("https://www.facebook.com/Azuranook", "")
+                    .replace("https://www.instagram.com/Azuranook", "")
+                    .replace("https://www.pinterest.com/Azuranook", "")
+                    .replace("https://twitter.com/Azuranook", "")
+                    .replace("https://www.youtube.com/Azuranook", "");
+                assert!(
+                    !without_socials.contains("Azuranook"),
+                    "{what}: {without_socials}"
+                );
+            }
+            // Title, header search box, logo alt, footer caption,
+            // copyright — each surface, on the page that carries it.
+            assert!(
+                home.html.contains("<title>Home — Test Blog</title>"),
+                "{}",
+                home.html
+            );
+            assert!(
+                single.html.contains("<title>Test Post — Test Blog</title>"),
+                "{}",
+                single.html
+            );
+            assert!(
+                home.html.contains(">Search Test Blog</label>"),
+                "{}",
+                home.html
+            );
+            assert!(
+                home.html
+                    .contains("placeholder=\"Search Test Blog&hellip;\""),
+                "{}",
+                home.html
+            );
+            assert!(
+                home.html.contains("aria-label=\"Search Test Blog\""),
+                "{}",
+                home.html
+            );
+            assert!(
+                home.html
+                    .contains("src=\"/assets/images/azura-nook-header.png\" alt=\"Test Blog\""),
+                "{}",
+                home.html
+            );
+            assert!(
+                home.html.contains("<h3>Test Blog | Eyes in the Sky</h3>"),
+                "{}",
+                home.html
+            );
+            assert!(
+                home.html
+                    .contains(&format!("Copyright &copy;{} Test Blog", current_year())),
+                "{}",
+                home.html
+            );
+            // The search page carries both the header box and the
+            // results-page form (fallback body + themed template).
+            assert!(
+                search.html.contains(">Search Test Blog</label>"),
+                "{}",
+                search.html
+            );
+            assert!(
+                search
+                    .html
+                    .contains("<title>Search: test — Test Blog</title>"),
+                "{}",
+                search.html
+            );
+        });
+    }
+
     /// Live-seed visual verification (docs/v3/11-azuranook-replica-verify.md):
     /// seeds the DB with the live blog's latest posts (fixture
     /// `tests/fixtures/azuranook-live-seed.json`, fetched from the
