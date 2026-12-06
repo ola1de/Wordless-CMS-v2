@@ -236,6 +236,43 @@
 .az-search-page {
   padding-top: 8px;
 }
+/* Round 3 audit: the template's search page has no sidebar (its
+ * sidebar sections are homepage-only) and a 782px main column
+ * floated right, with the hidden #indeks rail on the left. The
+ * mobile block in style.css already resets #main to auto width,
+ * so this desktop rule needs no mobile override here. */
+@media (min-width: 769px) {
+  /* #main in style.css is 692px float left; the id-qualified
+   * selector is what overrides it. */
+  #main.az-search-page {
+    width: 782px;
+    float: right;
+  }
+}
+/* The template's search blog-pager home square (orange, white home
+ * icon). The engine's query-pagination renders Prev/Next only, so
+ * the square follows the pager as its own centred row — the pager
+ * nav is a full-width flex row that cannot share a line with a
+ * sibling the template cannot wrap. */
+.az-search-page .home-link {
+  color: #fff;
+  background-color: #EF662F;
+  height: 30px;
+  width: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 30px;
+  border-radius: 4px;
+  margin: 0 auto 24px;
+}
+.az-search-page .home-link:hover {
+  opacity: .85;
+}
+.az-search-page .home-link svg {
+  width: 16px;
+  height: 16px;
+}
 .az-search-results .az-search-form {
   margin: 4px 0 20px;
   border: 1px solid #ced4da;
@@ -348,7 +385,7 @@
   aspect-ratio: 210 / 158;
   margin: 0;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--az-radius-sm);
   background: #e3f5fe;
 }
 .az-search-results article.post-card figure.wp-block-post-featured-image img,
@@ -357,6 +394,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: var(--az-radius-sm);
 }
 .az-search-card-thumb--empty {
   display: flex;

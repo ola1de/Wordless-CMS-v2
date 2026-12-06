@@ -1,5 +1,5 @@
 <!--
-  Azuranook search box (parts/search-box.html) — the top-bar search
+  Search box (parts/search-box.html) — the top-bar search
   control. A drop-in replacement for the literal <form
   class="az-search"> in parts/header.html: the integration pass
   swaps that form for this partial (same spot, inside #framebar).
@@ -21,8 +21,8 @@
 <form class="az-search az-search-form" role="search" method="get" action="/search">
 <div class="az-search-box">
 <svg class="az-search-box-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg>
-<label class="az-search-box-label" for="wl-search-q">Search Azura Nook</label>
-<input id="wl-search-q" name="q" type="search" value="" placeholder="Search Azura Nook&hellip;" autocomplete="off" list="wl-suggest" aria-controls="wl-suggest" aria-label="Search Azura Nook">
+<label class="az-search-box-label" for="wl-search-q">Search {{site_name}}</label>
+<input id="wl-search-q" name="q" type="search" value="" placeholder="Search {{site_name}}&hellip;" autocomplete="off" list="wl-suggest" aria-controls="wl-suggest" aria-label="Search {{site_name}}">
 <datalist id="wl-suggest"></datalist>
 <button class="az-search-clear" type="reset" aria-label="Clear search">&times;</button>
 <button class="az-search-submit" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg><span>Search</span></button>

@@ -340,7 +340,7 @@ form.az-search-form button[type="submit"]:hover { background: var(--az-btn-hover
  * tables in post bodies get a panel treatment; placeholders get a
  * readable muted tone. */
 :is(body.Night, body:has(#modedark:checked)) #header-logo img,
-:is(body.Night, body:has(#modedark:checked)) #footer1 img { background: #fff; border-radius: 4px; padding: 6px 10px; box-sizing: border-box; }
+:is(body.Night, body:has(#modedark:checked)) #footer1 img { background: #fff; border-radius: var(--az-radius-sm); padding: 6px 10px; box-sizing: border-box; }
 :is(body.Night, body:has(#modedark:checked)) .wl-post-body pre,
 :is(body.Night, body:has(#modedark:checked)) .post-body pre,
 :is(body.Night, body:has(#modedark:checked)) .wl-post-body code,
@@ -419,7 +419,7 @@ form.az-search-form button[type="submit"]:hover { background: var(--az-btn-hover
   html:not(.wl-theme-set) #HTML92 { border-top: 3px solid #253341; }
   html:not(.wl-theme-set) .copy-right { border-top: none; }
   html:not(.wl-theme-set) #header-logo img,
-  html:not(.wl-theme-set) #footer1 img { background: #fff; border-radius: 4px; padding: 6px 10px; box-sizing: border-box; }
+  html:not(.wl-theme-set) #footer1 img { background: #fff; border-radius: var(--az-radius-sm); padding: 6px 10px; box-sizing: border-box; }
   html:not(.wl-theme-set) .wl-post-body pre,
   html:not(.wl-theme-set) .post-body pre,
   html:not(.wl-theme-set) .wl-post-body code,

@@ -1,5 +1,5 @@
 <!--
-  Azuranook search results (templates/search.html) — redesigned
+  Search results (templates/search.html) — redesigned
   round 2. The heading comes from ctx.title ("N results for “q”",
   set by render_search_page) through wp:query-title with no type,
   because that is the one dynamic value the block path can carry.
@@ -43,8 +43,8 @@
 <form class="az-search-form" role="search" method="get" action="/search">
 <div class="az-search-box">
 <svg class="az-search-box-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg>
-<label class="az-search-box-label" for="wl-search-q-main">Search Azura Nook</label>
-<input id="wl-search-q-main" name="q" type="search" value="" placeholder="Search Azura Nook&hellip;" autocomplete="off" list="wl-suggest-main" aria-controls="wl-suggest-main" aria-label="Search Azura Nook">
+<label class="az-search-box-label" for="wl-search-q-main">Search {{site_name}}</label>
+<input id="wl-search-q-main" name="q" type="search" value="" placeholder="Search {{site_name}}&hellip;" autocomplete="off" list="wl-suggest-main" aria-controls="wl-suggest-main" aria-label="Search {{site_name}}">
 <datalist id="wl-suggest-main"></datalist>
 <button class="az-search-clear" type="reset" aria-label="Clear search">&times;</button>
 <button class="az-search-submit" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg><span>Search</span></button>
@@ -61,6 +61,12 @@
 <!-- /wp:post-template -->
 <!-- wp:query-pagination /-->
 <!-- /wp:query -->
+<!-- The template's search blog-pager: Prev / home / Next. The
+  engine's query-pagination renders Prev/Next only, so the orange
+  home square (home-link) follows it as its own centred row. -->
+<a class="home-link" href="/" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" fill="currentColor"/></svg></a>
+<!-- The template's feedLinks includable, as on home. -->
+<div class="blog-feeds"><div class="feed-links">Subscribe to: <a class="feed-link" href="/feed" type="application/rss+xml" target="_blank">Posts (RSS)</a></div></div>
 <div class="az-search-empty-hint">
 <p><strong>Nothing here yet?</strong> Try one of the most-searched topics:</p>
 <p class="az-search-empty-topics"><a href="/search?q=Olamide">Olamide</a> <a href="/search?q=Entertainment">Entertainment</a> <a href="/search?q=Crypto">Crypto</a> <a href="/search?q=Tech">Tech</a> <a href="/search?q=Fashion">Fashion</a> <a href="/search?q=Sports">Sports</a> <a href="/search?q=News">News</a></p>
@@ -68,9 +74,6 @@
 </div>
 </section>
 </main>
-<div id="sidebar-outer">
-<div id="sidebar" data-wl-widget-area="widgets"></div>
-</div>
 <div class="clear"></div>
 </div>
 

@@ -671,9 +671,9 @@
     {
      "id": "Image1",
      "kind": "image",
-     "title": "Azura Nook | Eyes in the Sky",
+     "title": "{{site_name}} | Eyes in the Sky",
      "settings": {
-      "caption": "Azura Nook | Eyes in the Sky",
+      "caption": "{{site_name}} | Eyes in the Sky",
       "displayHeight": 98,
       "displayWidth": 550,
       "imageUrl": "/assets/images/azura-nook-header.png",

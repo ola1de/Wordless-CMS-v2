@@ -1,5 +1,5 @@
 <!--
-  Azuranook single post. Mirrors the original Blogger `post`
+  Single post template. Mirrors the original Blogger `post`
   includable and the live post page: breadcrumb (home icon +
   category, small, left-aligned — the theme's own, inside the
   content column; the renderer does not prepend its SEO breadcrumbs
@@ -9,7 +9,8 @@
   verified-check icons + weekday date | short date), top share row (grey Comment pill left, SHARE with
   icon-only circles right — Facebook / X / WhatsApp only), featured
   image, body with drop cap, category pills, "See also", Next
-  Article, second SHARE row, "Related Updates", comments — with the
+  Article, second SHARE row (with the template's copy-link button,
+  mobile-only, + #popup), "Related Updates", comments — with the
   post-page sidebar beside it. No author box: the live blog has
   none here. The dismiss control is a CSS checkbox toggle (the
   renderer strips scripts, so no JS dismiss is possible).
@@ -30,7 +31,7 @@
 <div id="post-labels-bawah"><!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /--></div>
 <div id="related-posts"><!-- wp:post-related {"heading":"See also"} /--></div>
 <div id="tag-share-related"><!-- wp:post-navigation {"olderLabel":"Next Article","newerLabel":"Previous Article"} /--></div>
-<div id="bagikan"><!-- wp:post-share {"networks":"facebook,x,whatsapp","compact":true,"heading":"SHARE"} /--></div>
+<div id="bagikan"><!-- wp:post-share {"networks":"facebook,x,whatsapp","compact":true,"heading":"SHARE","copy":true} /--></div>
 <div id="related-updates"><!-- wp:post-related {"heading":"Related Updates"} /--></div>
 <div id="a-comment"><!-- wp:post-comments /--></div>
 </main>

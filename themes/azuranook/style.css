@@ -7,7 +7,7 @@ Description: Replica of the Azura Nook Blogger template (myazuranook.blogspot.co
 Requires at least: 1.0
 Tested up to: 3.0
 Requires PHP: 0
-Version: 0.3.2
+Version: 0.3.4
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 Text Domain: azuranook
@@ -30,6 +30,36 @@ Tags: blog, news, magazine, custom-colors, custom-menu, threaded-comments, wide-
  * Montserrat woff2 files live in assets/fonts/ and load from
  * /assets/…, never from Google Fonts.
  */
+
+/* ---- curved edges: one radius system for every image (round 3) ----
+ * Every image the theme renders takes its corner radius from
+ * these five variables — no one-off pixel values on images.
+ * --az-radius-sm (8px): thumbnails — post cards, Trending /
+ * PopularPosts strips, category sections, related posts, sidebar
+ * popular lists, image widgets, logos.
+ * --az-radius-md (12px): large images — the single post's featured
+ * image, the first (featured) home card's 300x225 thumb, and
+ * images inside post bodies.
+ * --az-radius-lg (16px): the hero and the hero slider.
+ * --az-radius-round (50%): avatars and story tiles (circular, as
+ * designed). --az-radius-pill (999px): pills, unchanged.
+ * The radius lives on BOTH the image and its clipping wrapper
+ * (figure / .item-thumbnail / .az-hero), so a hover scale or a
+ * keyboard-focus outline never squares a corner off, and the
+ * overlay text on the hero (badge, category strip, title) sits
+ * inside the rounded figure, never clipped by it. The variables
+ * are mode-independent: the same corners hold in light and dark.
+ * Deliberately square: ad slots (WORDLESS serves no ads, so no ad
+ * image ever renders) and the story viewer's media, which is
+ * clipped by its own 12px card. See docs/v3/azuranook-r3-radius.md.
+ */
+:root {
+  --az-radius-sm: 8px;
+  --az-radius-md: 12px;
+  --az-radius-lg: 16px;
+  --az-radius-round: 50%;
+  --az-radius-pill: 999px;
+}
 
 /* ---- Montserrat, as the original template loads it (latin only) ---- */
 @font-face {
@@ -188,7 +218,7 @@ h3 { font-size: 20px; }
   gap: 16px;
 }
 #header-logo { flex: 0 1 auto; max-width: 298px; }
-#header-logo img { max-height: 84px; width: auto; }
+#header-logo img { max-height: 84px; width: auto; border-radius: var(--az-radius-sm); }
 #header-ads { flex: 0 1 auto; height: auto; max-height: 90px; width: 100%; max-width: 728px; }
 #header-ads h2, #top-container h2 { display: none; }
 .modedark { display: none; }
@@ -266,8 +296,8 @@ h3 { font-size: 20px; }
 /* ---- top popular: five-across trending strip ---- */
 #PopularPosts1 ul { overflow: hidden; margin: 0 -9px; }
 #PopularPosts1 ul li { float: left; width: 20%; padding: 0 9px; list-style: none; }
-#PopularPosts1 .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: 4px; position: relative; }
-#PopularPosts1 .item-thumbnail img { border-radius: 4px; width: 100%; height: 100%; object-fit: cover; }
+#PopularPosts1 .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: var(--az-radius-sm); position: relative; }
+#PopularPosts1 .item-thumbnail img { border-radius: var(--az-radius-sm); width: 100%; height: 100%; object-fit: cover; }
 #PopularPosts1 .item-title a {
   color: #000;
   font-weight: 600;
@@ -311,13 +341,13 @@ h3 { font-size: 20px; }
 /* ---- hero slider: the site's own latest featured posts ----
  * WORDLESS-native (no carousel script): a scroll-snap track, one
  * big slide at a time, label chip + title over the image. */
-.az-slider { margin: 0 0 16px 0; border-radius: 4px; overflow: hidden; }
+.az-slider { margin: 0 0 16px 0; border-radius: var(--az-radius-lg); overflow: hidden; }
 .az-slider-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .az-slider-track::-webkit-scrollbar { display: none; }
 .az-slide { flex: 0 0 100%; scroll-snap-align: start; position: relative; background: #15202b; }
 .az-slide a { display: block; }
 .az-slide-thumb { display: block; }
-.az-slide-thumb img { width: 100%; height: 320px; object-fit: cover; display: block; }
+.az-slide-thumb img { width: 100%; height: 320px; object-fit: cover; display: block; border-radius: var(--az-radius-lg); }
 .az-slide-text { display: block; position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 16px 16px; background: linear-gradient(to top, rgba(0, 0, 0, .75), transparent); }
 .az-slide-label a { color: #EF662F; font-size: 12px; font-weight: 600; }
 .az-slide-title { display: block; color: #fff; font-size: 20px; font-weight: 600; line-height: 1.25; margin: 4px 0 0 0; }
@@ -325,11 +355,11 @@ h3 { font-size: 20px; }
 /* ---- hero: large photo, LATEST UPDATES badge, blue category strip,
  * white title over the image, dots + prev/next chevrons, and the blue
  * "More Updates" strip with bullet headlines underneath. ---- */
-.az-hero { position: relative; border-radius: 4px; overflow: hidden; margin: 0 0 16px 0; background: #15202b; }
+.az-hero { position: relative; border-radius: var(--az-radius-lg); overflow: hidden; margin: 0 0 16px 0; background: #15202b; }
 .az-hero-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .az-hero-track::-webkit-scrollbar { display: none; }
 .az-hero-slide { flex: 0 0 100%; scroll-snap-align: start; position: relative; margin: 0; }
-.az-hero-slide img { width: 100%; height: 380px; object-fit: cover; display: block; }
+.az-hero-slide img { width: 100%; height: 380px; object-fit: cover; display: block; border-radius: var(--az-radius-lg); }
 .az-hero-slide figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 52px 16px 36px; background: linear-gradient(to top, rgba(0, 0, 0, .78), transparent); }
 .az-hero-badge { position: absolute; top: 12px; left: 12px; z-index: 2; background: #d00000; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .5px; padding: 6px 12px; border-radius: 3px; }
 .az-hero-cat { display: inline-block; background: #21409A; color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 3px; margin: 0 0 8px 0; }
@@ -367,13 +397,13 @@ h3 { font-size: 20px; }
   background: #f5f5f5 linear-gradient(-50deg, #ced4da, #fff, #ced4da) repeat scroll 0 0 / 320% 200%;
   width: 210px;
   height: 158px;
-  border-radius: 4px;
+  border-radius: var(--az-radius-sm);
   overflow: hidden;
   float: left;
   margin: 0 24px 0 0;
   position: relative;
 }
-.post-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; transition: all 1s ease; }
+.post-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--az-radius-sm); transition: all 1s ease; }
 .post-thumbnail img:hover { transform: scale(1.2); }
 .post-descript, .post-snippet { color: #666; font-size: 13px; margin: 8px 0 0 0; }
 #media-date, #populer .item-snippet { overflow: hidden; font-size: 12px; margin: 12px 0 0 0; color: #666; }
@@ -414,8 +444,8 @@ article.post-card:last-child { border-bottom: none; }
 .wp-block-post-excerpt { color: #666; font-size: 13px; margin: 8px 0 0 0; }
 /* ---- home post cards: featured image 210x158, alternating
  * sides (live layout); title, meta and excerpt beside it. ---- */
-article.post-card .wp-block-post-featured-image { width: 210px; height: 158px; float: left; margin: 0 24px 12px 0; border-radius: 4px; overflow: hidden; }
-article.post-card .wp-block-post-featured-image img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; transition: all 1s ease; }
+article.post-card .wp-block-post-featured-image { width: 210px; height: 158px; float: left; margin: 0 24px 12px 0; border-radius: var(--az-radius-md); overflow: hidden; }
+article.post-card .wp-block-post-featured-image img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--az-radius-md); transition: all 1s ease; }
 article.post-card .wp-block-post-featured-image img:hover { transform: scale(1.2); }
 article.post-card:nth-child(even) .wp-block-post-featured-image { float: right; margin: 0 0 12px 24px; }
 /* First item featured, as the live blog shows it: large thumbnail
@@ -433,12 +463,30 @@ article.post-card:first-of-type .wp-block-post-title a { font-size: 24px; }
 .az-home article.post-card .wp-block-post-excerpt { display: none; }
 /* ---- single post: LARGE full-width featured artwork ---- */
 .az-single .wp-block-post-featured-image { margin: 0 0 16px 0; display: block; }
-.az-single .wp-block-post-featured-image img { width: 100%; height: auto; display: block; border-radius: 4px; }
+.az-single .wp-block-post-featured-image img { width: 100%; height: auto; display: block; border-radius: var(--az-radius-md); }
 .wl-post-body { font-size: 14px; line-height: 1.65; color: #333; }
 .wl-post-body p { margin: 0 0 16px 0; }
 .wl-post-body h2 { font-size: 20px; margin: 24px 0 12px 0; }
 .wl-post-body h3 { font-size: 18px; margin: 20px 0 10px 0; }
-.wl-post-body img { max-width: 100%; height: auto; }
+.wl-post-body img { max-width: 100%; height: auto; border-radius: var(--az-radius-md); }
+/* Blogger imports wrap body images in
+ * <div class="separator"><a style="margin-left:1em;margin-right:1em">
+ * — the 1em side margins on the link shift a full-width image 14px
+ * right, so its right edge lands 2px past the viewport and is
+ * clipped by #main's overflow:hidden (measured x26 / right vw+2 at
+ * 360/390/430, featured image x12; 34 of 36 separators in the live
+ * seed carry the 1em margins). The margins are INLINE styles on the
+ * link, so the zeroing needs !important to beat them — without it
+ * the link keeps its 14px margins and the image stays 308px wide at
+ * x26 instead of 336px at x12. */
+.wl-post-body .separator a, .post-body .separator a { display: block; margin: 0 !important; }
+.wl-post-body .separator img, .post-body .separator img { display: block; margin: 0 auto; }
+/* Oversized body media never widens the page: tables and code scroll
+ * inside their own box, embeds cap at the column width. (The live
+ * seed has no tables/pre/iframes; this is the guard for real
+ * Blogger posts that do.) */
+.wl-post-body table, .post-body table, .wl-post-body pre, .post-body pre { display: block; overflow-x: auto; max-width: 100%; }
+.wl-post-body iframe, .wl-post-body video, .wl-post-body embed, .post-body iframe, .post-body video, .post-body embed { max-width: 100%; }
 .wl-post-body blockquote { border-left: 3px solid #21409A; padding: 8px 16px; margin: 16px 0; color: #666; }
 nav.pagination { clear: both; overflow: hidden; margin: 16px 0; }
 nav.pagination a { font-weight: 600; font-size: 13px; }
@@ -506,6 +554,11 @@ nav.pagination a:last-child { float: right; }
 #related-updates ul li h3 a, .wl-related ul li h3 a { color: #000; }
 #related-updates ul li h3 a:hover, .wl-related ul li h3 a:hover { color: #21409A; }
 #related-updates ul li time, .wl-related ul li time { font-size: 12px; color: #8899A6; }
+/* Related thumbnails: the rendered markup is `.wl-related .item-thumbnail`
+ * (the legacy `#related-posts .related-post` selector below covers
+ * Blogger-imported markup only). Both get the thumbnail radius. */
+.wl-related .item-thumbnail { overflow: hidden; border-radius: var(--az-radius-sm); margin: 0 0 8px 0; }
+.wl-related .item-thumbnail img { width: 100%; height: auto; display: block; border-radius: var(--az-radius-sm); }
 
 /* ---- running text ticker (rendered from the latest posts) ---- */
 .wl-running-text { font-size: 12px; font-weight: 600; overflow-x: auto; white-space: nowrap; padding: 8px 18px; background: #f9f9f9; }
@@ -531,7 +584,7 @@ nav.pagination a:last-child { float: right; }
 .post-header { margin: 0 0 16px 0; }
 .post-header h1, .post-title.entry-title { font-size: 28px; font-weight: 600; color: #000; line-height: 1.25; }
 .post-body { font-size: 14px; line-height: 1.7; color: #333; }
-.post-body img, .post-body .separator img, .post-body figure img { max-width: 100%; height: auto; }
+.post-body img, .post-body .separator img, .post-body figure img { max-width: 100%; height: auto; border-radius: var(--az-radius-md); }
 .post-body p { margin: 0 0 16px 0; }
 .post-body h2 { font-size: 20px; margin: 24px 0 12px 0; }
 .post-body h3 { font-size: 18px; margin: 20px 0 10px 0; }
@@ -552,7 +605,7 @@ nav.pagination a:last-child { float: right; }
 #bagikan, #bagikan1 { overflow: hidden; margin: 0 0 16px 0; }
 #bagikan a, #bagikan1 a { font-weight: 600; font-size: 13px; margin: 0 16px 0 0; }
 #author-item { overflow: hidden; margin: 0 0 24px 0; padding: 16px; background: #f0f0f0; border-radius: 4px; }
-#author-item img { float: left; width: 64px; height: 64px; border-radius: 50%; margin: 0 16px 0 0; object-fit: cover; }
+#author-item img { float: left; width: 64px; height: 64px; border-radius: var(--az-radius-round); margin: 0 16px 0 0; object-fit: cover; }
 #tag-share-related { overflow: hidden; margin: 0 0 24px 0; }
 .next-article h5 { font-size: 12px; color: #999; font-weight: 600; text-transform: uppercase; }
 .next-article a { font-size: 16px; font-weight: 600; color: #000; }
@@ -561,7 +614,7 @@ nav.pagination a:last-child { float: right; }
 #related-posts h6 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
 #related-posts ul { overflow: hidden; margin: 0 -9px; }
 #related-posts ul li { float: left; width: 33.333%; padding: 0 9px; list-style: none; }
-#related-posts .related-post img { width: 100%; height: 107px; object-fit: cover; border-radius: 4px; }
+#related-posts .related-post img { width: 100%; height: 107px; object-fit: cover; border-radius: var(--az-radius-sm); }
 .related-post-title { font-size: 13px; font-weight: 600; color: #000; }
 .related-post-title:hover { color: #21409A; }
 .comments { margin: 24px 0 0 0; }
@@ -652,14 +705,14 @@ nav.pagination a:last-child { float: right; }
   height: 75px;
   margin: 0 0 0 16px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--az-radius-sm);
   position: relative;
 }
 #PopularPosts2 .item-thumbnail img, #PopularPosts4 .item-thumbnail img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: var(--az-radius-sm);
 }
 #PopularPosts2 ul li .item-title a, #PopularPosts4 ul li .item-title a,
 #PopularPosts3 ul li a {
@@ -696,15 +749,20 @@ nav.pagination a:last-child { float: right; }
 .az-cat-section h2 { font-size: 18px; font-weight: 700; color: #21409A; margin: 0 0 16px 0; }
 .az-cat-posts { list-style: none; }
 .az-cat-posts li { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 12px 0; }
-.az-cat-posts .az-cat-thumb { flex: 0 0 72px; width: 72px; height: 72px; border-radius: 4px; overflow: hidden; }
-.az-cat-posts .az-cat-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.az-cat-posts .az-cat-thumb { flex: 0 0 72px; width: 72px; height: 72px; border-radius: var(--az-radius-sm); overflow: hidden; }
+.az-cat-posts .az-cat-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--az-radius-sm); }
 .az-cat-posts a { font-size: 13px; font-weight: 600; color: #000; }
 .az-cat-posts a:hover { color: #21409A; }
 .az-cat-more, .az-cat-more-inline { color: #EF662F; font-size: 12px; font-weight: 600; }
 .az-cat-more:hover, .az-cat-more-inline:hover { color: #000; }
 /* `.az-cat-posts a` above (0,1,1) would beat bare `.az-cat-more-inline`
- * (0,1,0) and turn the inline "More →" black — pin it orange here. */
-.az-cat-posts a.az-cat-more-inline { color: #EF662F; font-size: 12px; font-weight: 600; }
+ * (0,1,0) and turn the inline "More →" black — pin it orange here.
+ * It is the third flex item in `.az-cat-posts li`: without nowrap it
+ * squeezes to its 32px min-content width and wraps to two lines
+ * ("More" / "→") — measured on the 320px desktop sidebar and at
+ * 360px mobile. nowrap + flex:none keeps it one line; the title
+ * column gives up the ~20px. */
+.az-cat-posts a.az-cat-more-inline { color: #EF662F; font-size: 12px; font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
 .az-cat-posts a.az-cat-more-inline:hover { color: #000; }
 /* ---- Most Popular Tags: one tight horizontal row, "#" in the
  * link text colour, no large gaps ---- */
@@ -719,8 +777,8 @@ nav.pagination a:last-child { float: right; }
 .az-popular { counter-reset: azpop; list-style: none; }
 .az-popular li { counter-increment: azpop; list-style: none; position: relative; padding: 0 0 0 32px; margin: 0 0 16px 0; overflow: hidden; }
 .az-popular li::before { content: counter(azpop); position: absolute; left: 0; top: 0; font-size: 20px; font-weight: 700; color: #EF662F; }
-.az-popular .item-thumbnail { float: right; width: 100px; height: 75px; margin: 0 0 0 12px; overflow: hidden; border-radius: 4px; }
-.az-popular .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+.az-popular .item-thumbnail { float: right; width: 100px; height: 75px; margin: 0 0 0 12px; overflow: hidden; border-radius: var(--az-radius-sm); }
+.az-popular .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--az-radius-sm); }
 .az-popular .item-title a { font-size: 13px; font-weight: 600; color: #000; }
 .az-popular .item-title a:hover { color: #21409A; }
 .az-popular .az-stars, .az-stars { color: #EF662F; font-size: 12px; letter-spacing: 2px; }
@@ -728,9 +786,9 @@ nav.pagination a:last-child { float: right; }
 /* ---- multitab popular (week / month / year) ---- */
 #populer { overflow: hidden; margin: 0 0 24px 0; }
 #populer .multitab-section { overflow: hidden; }
-#populer .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: 4px; }
+#populer .item-thumbnail { overflow: hidden; height: 107px; margin: 0 0 8px 0; border-radius: var(--az-radius-sm); }
 #populer .item-snippet { display: none; }
-#populer .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+#populer .item-thumbnail img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--az-radius-sm); }
 #populer ul { overflow: hidden; margin: 0 -9px; }
 #populer ul li { float: left; width: 20%; padding: 0 9px; list-style: none; }
 
@@ -739,7 +797,12 @@ nav.pagination a:last-child { float: right; }
 .az-footer { background: #15202b; color: #e9ebee; }
 #footer { overflow: hidden; width: auto; max-width: 1044px; margin: auto; padding: 32px 0; border-bottom: 1px solid #253341; }
 #footer1 { width: 25%; float: left; padding: 0 13px 0 0; text-align: center; }
-#footer1 img { object-fit: cover; height: auto; max-height: 36px; }
+#footer1 img { object-fit: cover; height: auto; max-height: 36px; border-radius: var(--az-radius-sm); }
+/* Image widgets (footer logo, sidebar images): the rendered markup
+ * is a bare <img> inside an optional link, so the radius goes on
+ * the image itself. Ad slots stay empty, so no ad creative is ever
+ * rounded by this rule. */
+.widget-image img { border-radius: var(--az-radius-sm); }
 #footer1 h3 { color: #e9ebee; font-size: 12px; font-weight: 600; margin: 0 0 10px 0; }
 #footer1 #LinkList3 ul li { list-style: none; width: 32px; height: 32px; overflow: hidden; display: inline-block; margin: 0 2px; }
 #footer1 #LinkList3 ul li a { color: #fff; font-size: 0; }
@@ -955,11 +1018,47 @@ nav.pagination a:last-child { float: right; }
   article.post-card .wp-block-post-featured-image img { height: auto; }
   .az-slide-thumb img { height: 200px; }
   .az-slide-title { font-size: 16px; }
-  #PopularPosts1 ul li, #populer ul li, #related-posts ul li { width: 50%; }
+  #PopularPosts1 ul li, #populer ul li, #related-posts ul li, #related-updates ul li { width: 50%; }
+  /* Mobile footer: #footer has no horizontal padding (32px 0), so
+   * the logo, social circles and Services links sit flush against
+   * the viewport edges. 12px matches #content-wrapper's mobile
+   * padding, so the footer lines up with the rest of the page. */
+  #footer { padding: 32px 12px; }
   #footer1, #footer2, #footer3 { width: auto; float: none; padding: 0 0 16px 0; text-align: left; }
   .toc-sidebar, .toc-toggle-btn { display: none; }
 }
 @media (max-width: 480px) {
-  #PopularPosts1 ul li, #populer ul li, #related-posts ul li, .wl-related ul li { width: 100%; box-sizing: border-box; }
+  /* #related-updates was missing from both mobile rules: its base
+   * rule is an ID selector (1,0,2), so the class-only
+   * `.wl-related ul li` 100% rule below never beat the 33.333%
+   * base — the single's Related Updates stayed 3-across at 360px
+   * (118px columns, titles/excerpts wrapping one word per line).
+   * Listed here at the same specificity as the base rule, later
+   * in the file, so mobile stacking actually applies. */
+  #PopularPosts1 ul li, #populer ul li, #related-posts ul li, #related-updates ul li, .wl-related ul li { width: 100%; box-sizing: border-box; }
   .post-title.entry-title a { font-size: 18px; }
+}
+
+/* ---- Round 3 audit additions ---- */
+/* Scroll progress bar (template #scrollProgressBar): a fixed 4px
+ * bar at the very top, blue-to-red fill. CSS scroll-timeline fill
+ * — no JS in the rendered output. Browsers without scroll-driven
+ * animations keep the fill at scaleX(0): an invisible bar. */
+#scrollProgressBar { position: fixed; top: 0; left: 0; width: 100%; height: 4px; background-color: transparent; z-index: 9999; pointer-events: none; }
+#scrollProgressBar div { height: 100%; background: linear-gradient(to right, blue, red); transform: scaleX(0); transform-origin: 0 50%; }
+@supports (animation-timeline: scroll()) {
+  #scrollProgressBar div { animation: az-scroll-progress linear both; animation-timeline: scroll(root); }
+}
+@keyframes az-scroll-progress { to { transform: scaleX(1); } }
+/* Visible feed links (template feedLinks includable) under list pages. */
+.blog-feeds { margin: 24px 0 0 0; font-size: 12px; color: #666; }
+.blog-feeds .feed-link { color: #21409A; }
+/* Copy-link button in the second share row (template salin-url):
+ * a steel-blue circle like the other share buttons — but
+ * mobile-only, as the template hides it on desktop
+ * (`.salin-url span{display:none}`). */
+#bagikan .wl-share--compact a.wl-share-copy { background: #4e92df; }
+#bagikan .salin-url { display: none; }
+@media (max-width: 768px) {
+  #bagikan .salin-url { display: inline-block; }
 }
