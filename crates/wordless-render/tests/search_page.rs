@@ -20,7 +20,7 @@ use futures_executor::block_on;
 use test_support::SqliteDb;
 use wordless_db::{Db, Param};
 use wordless_render::pages::{render_search_page, RenderOptions, ThemeView};
-use wordless_search::{index_entity, suggest, KIND_POST};
+use wordless_search::{index_entity, suggest, KIND_COURSE, KIND_POST};
 
 fn seeded_db() -> SqliteDb {
     let db = SqliteDb::new();
@@ -177,6 +177,52 @@ fn index_backed_search_returns_matches_with_highlighting() {
         assert!(html.contains("id=\"wl-search-q\""), "{html}");
         assert!(html.contains("<datalist id=\"wl-suggest\">"), "{html}");
         assert!(!html.contains("<script>"), "{html}");
+    });
+}
+
+#[test]
+fn search_falls_back_when_index_holds_only_other_kinds() {
+    // Regression: the render `search_posts` used to decide the fallback
+    // from the SITE-WIDE index count, so one stale course row in
+    // `wl_search_index` on staging made it take the index path and
+    // return 0 hits for post/page search — the HTML search page said
+    // "0 results for osimhen" live while `/api/search` (kind-aware)
+    // found the post. Index only a course row, then search for a
+    // real post term: the LIKE fallback must run and find it.
+    let db = seeded_db();
+    block_on(async {
+        seed_post(
+            &db,
+            "Wolf Guide",
+            "<p>A guide about wolves in the wild.</p>",
+            "A guide about wolves in the wild.",
+            "wolf-guide",
+            &["News"],
+            None,
+        )
+        .await;
+        index_entity(
+            &db,
+            1,
+            KIND_COURSE,
+            30,
+            "Mathematics Basics",
+            "Algebra and arithmetic for beginners.",
+            "maths",
+            "/school/courses/mathematics-basics",
+            "2024-08-01T00:00:00.000Z",
+        )
+        .await
+        .unwrap();
+
+        let page = render_search_page(&db, 1, "wolves", 1, &opts())
+            .await
+            .unwrap();
+        let html = &page.html;
+        assert!(html.contains("Wolf Guide"), "{html}");
+        assert!(html.contains("1 result for \u{201c}wolves\u{201d}"), "{html}");
+        assert!(html.contains("1 result."), "{html}");
+        assert!(!html.contains("0 results"), "{html}");
     });
 }
 

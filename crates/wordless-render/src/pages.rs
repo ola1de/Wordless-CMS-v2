@@ -661,9 +661,17 @@ pub async fn search_posts(
     }
     let page = page.max(1);
     let per_page = per_page.clamp(1, 100);
-    let indexed = wordless_search::indexed_count(db, site_id).await?;
-    if indexed > 0 {
-        let kinds = [wordless_search::KIND_POST, wordless_search::KIND_PAGE];
+    // Kind-aware fallback decision (mirrors `wordless-cms` `search_posts`):
+    // an index that holds only course/product rows (one stale course row
+    // on staging, 6 Dec 2026) must not be treated as "indexed" for
+    // post/page search, or every query honestly returns 0 hits while the
+    // LIKE scan would have found the post. The site-wide count used to
+    // decide this — the stale row made it non-zero, so the HTML search
+    // page returned 0 results live even though `/api/search` (kind-aware)
+    // found the post. See the regression test
+    // `search_falls_back_when_index_holds_only_other_kinds`.
+    let kinds = [wordless_search::KIND_POST, wordless_search::KIND_PAGE];
+    if wordless_search::indexed_count_for_kinds(db, site_id, &kinds).await? > 0 {
         let hits = wordless_search::search(db, site_id, q, Some(&kinds), page, per_page).await?;
         let mut posts = Vec::new();
         for hit in &hits.results {
