@@ -62,7 +62,14 @@ ASSETS = [
     (
         "https://blogger.googleusercontent.com/img/a/AVvXsEgaIyjvVs1pxsDIR7Eo0f__pypBFrBND8a1WJBGJ0G5sL0p6HKLOoqymvw70_TueNIsA5oqUtW37sf-Y-JxFTV1o9NzoZcSUOzBjY7HOqruchq5q57brhPLOLptSouuyaEBhBX44lukuHyPNKcJpnOW-oFPm6u8x62iyJpSBWBv-3JPZk_dorDGX3dN1a8=s550",
         "assets/images/azura-nook-header.png",
-        "5dde1e1525721856513ae7df7ac961c937a3f87c0ec4720b7bb3dbed667f3d22",
+        # Hash updated 2026-12-06: Blogger re-encoded the file upstream
+        # (CI run #25 failed on this). The new bytes are verified the
+        # SAME image: 550x98 PNG, pixel-identical to the old file
+        # (0 differing pixels, RMSE 0.0) — only the embedded EXIF
+        # profile in the zTXt chunk changed (34 -> 200 bytes). Do NOT
+        # "fix" this by deleting the check; update the hash only after
+        # re-verifying the pixels like this.
+        "04f1d1dade3417f9e93d6694a1c2bdff189fa0d02ee9f404892712e8bad8bb5e",
     ),
 ]
 

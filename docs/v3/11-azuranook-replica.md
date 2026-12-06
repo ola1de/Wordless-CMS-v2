@@ -332,7 +332,7 @@ from WORDLESS at `/assets/<path>` (see below):
 | `assets/fonts/montserrat-latin-400.woff2` | fonts.gstatic.com (Montserrat v14, latin) | SIL Open Font License | 19,172 |
 | `assets/fonts/montserrat-latin-600.woff2` | fonts.gstatic.com (Montserrat v14, latin) | SIL OFL | 19,264 |
 | `assets/fonts/montserrat-latin-700.woff2` | fonts.gstatic.com (Montserrat v14, latin) | SIL OFL | 19,480 |
-| `assets/images/azura-nook-header.png` | blogger.googleusercontent.com (the blog's own header logo, 550x98) | The blog's own asset | 19,082 |
+| `assets/images/azura-nook-header.png` | blogger.googleusercontent.com (the blog's own header logo, 550x98) | The blog's own asset | 19,178 |
 
 Rubik was downloaded too (4 files, 22,656–23,788 bytes), but the
 theme never names it — "Rubik" appears 0 times in
@@ -908,3 +908,18 @@ Rust search tests, not by this CDP pass.
 - "Trending" stories are newest-first, not most-read, and the
   five usually duplicate the hero slides (same as the live
   blog; a one-query change once Analytics lands).
+
+## §12 — Logo hash fix (6 Dec 2026, CI run #25)
+
+CI run #25 failed in deploy step 0 at `scripts/fetch-azuranook-assets.py`:
+hash mismatch for `azura-nook-header.png` — got `04f1d1da…`, expected
+`5dde1e15…`. Cause: Blogger re-encoded the file upstream. The new bytes
+were verified to be the SAME image before the hash was updated — valid
+PNG, 550×98, pixel-identical to the old file (0 differing pixels,
+RMSE 0.0); the only difference is the embedded EXIF profile in the
+`zTXt` chunk (34 → 200 bytes, "Google" → fuller "Picasa" profile),
+which also grew the file 19,082 → 19,178 bytes. The expected hash in
+the fetcher was updated to `04f1d1da…` and the check itself was kept
+intact — it exists to catch exactly this kind of drift, and it did.
+Lesson: an upstream re-encode of a self-hosted asset is a hash update,
+never a reason to weaken verification.
