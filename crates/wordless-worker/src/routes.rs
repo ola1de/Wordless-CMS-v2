@@ -121,8 +121,9 @@ use wordless_render::cache::urls_to_purge_for_post;
 use wordless_render::feeds::rss_feed;
 use wordless_render::pages::{
     has_elementor_data, render_date_archive, render_home, render_not_found, render_page,
-    render_post_type_archive, render_search_page, render_single, render_term_archive, PageSeoHead,
-    Post as RenderPost, RenderOptions, RenderedPage, Term as RenderTerm, ThemeView, Viewer,
+    render_post_type_archive, render_search_page, render_single, render_term_archive,
+    theme_dark_from_cookie, PageSeoHead, Post as RenderPost, RenderOptions, RenderedPage,
+    Term as RenderTerm, ThemeView, Viewer,
 };
 // SEO split (2026-11-20): only the page-head rendering stays
 // in-process (public page templates need it); the SEO API +
@@ -678,6 +679,17 @@ pub(crate) async fn render_opts(ctx: &Ctx) -> RenderOptions {
         // areas the renderer fills from `data-wl-widget-area` divs.
         layout_document: load_layout_document(ctx).await,
         site_id: ctx.site_id,
+        // Share links (Azuranook round 2, header/footer): the
+        // request origin, so staging share links are absolute
+        // staging-domain links when the site has no configured
+        // `siteurl` (a configured value always wins; without this
+        // the renderer falls back to relative links, never
+        // localhost).
+        request_base_url: Some(ctx.origin.clone()),
+        // Dark mode (Azuranook round 2): the persisted `wl-theme`
+        // cookie, so the first HTML already carries `Night` /
+        // `wl-theme-set` + a checked toggle (zero flash, no JS).
+        theme_dark: theme_dark_from_cookie(ctx.header("cookie")),
         // Menus (07 §5): who is viewing, from the request session.
         // Logged-out visitors get the anonymous view (which is also
         // the view the 60 s anonymous cache stores); signed-in

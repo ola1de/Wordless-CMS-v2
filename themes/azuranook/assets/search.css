@@ -1,0 +1,692 @@
+/* Azuranook search (assets/search.css) — round 2, workstream 3.
+ *
+ * Loaded AFTER style.css (the integration pass concatenates it
+ * into the served /theme.css; /assets/ serves media/fonts only, so
+ * this file cannot load on its own). Every rule is scoped under
+ * .az-search-* so it cannot leak into other pages, and every rule
+ * that overrides style.css wins on specificity or order — never by
+ * editing style.css.
+ *
+ * Palette: the theme's own blues (#21409A, #007CBD), label orange
+ * (#EF662F), highlight yellow (#FFD200), muted grey (#8899A6).
+ * Fonts: Montserrat, as the rest of the theme.
+ */
+
+/* ------------------------------------------------------------------
+   Shared: the search box (header partial + results-page form).
+   The box is the positioning context for the suggestions dropdown
+   that assets/search.js builds.
+------------------------------------------------------------------ */
+.az-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  background: #fff;
+}
+.az-search-box-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-left: 10px;
+  color: #8899A6;
+  pointer-events: none;
+}
+.az-search-box-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.az-search-form .az-search-box input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  border: none;
+  outline: none;
+  padding: 9px 8px;
+  font-family: 'Montserrat', arial, sans-serif;
+  font-size: 14px;
+  color: #333;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.az-search-form .az-search-box input[type="search"]::placeholder {
+  color: #8899A6;
+}
+.az-search-form .az-search-box input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+.az-search-clear {
+  flex: 0 0 auto;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #8899A6;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.az-search-clear:hover {
+  background: #f0f0f0;
+  color: #d00000;
+}
+/* Show the clear button only once there is text to clear. */
+.az-search-box:has(input:not(:placeholder-shown)) .az-search-clear {
+  display: flex;
+}
+.az-search-form .az-search-box button.az-search-submit {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 0 4px 4px 0;
+  background: #21409A;
+  color: #fff;
+  font-family: 'Montserrat', arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 14px;
+  cursor: pointer;
+}
+.az-search-form .az-search-box button.az-search-submit:hover {
+  background: #007CBD;
+}
+.az-search-form .az-search-box button.az-search-submit svg {
+  width: 15px;
+  height: 15px;
+}
+.az-search-box:focus-within {
+  outline: 2px solid #007CBD;
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+/* The "/" shortcut hint — inserted by search.js only when the
+   shortcut is actually wired, so it never promises what it cannot do. */
+.az-search-kbd {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 1px solid #ced4da;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #f8f9fa;
+  color: #8899A6;
+  font-family: 'Montserrat', arial, sans-serif;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Suggestions dropdown (built by search.js; hidden until then). */
+.az-search-suggest-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.az-search-suggest-item {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  text-decoration: none;
+  color: #333;
+}
+.az-search-suggest-item-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #21409A;
+}
+.az-search-suggest-item-excerpt {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #8899A6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.az-search-suggest-item--active,
+.az-search-suggest-item:hover {
+  background: #e3f5fe;
+}
+.az-search-suggest-item--active .az-search-suggest-item-title,
+.az-search-suggest-item:hover .az-search-suggest-item-title {
+  color: #21409A;
+}
+.az-search-suggest-status {
+  padding: 10px;
+  font-size: 13px;
+  color: #8899A6;
+}
+.az-search-suggest-all {
+  display: block;
+  padding: 8px 10px;
+  border-top: 1px solid #e9ebee;
+  font-size: 13px;
+  font-weight: 600;
+  color: #21409A;
+  text-decoration: none;
+}
+.az-search-suggest-all:hover {
+  background: #e3f5fe;
+}
+
+/* ------------------------------------------------------------------
+   Header box specifics: it lives in the framebar toggle. The form
+   itself keeps style.css's display:none-until-checked behaviour;
+   only its contents are restyled here.
+------------------------------------------------------------------ */
+#framebar form.az-search {
+  overflow: visible;
+  border-radius: 4px;
+}
+#framebar form.az-search .az-search-box {
+  border-radius: 4px 0 0 4px;
+}
+#framebar form.az-search .az-search-box input[type="search"] {
+  width: 200px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+#framebar form.az-search .az-search-box button.az-search-submit span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+#framebar form.az-search .az-search-box button.az-search-submit {
+  padding: 6px 8px;
+  border-radius: 0;
+}
+#framebar form.az-search .az-search-close {
+  flex: 0 0 auto;
+}
+
+/* ------------------------------------------------------------------
+   Results page.
+------------------------------------------------------------------ */
+.az-search-page {
+  padding-top: 8px;
+}
+.az-search-results .az-search-form {
+  margin: 4px 0 20px;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  overflow: visible;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.az-search-results .az-search-form .az-search-box {
+  border-radius: 6px;
+}
+.az-search-results .az-search-form .az-search-box button.az-search-submit {
+  border-radius: 0 5px 5px 0;
+  padding: 11px 18px;
+}
+.az-search-results .az-search-form .az-search-box input[type="search"] {
+  padding: 11px 8px;
+  font-size: 15px;
+}
+.az-search-results h1.wp-block-query-title,
+.az-search-heading {
+  margin: 0 0 4px;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #15202b;
+}
+.az-search-count {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: #8899A6;
+}
+
+/* Highlighted matching terms — theme yellow, readable on white. */
+.az-search-results mark,
+.az-search-card mark,
+.az-search-list mark {
+  background: #ffeeb0;
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+
+/* ------------------------------------------------------------------
+   Result cards. Two render paths share the look:
+   - the themed template's <article class="post-card">, whose
+     children are the blocks directly (the parser drops literal
+     HTML inside post-template, so there is no text wrapper div):
+     grid placement puts the figure in column 1 and every other
+     child in column 2. The first column is auto-sized, so when a
+     post has no image the empty track collapses to zero and the
+     text takes the full width.
+   - the fallback body's <article class="az-search-card">, which
+     has a .az-search-card-text wrapper and lays out with flex.
+------------------------------------------------------------------ */
+.az-search-results article.post-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 16px;
+  margin: 0 0 16px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e9ebee;
+  border-radius: 6px;
+}
+.az-search-card {
+  display: flex;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e9ebee;
+  border-radius: 6px;
+}
+.az-search-results article.post-card:hover,
+.az-search-card:hover {
+  border-color: #c9d4e8;
+  box-shadow: 0 2px 8px rgba(33, 64, 154, 0.10);
+}
+.az-search-results article.post-card figure.wp-block-post-featured-image {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  align-self: start;
+  flex: none;
+  width: 210px;
+  height: 158px;
+  aspect-ratio: 210 / 158;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e3f5fe;
+}
+/* Every text block goes in column 2. The doubled .post-card
+   class lifts these above style.css's
+   `article.post-card:first-of-type ...` rules (0,3,1), which would
+   otherwise put the terms/title back in column 1 and let the auto
+   column eat the whole card; grid-row:auto likewise clears their
+   grid-area row. */
+.az-search-results article.post-card.post-card > .wp-block-post-terms,
+.az-search-results article.post-card.post-card > .wp-block-post-title,
+.az-search-results article.post-card.post-card > .wp-block-post-date,
+.az-search-results article.post-card.post-card > .wp-block-post-excerpt {
+  grid-column: 2;
+  grid-row: auto;
+  min-width: 0;
+}
+.az-search-card-thumb {
+  flex: 0 0 210px;
+  width: 210px;
+  aspect-ratio: 210 / 158;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e3f5fe;
+}
+.az-search-results article.post-card figure.wp-block-post-featured-image img,
+.az-search-card-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.az-search-card-thumb--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #21409A, #007CBD);
+}
+.az-search-card-thumb--empty svg {
+  width: 44px;
+  height: 44px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.az-search-card-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.az-search-results .wp-block-post-terms.wl-term-chips,
+.az-search-card-cat {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.az-search-results .wp-block-post-terms.wl-term-chips a,
+.az-search-card-cat a {
+  color: #EF662F;
+  text-decoration: none;
+}
+.az-search-results .wp-block-post-terms.wl-term-chips a:hover,
+.az-search-card-cat a:hover {
+  text-decoration: underline;
+}
+.az-search-results h2.wp-block-post-title,
+.az-search-card-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.az-search-results h2.wp-block-post-title a,
+.az-search-card-title a {
+  color: #000;
+  text-decoration: none;
+}
+.az-search-results h2.wp-block-post-title a:hover,
+.az-search-card-title a:hover {
+  color: #21409A;
+}
+.az-search-results time.wp-block-post-date,
+.az-search-card-meta {
+  font-size: 12px;
+  color: #8899A6;
+}
+.az-search-card-meta {
+  margin-bottom: 8px;
+}
+.az-search-results p.wp-block-post-excerpt,
+.az-search-card-excerpt {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #333;
+}
+
+/* Pagination: the block's prev/next nav and the fallback's
+   numbered nav share one look. */
+.az-search-results nav.pagination,
+.az-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 24px 0 8px;
+  font-size: 14px;
+}
+.az-search-results nav.pagination a,
+.az-pagination a {
+  display: inline-block;
+  padding: 8px 14px;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  background: #fff;
+  color: #21409A;
+  font-weight: 600;
+  text-decoration: none;
+}
+.az-search-results nav.pagination a:hover,
+.az-pagination a:hover {
+  background: #21409A;
+  border-color: #21409A;
+  color: #fff;
+}
+.az-search-results nav.pagination span,
+.az-page-disabled {
+  padding: 8px 14px;
+  color: #8899A6;
+}
+.az-pagination ol {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.az-pagination .az-page-link,
+.az-pagination .az-page-current {
+  padding: 8px 12px;
+}
+.az-pagination .az-page-current {
+  display: inline-block;
+  border: 1px solid #21409A;
+  border-radius: 4px;
+  background: #21409A;
+  color: #fff;
+  font-weight: 700;
+}
+.az-page-ellipsis {
+  padding: 8px 2px;
+  color: #8899A6;
+}
+
+/* Related searches (fallback body) and the extra sections. */
+.az-search-suggest {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: #8899A6;
+}
+.az-search-suggest a {
+  color: #21409A;
+  font-weight: 600;
+  text-decoration: none;
+}
+.az-search-suggest a:hover {
+  text-decoration: underline;
+}
+.az-search-extra-heading {
+  margin: 28px 0 8px;
+  font-size: 18px;
+  color: #15202b;
+}
+.az-search-extra {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.az-search-extra li {
+  margin-bottom: 10px;
+}
+.az-search-extra a {
+  color: #21409A;
+  font-weight: 600;
+  text-decoration: none;
+}
+.az-search-extra p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #8899A6;
+}
+
+/* Empty state: the query block's own "No posts found." paragraph,
+   plus the hint block below it (shown only when no card exists). */
+.az-search-results > p {
+  margin: 24px 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #15202b;
+  text-align: center;
+}
+.az-search-empty {
+  margin: 24px 0;
+  padding: 32px 24px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #e9ebee;
+  border-radius: 6px;
+}
+.az-search-empty-icon {
+  width: 44px;
+  height: 44px;
+  color: #8899A6;
+}
+.az-search-empty-title {
+  margin: 12px 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #15202b;
+}
+.az-search-empty-help {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #8899A6;
+}
+.az-search-empty-home {
+  margin: 16px 0 0;
+}
+.az-search-empty-home a {
+  color: #21409A;
+  font-weight: 600;
+}
+.az-search-empty-hint {
+  display: none;
+  margin: 8px 0 24px;
+  padding: 16px 20px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #e9ebee;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.az-search-results:not(:has(article.post-card)) .az-search-empty-hint {
+  display: block;
+}
+.az-search-empty-hint p {
+  margin: 0 0 8px;
+}
+.az-search-empty-hint p:last-child {
+  margin-bottom: 0;
+}
+.az-search-empty-topics a {
+  display: inline-block;
+  margin: 2px 4px;
+  padding: 5px 12px;
+  border: 1px solid #c9d4e8;
+  border-radius: 20px;
+  background: #fff;
+  color: #21409A;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.az-search-empty-topics a:hover {
+  background: #21409A;
+  border-color: #21409A;
+  color: #fff;
+}
+
+/* Keyboard focus: visible everywhere, never only on hover. */
+.az-search-form a:focus-visible,
+.az-search-form button:focus-visible,
+.az-search-form input:focus-visible,
+.az-search-results a:focus-visible {
+  outline: 2px solid #007CBD;
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------
+   Mobile: 390px as good as desktop.
+   The framebar hides the search toggle in style.css; here it comes
+   back, and the opened box becomes a full-width bar under the
+   fixed 88px framebar, so search is reachable on a phone at all.
+------------------------------------------------------------------ */
+@media (max-width: 768px) {
+  #framebar .az-search-btn {
+    display: flex;
+  }
+  #framebar .az-search-check:checked ~ .az-search {
+    display: flex;
+    position: fixed;
+    top: 88px;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    border: none;
+    border-bottom: 1px solid #ced4da;
+    border-radius: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+  #framebar .az-search-check:checked ~ .az-search .az-search-box input[type="search"] {
+    width: auto;
+    font-size: 15px;
+    padding: 10px 8px;
+  }
+  .az-search-kbd {
+    display: none;
+  }
+  .az-search-results .az-search-form .az-search-box button.az-search-submit span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .az-search-results h1.wp-block-query-title,
+  .az-search-heading {
+    font-size: 20px;
+  }
+  .az-search-results article.post-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px 0;
+    padding: 12px;
+  }
+  .az-search-card {
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+  }
+  .az-search-results article.post-card figure.wp-block-post-featured-image {
+    grid-column: 1;
+    grid-row: auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .az-search-results article.post-card.post-card > .wp-block-post-terms,
+  .az-search-results article.post-card.post-card > .wp-block-post-title,
+  .az-search-results article.post-card.post-card > .wp-block-post-date,
+  .az-search-results article.post-card.post-card > .wp-block-post-excerpt {
+    grid-column: 1;
+  }
+  .az-search-card-thumb {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+  .az-search-results h2.wp-block-post-title,
+  .az-search-card-title {
+    font-size: 18px;
+  }
+  .az-search-empty {
+    padding: 24px 16px;
+  }
+  .az-search-suggest-list {
+    max-height: 260px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .az-search-results article.post-card,
+  .az-search-card,
+  .az-search-empty-topics a {
+    transition: none;
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "scenario": "single",
+  "width": 390,
+  "overflow": {
+    "scrollW": 390,
+    "innerW": 390,
+    "scrollH": 7724
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 390,
+    "innerW": 390,
+    "scrollH": 7724
+  },
+  "single": {
+    "h1": "Adekunle Gold appreciates Olamide for career boost",
+    "shareLinks": [
+      "https://www.facebook.com/sharer/sharer.php?u=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://twitter.com/intent/tweet?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost&url=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://wa.me/?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost%20%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://www.facebook.com/sharer/sharer.php?u=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://twitter.com/intent/tweet?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost&url=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://wa.me/?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost%20%2Fadekunle-gold-appreciates-olamide-for-career-boost"
+    ],
+    "related": 12
+  },
+  "single-h1": {
+    "pass": true,
+    "h1": "Adekunle Gold appreciates Olamide for career boost"
+  },
+  "single-no-localhost-share": {
+    "pass": true,
+    "links": [
+      "https://www.facebook.com/sharer/sharer.php?u=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://twitter.com/intent/tweet?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost&url=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://wa.me/?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost%20%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://www.facebook.com/sharer/sharer.php?u=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://twitter.com/intent/tweet?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost&url=%2Fadekunle-gold-appreciates-olamide-for-career-boost",
+      "https://wa.me/?text=Adekunle%20Gold%20appreciates%20Olamide%20for%20career%20boost%20%2Fadekunle-gold-appreciates-olamide-for-career-boost"
+    ]
+  },
+  "requests": [
+    "http://127.0.0.1:8945/adekunle-gold-appreciates-olamide-for-career-boost",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/media/az/img02_0.jpg",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg21_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg22_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg23_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg24_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg25_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

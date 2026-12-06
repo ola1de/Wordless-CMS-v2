@@ -1,0 +1,111 @@
+{
+  "scenario": "category",
+  "width": 390,
+  "overflow": {
+    "scrollW": 390,
+    "innerW": 390,
+    "scrollH": 10359
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 390,
+    "innerW": 390,
+    "scrollH": 10359
+  },
+  "category": {
+    "h1": "Entertainment",
+    "subline": "11 posts",
+    "cards": 10,
+    "figures": 10,
+    "sidebar": true,
+    "older": true,
+    "emptyCta": true,
+    "noPosts": false
+  },
+  "cat-h1": {
+    "pass": true,
+    "h1": "Entertainment"
+  },
+  "cat-count": {
+    "pass": true,
+    "subline": "11 posts"
+  },
+  "cat-10-cards": {
+    "pass": true,
+    "n": 10
+  },
+  "cat-10-figures": {
+    "pass": true,
+    "n": 10
+  },
+  "cat-sidebar": {
+    "pass": true
+  },
+  "cat-pagination-older": {
+    "pass": true
+  },
+  "categoryP2": {
+    "cards": 1,
+    "newer": true,
+    "page3": false,
+    "url": "http://127.0.0.1:8945/category/entertainment?page=2"
+  },
+  "cat-p2-one-card": {
+    "pass": true,
+    "n": 1
+  },
+  "cat-p2-newer": {
+    "pass": true
+  },
+  "cat-p2-no-page3": {
+    "pass": true
+  },
+  "requests": [
+    "http://127.0.0.1:8945/category/entertainment",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/category.css",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg21_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg22_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico",
+    "http://127.0.0.1:8945/category/entertainment?page=2",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/category.css",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg29_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg03_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg04_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg05_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg06_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg07_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg08_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg09_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg10_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

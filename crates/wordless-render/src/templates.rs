@@ -235,7 +235,11 @@ pub struct TemplateContext {
     pub posts: Option<Vec<TemplatePostData>>,
     /// Absolute site URL (scheme + host, no trailing slash), for
     /// share links; `""` when the caller did not supply one, in which
-    /// case `post-share` renders relative share URLs.
+    /// case `post-share` renders relative share URLs. The render
+    /// paths fill this from `pages::resolve_site_url`: the site's
+    /// configured `siteurl` when set, else the request's base URL,
+    /// never the `http://localhost:8787` placeholder — so a share
+    /// link always names the host the reader is actually on.
     pub site_url: String,
     /// Pre-rendered comments section for the single post, when the
     /// caller built one (`render_single`). A template that carries a
@@ -254,6 +258,13 @@ pub struct TemplateContext {
     pub query: Option<String>,
     /// Archive heading, when kind is `archive`.
     pub archive_title: Option<String>,
+    /// Persisted reader theme choice (Azuranook round 2, dark
+    /// mode): the `wl-theme` cookie, via `RenderOptions.theme_dark`
+    /// (`Some(true)` dark, `Some(false)` light, `None` no stored
+    /// choice). The `dark-mode-toggle` block renders `checked`
+    /// from it; `None` in unit tests that build a context
+    /// directly.
+    pub dark_mode: Option<bool>,
 }
 
 impl TemplateContext {
@@ -281,6 +292,7 @@ impl TemplateContext {
             base_url: "/".to_string(),
             query: None,
             archive_title: None,
+            dark_mode: None,
         }
     }
 }
@@ -1886,7 +1898,23 @@ fn render_template_block(
                 return String::new();
             };
             let level = attr_level(1);
-            let text = escape_html(if post.title.is_empty() { "(untitled)" } else { &post.title });
+            // Search results (Azuranook round 2): on the search
+            // page the query terms are wrapped in <mark> — matched
+            // on the raw text before escaping, so a match can never
+            // land inside an HTML entity (see
+            // `search_page::highlight_terms`). Every other page
+            // kind escapes plainly, as before.
+            let title = if post.title.is_empty() {
+                "(untitled)".to_string()
+            } else {
+                post.title.clone()
+            };
+            let text = match &ctx.query {
+                Some(q) if ctx.kind == TemplateKind::Search => {
+                    crate::pages::search_page::highlight_terms(&title, q)
+                }
+                _ => escape_html(&title),
+            };
             let inner = if attrs.get("isLink").and_then(|v| v.as_bool()) == Some(true) {
                 format!("<a href=\"{}\">{text}</a>", escape_html(&post.url))
             } else {
@@ -2012,11 +2040,17 @@ fn render_template_block(
         "post-excerpt" => match &ctx.post {
             Some(post) if !post.excerpt.trim().is_empty() => {
                 // Never a full body: a short snippet at most
-                // (25 words / 160 chars, ellipsis when cut).
-                format!(
-                    "<p class=\"wp-block-post-excerpt\">{}</p>",
-                    escape_html(&short_excerpt(&post.excerpt))
-                )
+                // (25 words / 160 chars, ellipsis when cut). On the
+                // search page the query terms are wrapped in <mark>
+                // (see the `post-title` arm above).
+                let snippet = short_excerpt(&post.excerpt);
+                let text = match &ctx.query {
+                    Some(q) if ctx.kind == TemplateKind::Search => {
+                        crate::pages::search_page::highlight_terms(&snippet, q)
+                    }
+                    _ => escape_html(&snippet),
+                };
+                format!("<p class=\"wp-block-post-excerpt\">{text}</p>")
             }
             _ => String::new(),
         },
@@ -2211,6 +2245,37 @@ fn render_template_block(
             };
             format!(
                 "<section class=\"az-hero\"><div class=\"az-hero-badge\">LATEST UPDATES</div><div class=\"az-hero-track\">{slides_html}</div><div class=\"az-hero-dots\">{dots}</div><button type=\"button\" class=\"az-hero-prev\" aria-label=\"Previous slide\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 18l-6-6 6-6\"/></svg></button><button type=\"button\" class=\"az-hero-next\" aria-label=\"Next slide\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 6l6 6-6 6\"/></svg></button></section>{more_html}"
+            )
+        }
+        // Trending Stories row (Azuranook round 2, workstream 5):
+        // the five newest posts as circular tiles + a CSS `:target`
+        // viewer. The block renderer is sync with no DB handle, so
+        // it takes the sync path from `ctx.posts` (newest-first, as
+        // `render_home` fills them) — the same five the DB path
+        // selects. No posts renders nothing (no heading, no row).
+        "stories" => {
+            let posts = ctx.posts.clone().unwrap_or_default();
+            crate::stories::render_stories_for_posts(&posts)
+        }
+        // Dark-mode toggle (Azuranook round 2, workstream 1): the
+        // header's moon/sun checkbox, rendered here — not as
+        // literal HTML in the part — so the server can render
+        // `checked` from the persisted `wl-theme` choice
+        // (`ctx.dark_mode`). Without it, a stored dark choice
+        // (`body.Night`) would leave the box unchecked and the
+        // first click would do nothing visible: the box would
+        // check, `:has(:checked)` would apply dark over dark,
+        // and the toggle would look dead. The icons, labels and
+        // classes are byte-identical to the part's original
+        // markup; only `checked` varies.
+        "dark-mode-toggle" => {
+            let checked = if ctx.dark_mode == Some(true) {
+                " checked"
+            } else {
+                ""
+            };
+            format!(
+                "<div class=\"modedark\"><input class=\"check\" id=\"modedark\" type=\"checkbox\"{checked} aria-label=\"Dark mode\"/><label class=\"iconmode\" for=\"modedark\" title=\"Dark mode\"><span class=\"az-sr-only\">Dark mode</span><span class=\"openmode\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\"><path d=\"M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z\" fill=\"currentColor\"/></svg></span><span class=\"closemode\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></svg></span></label></div>"
             )
         }
         "query-title" => {
@@ -2415,6 +2480,15 @@ pub fn render_template_file(
 
 /// Wrap rendered template body in a full HTML document.
 /// Port of v1 `themedDocument`.
+///
+/// `theme_dark` is the persisted reader theme choice (Azuranook
+/// round 2, dark mode): `Some(true)` renders `class="Night"` on
+/// `<body>` and `class="wl-theme-set"` on `<html>`; `Some(false)`
+/// renders `wl-theme-set` only (the OS-preference rule in
+/// `dark.css` stands down once a real choice is stored);
+/// `None` renders neither class and the OS preference applies.
+/// The classes are in the first HTML, so there is zero flash of
+/// the wrong theme and no JavaScript is involved.
 pub fn themed_document(
     title: &str,
     site_name: &str,
@@ -2423,9 +2497,20 @@ pub fn themed_document(
     body: &str,
     extra_body: Option<&str>,
     head_extra: Option<&str>,
+    theme_dark: Option<bool>,
 ) -> String {
+    let html_class = if theme_dark.is_some() {
+        " class=\"wl-theme-set\""
+    } else {
+        ""
+    };
+    let body_class = if theme_dark == Some(true) {
+        " class=\"Night\""
+    } else {
+        ""
+    };
     format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{} — {}</title>\n<meta name=\"description\" content=\"{}\">\n{}\n<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body>\n{}\n{}\n</body>\n</html>",
+        "<!DOCTYPE html>\n<html lang=\"en\"{html_class}>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{} — {}</title>\n<meta name=\"description\" content=\"{}\">\n{}\n<link rel=\"stylesheet\" href=\"{}\">\n</head>\n<body{body_class}>\n{}\n{}\n</body>\n</html>",
         escape_html(title),
         escape_html(site_name),
         escape_html(description),
@@ -3573,8 +3658,24 @@ mod tests {
             "<p>x</p>",
             None,
             None,
+            None,
         );
         assert!(doc.contains("<title>Hello — Wordless</title>"));
         assert!(doc.contains("<link rel=\"stylesheet\" href=\"/theme.css?v=abc\">"));
+        // Persisted theme (Azuranook round 2, dark mode): a stored
+        // dark choice renders `wl-theme-set` on <html> and `Night`
+        // on <body>; a stored light choice renders `wl-theme-set`
+        // only, so the OS-preference rule stands down; no stored
+        // choice renders neither class.
+        let dark = themed_document("T", "S", "D", "/theme.css", "<p>x</p>", None, None, Some(true));
+        assert!(dark.contains("<html lang=\"en\" class=\"wl-theme-set\">"), "{dark}");
+        assert!(dark.contains("<body class=\"Night\">"), "{dark}");
+        let light = themed_document("T", "S", "D", "/theme.css", "<p>x</p>", None, None, Some(false));
+        assert!(light.contains("<html lang=\"en\" class=\"wl-theme-set\">"), "{light}");
+        assert!(light.contains("<body>\n<p>x</p>"), "{light}");
+        assert!(!light.contains("Night"), "{light}");
+        let unset = themed_document("T", "S", "D", "/theme.css", "<p>x</p>", None, None, None);
+        assert!(unset.contains("<html lang=\"en\">\n<head>"), "{unset}");
+        assert!(unset.contains("<body>\n<p>x</p>"), "{unset}");
     }
 }

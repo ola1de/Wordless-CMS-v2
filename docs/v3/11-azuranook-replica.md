@@ -675,3 +675,236 @@ The two non-passes:
   categories/posts exist in the DB (see item 10 above).
 - Search toggle and notification dismiss are CSS checkbox
   toggles (no JS in rendered output).
+
+## 11. Round 2 — dark mode, header/footer, search, category, stories (6 Dec 2026, integration pass)
+
+Five parallel workstreams, each with its own notes in
+`docs/v3/azuranook-r2/` (`dark-mode.md`, `header-footer.md`,
+`search.md`, `category.md`, `stories.md`). This section is the
+integration record: what got wired together, the decisions, the
+verification, and what is still open. **Version: 0.3.1 → 0.3.2**
+(registry const + `style.css` header + registry test), so
+installs refresh the stylesheet. Local only; production
+untouched; no push yet — this section is the push-approval
+record.
+
+### What changed
+
+**Stories.** `pub mod stories;` in `wordless-render/src/lib.rs`;
+a `"stories"` arm in `templates.rs` next to `"hero-slider"`
+calling `render_stories_for_posts(&ctx.posts)`; `parts/stories.html`
+added to `files_for` in `scripts/regen-theme-files.py` (the next
+regen would otherwise have dropped it); `assets/stories.css`
+concatenated into the served `/theme.css`; `assets/stories.js`
+appended to `CLIENT_JS`. Home now renders exactly 5 tiles
+(newest-first, the Popular widget's ordering — no view counts
+are invented) with the CSS `:target` viewer. Two fixes while
+wiring: `stories.rs` used `wordless_render::…` self-imports,
+which fail once the module is a real lib module — changed to
+`crate::…`, and `tests/stories.rs` now uses the library module
+instead of compiling the file via `#[path]`.
+
+**Dark mode.** `assets/dark.css` concatenated into `/theme.css`
+after `style.css` (option A from the workstream notes). The
+toggle markup in `parts/header.html` is now rendered by a
+`wp:dark-mode-toggle` block (`templates.rs`), not literal HTML
+in the part — the server must render `checked` from the stored
+choice, or a stored-dark page would leave the box unchecked and
+the first click would do nothing visible (box checks,
+`:has(:checked)` applies dark over dark, toggle looks dead).
+Persistence is server-side, no JS in the first paint: the worker
+reads the `wl-theme` cookie (`RenderOptions.theme_dark`, parsed
+by the pure `theme_dark_from_cookie`) and `themed_document`
+renders `class="wl-theme-set"` on `<html>` whenever a choice is
+stored and `class="Night"` on `<body>` when it is dark; the
+block renders `checked` to match. `/wl-client.js` writes the
+cookie on toggle change (`wl-theme=dark|light`, 1 year,
+`SameSite=Lax`) and syncs the classes live, so a dark-OS
+visitor who switches to light does not get the OS rule back
+mid-session. No stored choice → no classes → the
+`prefers-color-scheme` rule in `dark.css` applies on first
+visit. The dark agent's gap 3 (dark-OS visitor cannot force
+light in pure CSS) heals itself the moment the toggle is first
+used, because that click stores the choice. The toggle markup
+in `parts/header.html` survived the header/footer rewrite
+(verified: the dark agent had re-applied it once; the
+integration pass re-checked — both the drawer and the toggle
+are present, no conflicting edits).
+
+**Header/footer.** `assets/header-footer.css` embedded via the
+regen (now in `AZURANOOK_THEME_ASSETS`) and `".css"` added to
+`THEME_ASSET_EXTENSIONS` (`registry.rs`), so the `<link>` in
+`parts/header.html` serves. The drawer, schema.org microdata
+and the `#footer2` removal all ride along. Worker one-liner
+landed: `render_opts` sets
+`request_base_url: Some(ctx.origin.clone())`, so staging share
+links are absolute staging-domain links when the site has no
+configured `siteurl`. This also fixed a real breakage: the
+worker **did not compile** — the header/footer agent added the
+field to `RenderOptions` but never updated the `routes.rs`
+literal (E0063, missing `request_base_url`). The lib-test
+literal at `pages.rs:4272` the brief flagged was already fixed
+by a sibling before this pass (`request_base_url: None` was
+present); only `theme_dark: None` needed adding there.
+
+**Search.** The literal `<form class="az-search">` in
+`parts/header.html` is replaced by the designed
+`parts/search-box.html` (inlined; `wl-search-q` + `wl-suggest`
+ids, so live token suggestions work through the existing
+`/wl-client.js` wiring). `assets/search.css` concatenated into
+`/theme.css`; `assets/search.js` appended to `CLIENT_JS`. The
+known gap is **fixed, not left open**: `<mark>` highlighting
+now exists on the themed results page — the `wp:post-title`
+and `wp:post-excerpt` arms highlight via
+`search_page::highlight_terms` when the page kind is search
+(`search_page` is now `pub(crate)` in `pages.rs`; the match
+happens on raw text before escaping, so it can never land
+inside an HTML entity). A themed search test asserts
+`<mark>Osimhen</mark>` in the card. Themed pagination stays
+prev/next only — numbered pagination is fallback-only, left
+as is.
+
+**Category.** `archive.html` now actually renders: the cleaner
+long-term fix from the category notes **was done and
+verified** — `theme.json` declares a dedicated `archive`
+layout (slug `archive`, kinds `["archive"]`, template
+`archive.html`, mirroring the home layout's regions/grid/
+breakpoints/width) and `archive` was removed from
+`azuranook-home`'s kinds. `category.rs::archive_render_opts`
+is kept as the safety net: for Azuranook it now returns the
+options unchanged (the layout already covers archive), and it
+still fixes themes that do not declare one. The category tests
+(5/5) pass unchanged with the theme.json fix. `category.css`
+is embedded by the regen and served from `/assets/category.css`
+via the `<link>` in `archive.html` (not concatenated into
+`/theme.css`, per the workstream's wiring contract).
+
+**Shared wiring.** `scripts/regen-theme-files.py` now includes
+`parts/stories.html` in `files_for` and excludes `.js` from
+`assets_for` (theme scripts are never served from `/assets/`;
+the JS layers live in `CLIENT_JS`, so embedding them would
+only bloat the binary). Regen result: `AZURANOOK_THEME_FILES`
+18 → 19, `AZURANOOK_THEME_ASSETS` 4 → 9 (4 fonts/logo + 5
+stylesheets). `CLIENT_JS` 14,747 → **32,136 bytes** (search.js
+9,010 + stories.js 7,196 + theme snippet), inside the 50 KB
+budget. `content_type_for` already mapped `.css` to `text/css`.
+
+### Bug found by the integration pass (not by any workstream)
+
+The first `CLIENT_JS` concatenation put the three new blocks
+**inside the ads IIFE**, before its closing `})();` — the
+insertion matched the first `})();` before the raw-string
+terminator, which is the ads section's close, not the const's
+end. The ads IIFE returns early when the page has no ads
+config, so **none of the three blocks ever ran**: the toggle
+still flipped visually (pure CSS `:has()`), but no cookie was
+ever written, and the search dropdown and stories
+auto-advance were dead too. `node --check` and the
+`CLIENT_JS.contains(...)` tests both passed — only the live
+CDP pass caught it (cookie stayed empty after a toggle click).
+Fixed by moving the blocks after the ads IIFE's close, and
+pinned by a regression assertion in
+`client_script_carries_azuranook_round_2_layers` (the R2
+blocks must follow the ads IIFE close). Lesson for the next
+concatenation: `CLIENT_JS` is one raw string with several
+IIFEs — append after the LAST close, never before the first
+match, and verify by executing, not by `contains`.
+
+### Verification
+
+**Rust.** `cargo test --workspace --lib`: **1040 passed,
+0 failed** (render 79, themes 83, worker 38 — the worker lib
+had not compiled before this pass). `cargo test -p
+wordless-render --tests`: **109 passed, 0 failed** (dark 4,
+search 5, category 5, stories 7, header/footer 9, plus the
+lib's own live-seed test). Golden: **337 passed, 0 failed**
+(5 sites). Admin vitest: **171 passed** (19 files).
+
+**Seeded render (CDP, live-browser method).** 29 real posts
+from `crates/wordless-render/tests/fixtures/azuranook-live-seed.json`,
+served locally on 127.0.0.1:8945 with the real served bytes
+(`/theme.css` = the `AZURANOOK_THEME_STYLE_CSS` concat,
+`/wl-client.js` = the real `CLIENT_JS` const,
+`/assets/*` from disk, `/api/search*` canned for the Osimhen
+post). Harness + per-scenario JSON + screenshots:
+`docs/v3/azuranook-r2/integration/` (`cdp-r2.mjs`,
+`serve-r2.py`). 20 scenarios, **all green**: 13 at 1920px
+(home, dark-toggle, dark-persist, dark-server, light-osdark,
+osdark, drawer, search, search-empty, category,
+category-empty, stories, single) and 7 at true 390px mobile
+(home, search, category, stories, dark-toggle, drawer,
+single). Zero sideways scroll everywhere (`scrollWidth` 390 =
+`innerWidth` 390 on mobile; 1920 on desktop). Zero
+third-party requests on every page (only host
+`127.0.0.1:8945`; the category empty-state icon is a `data:`
+URI, not a request).
+
+Measured, per feature:
+
+- **Dark toggle:** click flips body `#f1f1f1` → `#15202b`,
+  sun shows, cookie `wl-theme=dark` set; reload re-renders
+  dark from the server (`wl-theme-set` + `Night` + checked,
+  no JS involved); stored light beats a dark OS on first load
+  (body stays `#f1f1f1`); dark OS with no cookie renders dark
+  on first visit; server-rendered dark page has `Night` +
+  checked in the first HTML.
+- **Header drawer:** closed off-canvas, opens on hamburger
+  click (x=0, body scroll locked), quick links Home / Latest /
+  Most Popular, closes on ×.
+- **Search:** header box suggests (`osimhen` in the datalist
+  on typing `osi`); results page `?q=Osimhen` → 1 card,
+  heading `1 result for “Osimhen”`, `<mark>Osimhen</mark>` in
+  title + excerpt; rich dropdown opens with the post title,
+  Escape closes it, `/` focuses the visible box; empty query
+  → `0 results`, `No posts found.`, 7 topic pills.
+- **Category:** Entertainment p1 → h1 + `11 posts`, 10 cards
+  with 10 figures, sidebar, `Older →` to page 2 (1 card,
+  `Newer` back, no page 3); News → `Nigerian and world news.
+  · 7 posts`; Scholarships → designed empty state + browse
+  link, 0 cards.
+- **Stories:** exactly 5 tiles with 5 loaded images; tile 2
+  opens the viewer (hash `#az-story-2`, `display: flex`,
+  focus moves into the dialog, body scroll locked);
+  auto-advance moves to `#az-story-3` after the 6 s interval;
+  Escape closes (`#az-stories`, focus returns to the tile);
+  story 5 next wraps to `#az-story-1`; close button closes.
+- **Single:** title, share links contain no `localhost`
+  (relative in the seed render, which supplies no request
+  base — absolute staging links need the worker one-liner
+  above, now landed).
+- **Scripts:** exactly one `<script src>` (`/wl-client.js`),
+  zero inline `<script>`, on every page kind.
+
+Two honest limits of this pass: the harness `/theme.css` is
+exactly `AZURANOOK_THEME_STYLE_CSS` — the production route
+prepends the generated `theme.json` CSS on top, which the
+harness does not include (it is variables/defaults the
+hand-written layer already covers; the generated part is
+exercised by the registry tests, not by these screenshots).
+The `/api/search` + `/api/search/suggest` stubs are canned
+JSON for the Osimhen post — the dropdown fetch path is
+exercised, but the real index behind it is covered by the
+Rust search tests, not by this CDP pass.
+
+### Still open — stated plainly
+
+- Themed pagination is prev/next only; numbered pagination
+  exists only in the fallback body.
+- RSS still uses the localhost placeholder (`feeds::site_url`
+  was not in this round's scope; the same request-host
+  fallback belongs there if the feed matters).
+- `shownum` is still not honoured by the engine — the drawer
+  Service list is clamped by CSS, not by the widget.
+- Renaming the staging site (`blogname` is still `Wordless`)
+  is the user's call; every theme surface already follows the
+  option.
+- Drawer date omitted (the framebar already shows the same
+  date); framebar date format differs from the original.
+- The 481–768px band was not screenshotted (only 1920 and
+  true 390).
+- Tag archives share the archive template with no "Tag"
+  eyebrow; `/search/label/<label>` pagination links point at
+  `/category/<slug>`.
+- "Trending" stories are newest-first, not most-read, and the
+  five usually duplicate the hero slides (same as the live
+  blog; a one-query change once Analytics lands).

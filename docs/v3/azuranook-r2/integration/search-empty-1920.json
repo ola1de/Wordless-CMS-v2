@@ -1,0 +1,79 @@
+{
+  "scenario": "search-empty",
+  "width": 1920,
+  "overflow": {
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 1467
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 1467
+  },
+  "searchPage": {
+    "cards": 0,
+    "heading": "0 results for “zzz-no-match”",
+    "marks": 0,
+    "emptyHintVisible": true,
+    "noPosts": true,
+    "pills": 7
+  },
+  "search-empty-count": {
+    "pass": true,
+    "heading": "0 results for “zzz-no-match”"
+  },
+  "search-empty-state": {
+    "pass": true
+  },
+  "search-empty-pills": {
+    "pass": true,
+    "n": 7
+  },
+  "suggest": {
+    "options": [
+      "osimhen",
+      "osimhen news"
+    ],
+    "boxValue": "zzz-no-matchosi"
+  },
+  "header-suggests": {
+    "pass": true,
+    "options": [
+      "osimhen",
+      "osimhen news"
+    ],
+    "boxValue": "zzz-no-matchosi"
+  },
+  "requests": [
+    "http://127.0.0.1:8945/search?q=zzz-no-match",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg29_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg28_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg27_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg26_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg25_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico",
+    "http://127.0.0.1:8945/api/search?q=zzz-no-match&per_page=5",
+    "http://127.0.0.1:8945/api/search/suggest?q=zzz-no-matchosi",
+    "http://127.0.0.1:8945/api/search?q=zzz-no-matchosi&per_page=5"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

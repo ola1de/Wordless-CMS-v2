@@ -36,7 +36,7 @@ def files_for(slug):
     for name in TEMPLATE_ORDER:
         if (d / "templates" / f"{name}.html").exists():
             names.append(f"templates/{name}.html")
-    for part in ("footer", "header"):
+    for part in ("footer", "header", "stories"):
         if (d / "parts" / f"{part}.html").exists():
             names.append(f"parts/{part}.html")
     return names
@@ -44,14 +44,23 @@ def files_for(slug):
 
 def assets_for(slug):
     """Self-hosted binary asset files (fonts, images) under
-    themes/<slug>/assets/, sorted — the AZURANOOK_THEME_ASSETS array."""
+    themes/<slug>/assets/, sorted — the AZURANOOK_THEME_ASSETS array.
+
+    `.js` is excluded on purpose: theme scripts are never served
+    from `/assets/` (the route refuses them by design) — the
+    Azuranook JS layers (search.js, stories.js) live concatenated
+    into the worker's `/wl-client.js` instead, so embedding them
+    here would only bloat the binary. `.css` IS included: the
+    theme links header-footer.css / category.css separately from
+    `/assets/` (the round-2 layers concatenated into /theme.css
+    are embedded there too, harmlessly)."""
     d = ROOT / "themes" / slug / "assets"
     if not d.is_dir():
         return []
     return sorted(
         f"assets/{p.relative_to(d).as_posix()}"
         for p in d.rglob("*")
-        if p.is_file()
+        if p.is_file() and p.suffix != ".js"
     )
 
 

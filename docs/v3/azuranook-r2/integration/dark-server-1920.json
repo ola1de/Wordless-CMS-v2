@@ -1,0 +1,99 @@
+{
+  "scenario": "dark-server",
+  "width": 1920,
+  "overflow": {
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 6716
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 6716
+  },
+  "basic": {
+    "stories": 5,
+    "storyImgsLoaded": 5,
+    "hero": true,
+    "toggle": true,
+    "searchBox": true,
+    "drawer": true,
+    "scripts": 1,
+    "inlineScripts": 0,
+    "bodyBg": "rgb(21, 32, 43)",
+    "toggleChecked": true,
+    "htmlClass": "wl-theme-set",
+    "bodyClass": "Night"
+  },
+  "stories-exactly-5": {
+    "pass": true,
+    "n": 5
+  },
+  "story-images-loaded": {
+    "pass": true,
+    "n": 5
+  },
+  "hero-present": {
+    "pass": true
+  },
+  "toggle-present": {
+    "pass": true
+  },
+  "search-box-present": {
+    "pass": true
+  },
+  "one-script-src": {
+    "pass": true,
+    "n": 1
+  },
+  "no-inline-scripts": {
+    "pass": true,
+    "n": 0
+  },
+  "server-dark-body": {
+    "pass": true,
+    "bg": "rgb(21, 32, 43)"
+  },
+  "server-dark-checked": {
+    "pass": true
+  },
+  "server-dark-html-class": {
+    "pass": true
+  },
+  "server-dark-body-class": {
+    "pass": true
+  },
+  "requests": [
+    "http://127.0.0.1:8945/home-dark",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg03_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg04_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg05_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg06_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg07_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg08_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg09_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg10_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

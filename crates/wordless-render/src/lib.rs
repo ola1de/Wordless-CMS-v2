@@ -43,10 +43,12 @@
 
 pub mod blocks;
 pub mod cache;
+pub mod category;
 pub mod document;
 pub mod feeds;
 pub mod pages;
 pub mod shop;
+pub mod stories;
 pub mod templates;
 pub mod widgets;
 

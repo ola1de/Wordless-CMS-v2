@@ -1,18 +1,72 @@
+<!--
+  Azuranook search results (templates/search.html) — redesigned
+  round 2. The heading comes from ctx.title ("N results for “q”",
+  set by render_search_page) through wp:query-title with no type,
+  because that is the one dynamic value the block path can carry.
+  Query terms are highlighted with <mark> in the cards: the
+  wp:post-title / wp:post-excerpt arms highlight when the page
+  kind is search (templates.rs, via search_page::highlight_terms);
+  the fallback body (search_page.rs) has the same highlighting
+  for unthemed pages, plus numbered pagination.
+
+  The results form is literal HTML (not wp:search) so it can carry
+  the ids the suggestion script needs. It uses wl-search-q-main /
+  wl-suggest-main because the header box owns wl-search-q on this
+  page; assets/search.js wires the -main box once it is
+  concatenated into /wl-client.js (integration pass, round 2 —
+  live). Until then the header box still offers live suggestions
+  on this page and this form submits normally.
+
+  Cards carry <mark> highlighting of the query terms: the
+  wp:post-title / wp:post-excerpt arms highlight when the page
+  kind is search (templates.rs, via search_page::highlight_terms).
+
+  Cards: featured image (falls back to the first body image) +
+  category chip + linked title + human date with relative age +
+  short excerpt, inside the query's <article class="post-card">.
+  The card layout is pure CSS grid placement in search.css: the
+  template parser drops literal HTML between blocks inside
+  post-template (it lands in the block's inner_html, which the
+  post-template renderer ignores), so the text blocks cannot be
+  wrapped in a div — the figure takes column 1, every other child
+  takes column 2, and an auto-sized empty column collapses, so a
+  card with no image still lays out cleanly.
+  The empty state is the query's own "<p>No posts found.</p>"
+  (styled by search.css) plus the hint below, which CSS shows only
+  when no result card exists (:has(article.post-card)).
+-->
 <!-- wp:template-part {"slug":"header"} /-->
 
 <div id="content-wrapper">
-<main id="main">
-<!-- wp:search /-->
-<!-- wp:query-title {"type":"search"} /-->
+<main id="main" class="az-search-page">
+<section class="az-search-results" aria-label="Search results">
+<form class="az-search-form" role="search" method="get" action="/search">
+<div class="az-search-box">
+<svg class="az-search-box-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg>
+<label class="az-search-box-label" for="wl-search-q-main">Search Azura Nook</label>
+<input id="wl-search-q-main" name="q" type="search" value="" placeholder="Search Azura Nook&hellip;" autocomplete="off" list="wl-suggest-main" aria-controls="wl-suggest-main" aria-label="Search Azura Nook">
+<datalist id="wl-suggest-main"></datalist>
+<button class="az-search-clear" type="reset" aria-label="Clear search">&times;</button>
+<button class="az-search-submit" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg><span>Search</span></button>
+</div>
+</form>
+<!-- wp:query-title /-->
 <!-- wp:query -->
 <!-- wp:post-template -->
+<!-- wp:post-featured-image /-->
 <!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /-->
 <!-- wp:post-title {"level":2,"isLink":true} /-->
-<!-- wp:post-date /-->
+<!-- wp:post-date {"relative":true} /-->
 <!-- wp:post-excerpt /-->
 <!-- /wp:post-template -->
 <!-- wp:query-pagination /-->
 <!-- /wp:query -->
+<div class="az-search-empty-hint">
+<p><strong>Nothing here yet?</strong> Try one of the most-searched topics:</p>
+<p class="az-search-empty-topics"><a href="/search?q=Olamide">Olamide</a> <a href="/search?q=Entertainment">Entertainment</a> <a href="/search?q=Crypto">Crypto</a> <a href="/search?q=Tech">Tech</a> <a href="/search?q=Fashion">Fashion</a> <a href="/search?q=Sports">Sports</a> <a href="/search?q=News">News</a></p>
+<p><a href="/">Back to the homepage</a></p>
+</div>
+</section>
 </main>
 <div id="sidebar-outer">
 <div id="sidebar" data-wl-widget-area="widgets"></div>

@@ -1,0 +1,125 @@
+{
+  "scenario": "search",
+  "width": 1920,
+  "overflow": {
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 1548
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 1548
+  },
+  "searchPage": {
+    "cards": 1,
+    "heading": "1 result for “Olamide”",
+    "marks": 3,
+    "emptyHintVisible": false,
+    "noPosts": false,
+    "pills": 7
+  },
+  "search-one-card": {
+    "pass": true,
+    "n": 1
+  },
+  "search-heading-count": {
+    "pass": true,
+    "heading": "1 result for “Olamide”"
+  },
+  "search-marks": {
+    "pass": true,
+    "n": 3
+  },
+  "suggest": {
+    "options": [
+      "osimhen",
+      "osimhen news"
+    ],
+    "boxValue": "Osimhenosi"
+  },
+  "header-suggests": {
+    "pass": true,
+    "options": [
+      "osimhen",
+      "osimhen news"
+    ],
+    "boxValue": "Osimhenosi"
+  },
+  "dropdown": {
+    "hidden": false,
+    "expanded": "true",
+    "items": 1,
+    "titles": [
+      "Osimhen scores twice as Galatasaray edge rivals"
+    ],
+    "prefilled": "Osimhenosi"
+  },
+  "dropdown-open": {
+    "pass": true,
+    "hidden": false,
+    "expanded": "true",
+    "items": 1,
+    "titles": [
+      "Osimhen scores twice as Galatasaray edge rivals"
+    ],
+    "prefilled": "Osimhenosi"
+  },
+  "dropdown-post-titles": {
+    "pass": true,
+    "items": 1
+  },
+  "dropdown-title-text": {
+    "pass": true,
+    "hidden": false,
+    "expanded": "true",
+    "items": 1,
+    "titles": [
+      "Osimhen scores twice as Galatasaray edge rivals"
+    ],
+    "prefilled": "Osimhenosi"
+  },
+  "dropdown-esc-closes": {
+    "pass": true,
+    "hidden": true,
+    "expanded": "false"
+  },
+  "slash-focuses-visible-box": {
+    "pass": true,
+    "focused": "wl-search-q-main"
+  },
+  "requests": [
+    "http://127.0.0.1:8945/search?q=Osimhen",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg03_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg04_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg05_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico",
+    "http://127.0.0.1:8945/api/search?q=Osimhen&per_page=5",
+    "http://127.0.0.1:8945/api/search/suggest?q=Osimhenosi",
+    "http://127.0.0.1:8945/api/search?q=Osimhenosi&per_page=5",
+    "http://127.0.0.1:8945/api/search?q=Osimhen&per_page=5",
+    "http://127.0.0.1:8945/api/search?q=Osimhenosi&per_page=5",
+    "http://127.0.0.1:8945/api/search?q=Osimhenosi&per_page=5"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

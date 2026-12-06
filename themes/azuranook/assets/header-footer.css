@@ -1,0 +1,168 @@
+/* Azuranook header + footer additions (assets/header-footer.css).
+ *
+ * The slide-in drawer (#css-menu), the mobile footer rules and the
+ * header/footer focus states. These live here, not in style.css, so
+ * the replica stylesheet stays untouched: the header part links this
+ * file (`<link rel="stylesheet" href="/assets/header-footer.css">`).
+ * Served from WORDLESS itself at /assets/ once the theme-asset list
+ * is regenerated (scripts/regen-theme-files.py) and the /assets
+ * route allows .css — until then the drawer carries the `hidden`
+ * attribute, so an unstyled drawer never shows as a bare block.
+ *
+ * Measures are the original Blogger template's own (fixtures/
+ * azuranook.xml skin): drawer 440px max, 46px top offset, 0.31s
+ * slide; panel white, 24px padding, 4px radius; quick-link icon
+ * chips #e3f5fe / #21409A; mobile search pill 20px radius. No
+ * third-party URLs anywhere in this file (self-hosting rule).
+ * Palette: #21409A primary, #007CBD secondary, #EF662F accent,
+ * #d00000 red, #8899A6 muted, #15202b / #253341 Night.
+ */
+
+/* ---- drawer toggle (checkbox hack, like .az-search-check) ---- */
+.az-menu-check { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+/* .menu sets outline:none; restore a visible ring for keyboard users. */
+.az-header label.menu:focus-visible { outline: 2px solid #21409A; outline-offset: 2px; }
+
+/* ---- slide-in drawer ---- */
+/* display:block beats the `hidden` attribute (author rules beat the
+ * UA [hidden] rule); without this file the drawer stays hidden. */
+#css-menu {
+  display: block;
+  height: 100%;
+  position: fixed;
+  left: -100%;
+  top: 46px;
+  transition: left 0.31s ease-in-out;
+  width: 100%;
+  max-width: 440px;
+  z-index: 99;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.az-menu-check:checked ~ #css-menu { left: 0; }
+/* Lock page scroll while the drawer is open (same :has() pattern
+ * the theme uses for the dark-mode toggle). */
+body:has(.az-menu-check:checked) { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  #css-menu { transition: none; }
+}
+#cssmenu {
+  background-color: #fff;
+  height: 93%;
+  overflow: auto;
+  padding: 24px;
+  box-shadow: rgba(0, 0, 0, .1) 0 0 15px;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+.close-menu {
+  display: block;
+  width: 42px;
+  height: 42px;
+  cursor: pointer;
+  background-color: #fff;
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  text-align: center;
+  color: #d00000;
+  font-size: 30px;
+  line-height: 32px;
+  border-radius: 0 4px 0 4px;
+}
+.close-menu:focus-visible { outline: 2px solid #21409A; outline-offset: 2px; }
+#cssmenu ul { overflow: hidden; list-style: none; margin: 0; padding: 0; }
+#cssmenu ul li { list-style: none; }
+#cssmenu ul li a {
+  display: block;
+  font-size: 12px;
+  color: #6a6a6a;
+  font-weight: 600;
+  line-height: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#cssmenu ul li a:hover { color: #000; }
+#cssmenu ul li a:focus-visible { outline: 2px solid #21409A; outline-offset: 2px; }
+/* The original hides widget titles inside the drawer. */
+#cssmenu h2 { display: none; }
+/* Quick links (Home / Latest / Most Popular) with icon chips. */
+.linkcepat a svg {
+  float: left;
+  margin: 7px 6px 0 0;
+  background-color: #e3f5fe;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  color: #21409A;
+}
+/* Mobile search (the original's #pencarian-mobile). */
+#pencarian-mobile { margin: 8px 0; }
+#pencarian-mobile form { position: relative; }
+#pencarian-mobile input {
+  width: 100%;
+  line-height: 32px;
+  border: none;
+  border-radius: 20px;
+  font-family: 'Montserrat', arial, sans-serif;
+  font-size: 12px;
+  padding: 0 42px 0 15px;
+  background-color: #f6f6f6;
+  box-sizing: border-box;
+}
+#pencarian-mobile input::placeholder { color: #8899a6; }
+#pencarian-mobile input:focus-visible { outline: 2px solid #21409A; outline-offset: 2px; }
+#pencarian-mobile button[type="submit"] {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #000;
+  opacity: .2;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+}
+#pencarian-mobile button[type="submit"]:hover { opacity: .6; }
+#pencarian-mobile button[type="submit"]:focus-visible { outline: 2px solid #21409A; outline-offset: 2px; opacity: .6; }
+#pencarian-mobile button[type="submit"] svg { width: 18px; height: 18px; }
+/* Stopgap until the engine honours `shownum` (doc 11 §10, still
+ * open): the drawer's Service list shows its first 3 links only —
+ * About Us, Privacy Policy, Terms and Conditions — exactly what
+ * the live blog shows (LinkList2 `shownum: 3`). The rest of the
+ * list (Photography, Nature, Food, Adventure, dead "#" Pinterest /
+ * Whatsapp) stays hidden. Delete this rule when widgets.rs reads
+ * shownum; the layout order is the contract until then. */
+#cssmenu #LinkList2 ul li:nth-child(n+4) { display: none; }
+
+/* ---- Night mode for the drawer (original skin values) ---- */
+:is(body.Night, body:has(#modedark:checked)) #cssmenu,
+:is(body.Night, body:has(#modedark:checked)) .close-menu { background-color: #253341; }
+:is(body.Night, body:has(#modedark:checked)) #cssmenu ul li a { color: rgba(255, 255, 255, .85); }
+:is(body.Night, body:has(#modedark:checked)) #cssmenu ul li a:hover { color: #fff; }
+:is(body.Night, body:has(#modedark:checked)) #pencarian-mobile input { background: rgba(0, 0, 0, .2); color: #8899a6; }
+:is(body.Night, body:has(#modedark:checked)) #pencarian-mobile button[type="submit"] { color: #8899a6; opacity: 1; }
+
+/* ---- logo space, reserved so the header never shifts ---- */
+/* Desktop only: on mobile #header collapses to height 0 (the logo
+ * is position:fixed), so a min-height here would break the collapse.
+ * The logo img itself also carries width/height attributes. */
+@media (min-width: 769px) {
+  #header-logo { min-height: 90px; }
+}
+
+/* ---- footer: mobile hides the caption + Services heading ---- */
+/* Open observation from the 5 Dec verify pass: the live blog hides
+ * #footer1 h3 (the "Eyes in the Sky" caption) and #footer3 h2
+ * (Services) on mobile; the replica did not. */
+@media (max-width: 768px) {
+  #footer1 h3 { display: none; }
+  #footer3 h2 { display: none; }
+}
+/* Visible keyboard focus on the navy footer. */
+.az-footer a:focus-visible { outline: 2px solid #FFD200; outline-offset: 2px; }

@@ -1,0 +1,77 @@
+{
+  "scenario": "category-empty",
+  "width": 1920,
+  "overflow": {
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 5536
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 5536
+  },
+  "category": {
+    "h1": "Scholarships",
+    "subline": "Funding opportunities for Nigerian students. · No posts yet",
+    "cards": 0,
+    "figures": 0,
+    "sidebar": true,
+    "older": false,
+    "emptyCta": true,
+    "noPosts": true
+  },
+  "cat-empty-h1": {
+    "pass": true,
+    "h1": "Scholarships"
+  },
+  "cat-empty-subline": {
+    "pass": true,
+    "subline": "Funding opportunities for Nigerian students. · No posts yet"
+  },
+  "cat-empty-state": {
+    "pass": true
+  },
+  "cat-empty-no-cards": {
+    "pass": true,
+    "n": 0
+  },
+  "cat-empty-cta": {
+    "pass": true
+  },
+  "requests": [
+    "http://127.0.0.1:8945/category/scholarships",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/category.css",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2321409A' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.3-4.3'/%3E%3C/svg%3E",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg03_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg04_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg05_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg06_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg07_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg08_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg09_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg10_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

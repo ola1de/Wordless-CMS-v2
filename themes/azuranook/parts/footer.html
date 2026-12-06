@@ -10,13 +10,15 @@
   in the copyright line. The copyright is the literal text the
   live blog shows, as this theme is a replica of that blog.
   The breaking-news bar is a normal in-flow bar, never fixed to
-  the bottom of the viewport.
+  the bottom of the viewport. There is no footer2 column: the
+  original template has only footer1 and footer3, so the empty
+  footer2 area div is gone. The header/footer carry the original's
+  schema.org microdata (WPFooter here, WPHeader in header.html).
 -->
-<footer class="az-footer">
+<footer class="az-footer" itemprop="mainEntity" itemscope itemtype="https://schema.org/WPFooter">
 <div id="footer">
 <div id="footer1" data-wl-widget-area="footer1">
 </div>
-<div id="footer2" data-wl-widget-area="footer2"></div>
 <div id="footer3" data-wl-widget-area="footer3">
 <!-- wp:navigation {"location":"footer"} /-->
 </div>

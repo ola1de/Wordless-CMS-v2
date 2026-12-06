@@ -324,6 +324,30 @@ pub struct RenderOptions {
     /// needs it for sidebar content (recent posts + categories).
     /// `0` means unknown — the sidebar renders empty.
     pub site_id: i64,
+    /// Absolute base URL derived from the incoming request
+    /// (`scheme://host[:port]`, the worker's request origin), e.g.
+    /// `https://staging.example.com`. The worker sets this from the
+    /// request; the renderer uses it ONLY when the site has no
+    /// configured `siteurl` — when the stored value is still the
+    /// never-configured `http://localhost:8787` placeholder (see
+    /// `resolve_site_url`). A configured `siteurl` always wins over
+    /// the request. `None` → no request fallback; an unconfigured
+    /// site then renders relative share URLs rather than a localhost
+    /// link. Never hardcoded here: the value always comes from the
+    /// request the worker actually served.
+    pub request_base_url: Option<String>,
+    /// Persisted reader theme choice (Azuranook round 2, dark
+    /// mode): the `wl-theme` cookie's value, read by the worker
+    /// from the request (`theme_dark_from_cookie`). `Some(true)` →
+    /// dark, `Some(false)` → light, `None` → no stored choice and
+    /// the OS preference applies (via the `prefers-color-scheme`
+    /// rule in `dark.css`). The renderer puts it in the first HTML
+    /// as `body.Night` + `checked` on the toggle + `wl-theme-set`
+    /// on `<html>`, so there is zero flash of the wrong theme and
+    /// no JavaScript is involved in the first paint. The cookie
+    /// itself is written by `/wl-client.js` when the reader flips
+    /// the toggle.
+    pub theme_dark: Option<bool>,
     /// Who is viewing the page (contract §5). The worker builds this
     /// from the request session; the default is anonymous. Menu
     /// visibility is evaluated from this, never from browser state.
@@ -363,6 +387,8 @@ impl std::fmt::Debug for RenderOptions {
             .field("theme_sidebar_default", &self.theme_sidebar_default)
             .field("header_footer", &self.header_footer)
             .field("site_id", &self.site_id)
+            .field("request_base_url", &self.request_base_url)
+            .field("theme_dark", &self.theme_dark)
             .field("viewer", &self.viewer)
             .field(
                 "plugin_fallback_template",
@@ -951,6 +977,71 @@ pub(crate) async fn site_info(db: &dyn Db, site_id: i64) -> Result<(String, Stri
         .await
         .map_err(WordlessError::from)?;
     Ok((name, description))
+}
+
+/// The `siteurl` value that means "never configured": the v1 default
+/// `http://localhost:8787` (`feeds::site_url` uses the same default
+/// when the option is missing). A stored value equal to it — after
+/// trimming trailing slashes — is treated as unset, so a share link
+/// never points at localhost just because nobody set the site URL.
+pub const UNCONFIGURED_SITE_URL: &str = "http://localhost:8787";
+
+/// Read the persisted reader theme choice from a `Cookie` header
+/// value (Azuranook round 2, dark mode). The `wl-theme` cookie is
+/// written by `/wl-client.js` when the reader flips the header
+/// toggle: `wl-theme=dark` or `wl-theme=light`. Any other value —
+/// including a missing cookie or a malformed header — is `None`
+/// (no stored choice; the OS preference applies). Pure, so the
+/// worker and the tests share it.
+pub fn theme_dark_from_cookie(cookie_header: Option<&str>) -> Option<bool> {
+    let header = cookie_header?;
+    for part in header.split(';') {
+        let mut kv = part.trim().splitn(2, '=');
+        if kv.next().map(str::trim) != Some("wl-theme") {
+            continue;
+        }
+        return match kv.next().map(str::trim) {
+            Some("dark") => Some(true),
+            Some("light") => Some(false),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// Pure half of [`resolve_site_url`]: pick the absolute base URL for
+/// share links from the stored `siteurl` and the request's base URL.
+/// The stored value wins when it is a real configured URL; when it
+/// is empty or still the never-configured localhost placeholder, the
+/// request's base URL wins; when neither is available the result is
+/// empty and `post_share_html` renders relative share URLs (never a
+/// localhost link). No host is ever hardcoded here.
+pub fn resolve_site_url_from(stored: &str, request_base_url: Option<&str>) -> String {
+    let stored = stored.trim_end_matches('/');
+    if !stored.is_empty() && stored != UNCONFIGURED_SITE_URL {
+        return stored.to_string();
+    }
+    match request_base_url {
+        Some(base) => base.trim_end_matches('/').to_string(),
+        None => String::new(),
+    }
+}
+
+/// Resolve the absolute base URL for share links / canonicals for
+/// one render: the site's configured `siteurl` when set, else the
+/// request's base URL from `opts` (the worker fills
+/// `request_base_url` from the request origin — one line in the
+/// worker's `render_opts`), else empty. A stored `siteurl` that is
+/// still the localhost placeholder counts as unset, so on staging
+/// the share links point at the staging domain, never localhost.
+/// Infallible by design: a failed option read falls back the same
+/// way instead of failing the page (the caller already failed
+/// earlier if the DB itself is unreachable).
+pub(crate) async fn resolve_site_url(db: &dyn Db, site_id: i64, opts: &RenderOptions) -> String {
+    match site_url(db, site_id).await {
+        Ok(stored) => resolve_site_url_from(&stored, opts.request_base_url.as_deref()),
+        Err(_) => resolve_site_url_from("", opts.request_base_url.as_deref()),
+    }
 }
 
 /// Posts-per-page for public list rendering (clamped 1–100, default 10).
@@ -2331,6 +2422,11 @@ pub(crate) async fn finish_page(
     // never fails — the worst case is the kernel default for the kind.
     let resolved = resolve_page_layout(opts, ctx.kind.as_str());
     let header_footer = opts.header_footer.clone().unwrap_or_default();
+    // Dark mode (Azuranook round 2): the persisted `wl-theme`
+    // choice travels on the context, so the `dark-mode-toggle`
+    // block renders `checked` and `themed_document` renders
+    // `Night` / `wl-theme-set` in the first HTML.
+    ctx.dark_mode = opts.theme_dark;
     // Menus (07 §4, §5): the other locations for this viewer. The
     // mobile menu falls back to the header menu when unassigned; the
     // footer menu is empty when unassigned. Best-effort: a menu
@@ -2625,6 +2721,7 @@ pub(crate) async fn finish_page(
                         &themed_body,
                         extra_body,
                         head_extra.as_deref(),
+                        ctx.dark_mode,
                     ),
                 });
             }
@@ -2860,7 +2957,7 @@ pub async fn render_home(
     );
     ctx.title = "Home".to_string();
     ctx.posts = Some(posts);
-    ctx.site_url = site_url(db, site_id).await.unwrap_or_default();
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = page;
     ctx.total_pages = result.total_pages;
     ctx.base_url = "/".to_string();
@@ -2935,7 +3032,9 @@ pub async fn render_single(
     // (docs/v3/10-ads-contract.md §3). The same injected HTML rides
     // in `ctx.post` for block themes.
     post_data.content_html = inject_in_content_ads(&post_data.content_html, opts);
-    let absolute_url = site_url(db, site_id).await?;
+    // Share links use the resolved base URL (configured `siteurl`,
+    // else the request host — never the localhost placeholder).
+    let absolute_url = resolve_site_url(db, site_id, opts).await;
     let share = share_links(
         &format!("{}{}", absolute_url, post_data.url),
         if post.title.is_empty() {
@@ -3101,7 +3200,7 @@ pub async fn render_page(
     };
     ctx.post = Some(post_data.clone());
     ctx.post_id = Some(post.id);
-    ctx.site_url = site_url(db, site_id).await.unwrap_or_default();
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = 1;
     ctx.total_pages = 1;
     ctx.base_url = post_data.url.clone();
@@ -3150,16 +3249,20 @@ pub async fn render_term_archive(
     } else {
         format!("/tag/{}", term.slug)
     };
-    let mut body = format!(
-        "<h1>{}: {}</h1>",
-        escape_html(&kind),
-        escape_html(&term.name)
-    );
-    if !term.description.is_empty() {
-        body.push_str(&format!("<p>{}</p>", escape_html(&term.description)));
-    }
+    // Category header + empty state (crate::category): the
+    // fallback body gets the full designed header; the themed
+    // template gets the same data through ctx.archive_title (the
+    // term name, its <h1>) and ctx.description (description +
+    // post count, the header meta line via wp:site-tagline — the
+    // only text channel the template engine exposes for an archive
+    // header; the header/footer parts never render site-tagline).
+    // A category with no posts renders the designed empty state —
+    // never another category's posts.
+    let total = result.total;
+    let header_subline = crate::category::category_header_subline(term, total);
+    let mut body = crate::category::category_fallback_header(&kind, term, total);
     if result.posts.is_empty() {
-        body.push_str("<p>No posts in this term yet.</p>");
+        body.push_str(&crate::category::category_empty_state_html(term));
     } else {
         body.push_str(&post_list_html(db, site_id, &result.posts).await?);
         body.push_str(&pagination(page, result.total_pages, &base, ""));
@@ -3171,19 +3274,24 @@ pub async fn render_term_archive(
     let title = format!("{kind}: {}", term.name);
     let mut ctx = TemplateContext::new(
         &site_name,
-        &site_description,
+        &header_subline,
         template_nav(&nav),
         TemplateKind::Archive,
     );
     ctx.title = title.clone();
-    ctx.archive_title = Some(title.clone());
+    ctx.archive_title = Some(term.name.clone());
     ctx.posts = Some(posts);
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = page;
     ctx.total_pages = result.total_pages;
     ctx.base_url = base.clone();
+    // Template selection (crate::category::archive_render_opts):
+    // without this the archive kind resolves to the home layout
+    // (template home.html) and the archive template never renders.
+    let archive_opts = crate::category::archive_render_opts(opts);
     finish_page(
         db,
-        opts,
+        &archive_opts,
         ctx,
         FallbackPage {
             title,
@@ -3243,6 +3351,7 @@ pub async fn render_date_archive(
     ctx.title = title.clone();
     ctx.archive_title = Some(title.clone());
     ctx.posts = Some(template_posts);
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = page;
     ctx.total_pages = 1;
     ctx.base_url = base_url.clone();
@@ -3305,6 +3414,7 @@ pub async fn render_post_type_archive(
     ctx.title = title.clone();
     ctx.archive_title = Some(title.clone());
     ctx.posts = Some(posts);
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = page;
     ctx.total_pages = result.total_pages;
     ctx.base_url = base.clone();
@@ -3326,6 +3436,13 @@ pub async fn render_post_type_archive(
     .await
 }
 
+/// Designed search results (Azuranook round 2, workstream 3):
+/// the fallback-body builder plus the highlighting, form and
+/// pagination helpers. Declared here, next to the page function
+/// that owns it, so no `lib.rs` change is needed to ship it.
+#[path = "search_page.rs"]
+pub(crate) mod search_page;
+
 pub async fn render_search_page(
     db: &dyn Db,
     site_id: i64,
@@ -3337,74 +3454,44 @@ pub async fn render_search_page(
     let nav = nav_items(db, site_id, "header", &opts.viewer).await?;
     let per_page = get_posts_per_page(db, site_id).await?;
     let result = search_posts(db, site_id, query, page, per_page).await?;
-    // Kernel 3: products and courses from the same index, shown as
-    // their own sections under the post results. The search form
-    // carries a suggestions datalist fed by /api/search/suggest —
-    // wired by the external /wl-client.js (PWA client script), never
-    // by an inline <script> here: public pages carry no inline
-    // scripts (the v1 render vector test asserts that).
-    let mut body = format!(
-        "<form role=\"search\" method=\"get\" action=\"/search\"><label for=\"wl-search-q\">Search</label> <input id=\"wl-search-q\" name=\"q\" type=\"search\" value=\"{}\" list=\"wl-suggest\" autocomplete=\"off\"><datalist id=\"wl-suggest\"></datalist> <button type=\"submit\">Search</button></form>\n<h1>Search results for &ldquo;{}&rdquo;</h1>",
-        escape_html(query),
-        escape_html(query)
-    );
-    body.push_str(&format!(
-        "<p>{} result{}.</p>",
-        result.total,
-        if result.total == 1 { "" } else { "s" }
-    ));
-    if !result.posts.is_empty() {
-        body.push_str(&post_list_html(db, site_id, &result.posts).await?);
-        body.push_str(&pagination(
-            page,
-            result.total_pages,
-            "/search",
-            &format!("&q={}", encode_uri_component(query)),
-        ));
-    }
-    if wordless_search::indexed_count(db, site_id).await? > 0 {
-        let kinds = [wordless_search::KIND_PRODUCT, wordless_search::KIND_COURSE];
-        if let Ok(extra) = wordless_search::search(db, site_id, query, Some(&kinds), 1, 10).await
-        {
-            let mut products: Vec<&wordless_search::SearchHit> = Vec::new();
-            let mut courses: Vec<&wordless_search::SearchHit> = Vec::new();
-            for hit in &extra.results {
-                if hit.entity_kind == wordless_search::KIND_PRODUCT {
-                    products.push(hit);
-                } else if hit.entity_kind == wordless_search::KIND_COURSE {
-                    courses.push(hit);
-                }
-            }
-            for (heading, hits) in [("Products", products), ("Courses", courses)] {
-                if hits.is_empty() {
-                    continue;
-                }
-                body.push_str(&format!("<h2>{heading}</h2><ul>"));
-                for hit in hits {
-                    body.push_str(&format!(
-                        "<li><a href=\"{}\">{}</a><p>{}</p></li>",
-                        escape_html(&hit.url),
-                        escape_html(&hit.title),
-                        escape_html(&hit.excerpt)
-                    ));
-                }
-                body.push_str("</ul>");
-            }
-        }
-    }
     let mut posts: Vec<TemplatePostData> = Vec::new();
     for p in &result.posts {
         posts.push(to_template_post(db, site_id, p, true, opts.converter.as_deref()).await?);
     }
+    // The designed results section (form, count, cards with
+    // highlighted terms, empty state, numbered pagination, related
+    // searches, products/courses) lives in `search_page.rs` — it is
+    // the fallback body when no block theme renders the page. The
+    // search form carries a suggestions datalist fed by
+    // /api/search/suggest — wired by the external /wl-client.js (PWA
+    // client script), never by an inline <script> here: public pages
+    // carry no inline scripts (the v1 render vector test asserts
+    // that). See the module docs for why a richer dropdown needs
+    // the integration pass.
+    let body = search_page::search_results_html(
+        db,
+        site_id,
+        query,
+        page,
+        result.total,
+        result.total_pages,
+        &posts,
+    )
+    .await?;
     let mut ctx = TemplateContext::new(
         &site_name,
         &site_description,
         template_nav(&nav),
         TemplateKind::Search,
     );
-    ctx.title = format!("Search: {query}");
+    // The themed template renders this through `wp:query-title`
+    // (no `type`): the count is the one thing the block path can
+    // carry, since the post blocks escape their text. The document
+    // <title> still comes from the SEO title ("Search: {query}").
+    ctx.title = search_page::results_heading(query, result.total);
     ctx.query = Some(query.to_string());
     ctx.posts = Some(posts);
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = page;
     ctx.total_pages = result.total_pages;
     ctx.base_url = format!("/search?q={}", encode_uri_component(query));
@@ -3440,6 +3527,7 @@ pub async fn render_not_found(
         TemplateKind::NotFound,
     );
     ctx.title = "Not found".to_string();
+    ctx.site_url = resolve_site_url(db, site_id, opts).await;
     ctx.page = 1;
     ctx.total_pages = 1;
     ctx.base_url = "/".to_string();
@@ -4242,6 +4330,8 @@ mod tests {
                 header_footer: None,
                 layout_document: None,
                 site_id: 1,
+                request_base_url: None,
+                theme_dark: None,
                 viewer: Viewer::anonymous(),
                 plugin_fallback_template: None,
                 ads: None,

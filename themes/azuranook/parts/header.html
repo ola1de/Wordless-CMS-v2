@@ -3,24 +3,33 @@
   Blogger template's page top: the framebar (hamburger, search
   button, red HOME link, today's date, Latest / Most Popular links,
   search box, blue-gradient ticker pill), the mobile menu, the
-  compact logo + 728x90 header ad, then the two navbars, top ads
-  and the Trending strip. Every slot is a widget area the Layout
-  editor fills from the layout document — nothing here is hard-coded
-  content: the logo comes from the Header widget (swappable in the
-  customiser / editor), the navbars from the label widgets, the ads
-  from the ad widgets, the ticker pill from the running-text gadget.
-  Plain HTML with block comments inline (no wp:group wrapper): the
-  renderer keeps freeform HTML in place, while a group would render
-  its blocks first and the chrome after them. The search box and
-  the floating notification card are CSS checkbox toggles — the
-  renderer strips scripts, so no JS toggle is possible. The logo
-  is the Header widget's image only: no site-title/site-tagline
-  fallback here (it used to render the staging site's name as an
-  H1 in the header).
+  slide-in drawer (#css-menu: quick links, mobile search, the
+  side-mobile widgets), the compact logo + 728x90 header ad, then
+  the two navbars, top ads and the Trending strip. Every slot is a
+  widget area the Layout editor fills from the layout document —
+  nothing here is hard-coded content: the logo comes from the Header
+  widget (swappable in the customiser / editor), the navbars from
+  the label widgets, the ads from the ad widgets, the ticker pill
+  from the running-text gadget, the drawer lists from the
+  side-mobile section. Plain HTML with block comments inline (no
+  wp:group wrapper): the renderer keeps freeform HTML in place,
+  while a group would render its blocks first and the chrome after
+  them. The search box, the drawer and the floating notification
+  card are CSS checkbox toggles — the renderer strips scripts, so
+  no JS toggle is possible. The logo is the Header widget's image
+  only: no site-title/site-tagline fallback here (it used to render
+  the staging site's name as an H1 in the header). The drawer
+  stylesheet is assets/header-footer.css (linked below; the
+  /assets route serves it once the theme-asset list is regenerated
+  and the route allows .css — until then the drawer carries the
+  `hidden` attribute, so an unstyled drawer never shows as a bare
+  block between the framebar and the logo).
 -->
-<header class="az-header">
+<link rel="stylesheet" href="/assets/header-footer.css">
+<header class="az-header" itemprop="mainEntity" itemscope itemtype="https://schema.org/WPHeader">
+<input class="az-menu-check" id="az-menu-toggle" type="checkbox" tabindex="-1" aria-hidden="true">
 <div id="framebar"><div id="in-framebar">
-<button class="menu" type="button" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+<label class="menu" for="az-menu-toggle" tabindex="0" role="button" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></label>
 <input class="az-search-check" id="az-search-toggle" type="checkbox" tabindex="-1" aria-hidden="true">
 <label class="az-search-btn" for="az-search-toggle" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg></label>
 <div id="Home"><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" fill="currentColor"/></svg>HOME</a></div>
@@ -29,11 +38,48 @@
 <a class="az-frame-latest" href="/search?max-results=20"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.5-5.8V4.5a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z" fill="currentColor"/></svg>Latest</a>
 <a class="az-frame-popular" href="#populer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="currentColor"/></svg>Most Popular</a>
 </div>
-<form action="/search" method="get" class="az-search"><input type="search" name="q" placeholder="Search Box" aria-label="Search"><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg></button><label class="az-search-close" for="az-search-toggle" aria-label="Close search">×</label></form>
+<!-- Top-bar search box (round 2): the designed box from
+  parts/search-box.html, inlined here — input id wl-search-q +
+  datalist wl-suggest are what /wl-client.js wires to live token
+  suggestions. Keep this, search-box.html and the results-page
+  form in search.html in sync. -->
+<form class="az-search az-search-form" role="search" method="get" action="/search">
+<div class="az-search-box">
+<svg class="az-search-box-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg>
+<label class="az-search-box-label" for="wl-search-q">Search Azura Nook</label>
+<input id="wl-search-q" name="q" type="search" value="" placeholder="Search Azura Nook&hellip;" autocomplete="off" list="wl-suggest" aria-controls="wl-suggest" aria-label="Search Azura Nook">
+<datalist id="wl-suggest"></datalist>
+<button class="az-search-clear" type="reset" aria-label="Clear search">&times;</button>
+<button class="az-search-submit" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg><span>Search</span></button>
+</div>
+<label class="az-search-close" for="az-search-toggle" aria-label="Close search">×</label>
+</form>
 <div id="running-text" data-wl-widget-area="running-text"></div>
-<div class="modedark"><input class="check" id="modedark" title="Dark mode" type="checkbox"/><label class="iconmode" for="modedark"><span class="openmode"><svg style="width:auto;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,2.5L17.75,4.09Z" fill="currentColor"/></svg></span><span class="closemode"><svg style="width:auto;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A9,9 0 0,0 21,12A9,9 0 0,0 12,3Z" fill="currentColor"/></svg></span></label></div>
+<!-- Dark-mode switch (round 2): rendered by the wp:dark-mode-toggle
+  block, not as literal HTML here — the server renders `checked`
+  from the persisted wl-theme cookie, so the toggle is truthful
+  under a stored dark choice (see templates.rs). Same checkbox
+  the skin's Night rules already key off (#modedark), proper
+  sun/moon SVG icons (no emoji), a screen-reader name and a
+  keyboard focus ring (styled in assets/dark.css). Still no
+  JavaScript in the toggle itself: the switch is a checkbox and
+  the dark rules match `body:has(#modedark:checked)` or the
+  server-set `body.Night` class; `prefers-color-scheme` is
+  honoured by dark.css on first visit. Moon shows in light mode
+  (tap for dark), sun shows in dark mode (tap for light). -->
+<!-- wp:dark-mode-toggle /-->
 </div></div>
 <div id="menu-mobile" data-wl-widget-area="menu-mobile"></div>
+<div id="css-menu" hidden><div id="cssmenu">
+<label class="close-menu" for="az-menu-toggle" tabindex="0" role="button" aria-label="Close menu"><span>×</span></label>
+<ul class="linkcepat">
+<li class="beranda"><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z" fill="currentColor"/></svg>Home</a></li>
+<li class="Latest"><a href="/search?max-results=20"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5a6 6 0 0 0-4.5-5.8V4.5a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z" fill="currentColor"/></svg>Latest</a></li>
+<li class="Most Popular"><a href="#populer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="currentColor"/></svg>Most Popular</a></li>
+</ul>
+<div id="pencarian-mobile"><form action="/search" method="get" role="search" itemprop="potentialAction" itemscope itemtype="https://schema.org/SearchAction"><input aria-label="Search" class="text" itemprop="query-input" name="q" placeholder="Type keyword &amp; Enter" type="text"><input name="max-results" type="hidden" value="10"><input name="by-date" type="hidden" value="true"><button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" fill="currentColor"/></svg></button></form></div>
+<div id="side-mobile" data-wl-widget-area="side-mobile"></div>
+</div></div>
 <div id="header">
 <div id="header-logo" data-wl-widget-area="header-logo">
 </div>

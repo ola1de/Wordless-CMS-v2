@@ -1,0 +1,513 @@
+/*
+ * Azuranook — Trending Stories (round 2).
+ *
+ * Facebook-stories-style row of the five trending posts, below the
+ * hero and above the Latest Updates list, plus the full-screen story
+ * viewer. All of the stories styling lives here, in this file — the
+ * theme's hand-written layer is style.css and this file is NOT it.
+ *
+ * WIRING (integration pass): this file is not served by the /assets/
+ * route (media/fonts only) and /theme.css serves only style.css, so
+ * the served stylesheet must gain these rules — the one-line change
+ * is in crates/wordless-themes/src/registry.rs: make
+ * AZURANOOK_THEME_STYLE_CSS concat style.css with this file
+ * (see docs/v3/azuranook-r2/stories.md §4). Until then the row
+ * renders unstyled (unstyled tiles are still plain links to the
+ * posts — the feature degrades, it never breaks).
+ *
+ * Visual language: Montserrat, #21409A blue, #007CBD light blue,
+ * #EF662F label orange, #8899A6 muted, #15202b dark navy, radius 4px
+ * — the same palette and measures as style.css. No emoji anywhere;
+ * the only glyphs are inline SVG in the markup.
+ *
+ * How the viewer works without JavaScript: each overlay is hidden
+ * until the URL hash names its id (`.az-story-viewer:target`), so
+ * tapping a tile opens it, prev/next/close are plain links, and the
+ * browser Back button closes it. stories.js (progressive
+ * enhancement, appended to /wl-client.js) adds auto-advance with
+ * pause, keyboard navigation and animated progress — the page is
+ * complete without it.
+ */
+
+/* ---- Row ------------------------------------------------------ */
+
+.az-stories {
+  background: #fff;
+  border-radius: 4px;
+  padding: 14px 14px 12px;
+  margin: 0 0 16px 0;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.az-stories-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px 0;
+}
+
+.az-stories-title {
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #21409A;
+  margin: 0;
+}
+
+.az-stories-hint {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #8899A6;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.az-stories-row {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.az-stories-row::-webkit-scrollbar {
+  display: none;
+}
+
+.az-story {
+  flex: 0 0 108px;
+  scroll-snap-align: start;
+  min-width: 0;
+}
+
+.az-story-tile {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 12px;
+}
+
+.az-story-tile:focus-visible {
+  outline: 2px solid #21409A;
+  outline-offset: 2px;
+}
+
+/* Gradient ring, Facebook-style: blue into label orange. The white
+ * inner border is the gap between ring and photo. */
+.az-story-ring {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto;
+  padding: 3px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #21409A 0%, #007CBD 45%, #EF662F 100%);
+  box-sizing: border-box;
+}
+
+.az-story-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #e9ebee;
+  border: 3px solid #fff;
+  box-sizing: border-box;
+}
+
+.az-story-media img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+  transition: transform .25s ease;
+}
+
+.az-story-tile:hover .az-story-media img {
+  transform: scale(1.06);
+}
+
+/* Viewed ring (JS only): the gradient goes quiet grey once a story
+ * has been opened, like a read story. No JS, no viewed state — the
+ * ring stays gradient, which is correct. */
+.az-story-tile.az-viewed .az-story-ring {
+  background: #8899A6;
+}
+
+/* Fallback when the post has no image at all: blue gradient disc
+ * with the category's first letter. Never a broken-image glyph. */
+.az-story-media--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #21409A 0%, #007CBD 100%);
+}
+
+.az-story-fallback {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 700;
+  color: #fff;
+}
+
+.az-story-label {
+  display: block;
+  min-height: 15px;
+  margin: 8px 0 2px 0;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: #EF662F;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.az-story-label a {
+  color: #EF662F;
+}
+
+.az-story-label a:hover {
+  color: #21409A;
+}
+
+.az-story-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.7em;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #333;
+}
+
+.az-story-tile:hover .az-story-title {
+  color: #21409A;
+}
+
+/* ---- Viewer --------------------------------------------------- */
+
+/* Hidden until the hash names it. `position: fixed` escapes the
+ * section's box, so the overlay covers the viewport even though it
+ * lives inside the row's markup. */
+.az-story-viewer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(21, 32, 43, .97);
+  padding: 16px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+}
+
+.az-story-viewer:target {
+  display: flex;
+}
+
+.az-story-viewer-card {
+  position: relative;
+  width: min(420px, 100%);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  background: #15202b;
+  border-radius: 12px;
+  overflow: hidden auto;
+  box-sizing: border-box;
+}
+
+.az-story-viewer-stage {
+  position: relative;
+  background: #0e1620;
+}
+
+.az-story-progress {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 56px;
+  z-index: 3;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.az-story-progress li {
+  flex: 1 1 0;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .35);
+  overflow: hidden;
+}
+
+.az-story-progress li span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #fff;
+  border-radius: 3px;
+}
+
+.az-story-progress li.is-past span {
+  width: 100%;
+}
+
+/* No-JS mode: the current segment reads full (it marks "you are
+ * here"); the JS enhancement animates it 0 → 100% over the
+ * auto-advance interval instead. */
+.az-story-progress li.is-current span {
+  width: 100%;
+}
+
+.az-story-viewer-media {
+  display: block;
+  height: min(52vh, 480px);
+  height: min(52dvh, 480px);
+  overflow: hidden;
+  background: #0e1620;
+}
+
+.az-story-viewer-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.az-story-viewer-media:focus-visible {
+  outline: 2px solid #FFD200;
+  outline-offset: -2px;
+}
+
+.az-story-viewer-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 96px;
+  line-height: 1;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #21409A 0%, #007CBD 100%);
+}
+
+.az-story-viewer-body {
+  padding: 14px 16px 18px;
+  background: #15202b;
+}
+
+.az-story-viewer-body .az-story-label {
+  min-height: 0;
+  margin: 0 0 6px 0;
+  text-align: left;
+  font-size: 12px;
+}
+
+.az-story-viewer-title {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 700;
+  margin: 0;
+}
+
+.az-story-viewer-title a {
+  color: #fff;
+  text-decoration: none;
+}
+
+.az-story-viewer-title a:hover {
+  color: #FFD200;
+}
+
+.az-story-viewer-date {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8899A6;
+  margin: 6px 0 0 0;
+}
+
+.az-story-viewer-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #21409A;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.az-story-viewer-read:hover {
+  background: #007CBD;
+  color: #fff;
+}
+
+.az-story-viewer-read svg {
+  flex: 0 0 auto;
+}
+
+.az-story-viewer-close,
+.az-story-viewer-prev,
+.az-story-viewer-next {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .45);
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.az-story-viewer-close:hover,
+.az-story-viewer-prev:hover,
+.az-story-viewer-next:hover {
+  background: rgba(33, 64, 154, .85);
+  color: #fff;
+}
+
+.az-story-viewer-close:focus-visible,
+.az-story-viewer-prev:focus-visible,
+.az-story-viewer-next:focus-visible,
+.az-story-viewer-read:focus-visible,
+.az-story-viewer-title a:focus-visible,
+.az-story-viewer-body .az-story-label a:focus-visible {
+  outline: 2px solid #FFD200;
+  outline-offset: 2px;
+}
+
+.az-story-viewer-close {
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+}
+
+.az-story-viewer-prev,
+.az-story-viewer-next {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.az-story-viewer-prev {
+  left: 8px;
+}
+
+.az-story-viewer-next {
+  right: 8px;
+}
+
+/* ---- Night mode (the theme's own selector) -------------------- */
+
+:is(body.Night, body:has(#modedark:checked)) .az-stories {
+  background: #253341;
+}
+
+:is(body.Night, body:has(#modedark:checked)) .az-stories-title {
+  color: #fff;
+}
+
+:is(body.Night, body:has(#modedark:checked)) .az-story-title {
+  color: #e9ebee;
+}
+
+:is(body.Night, body:has(#modedark:checked)) .az-story-tile:hover .az-story-title {
+  color: #FFD200;
+}
+
+/* ---- Mobile --------------------------------------------------- */
+
+@media (max-width: 768px) {
+  .az-stories {
+    padding: 12px 12px 10px;
+  }
+
+  .az-stories-hint {
+    display: none;
+  }
+
+  .az-stories-row {
+    gap: 12px;
+  }
+
+  .az-story {
+    flex-basis: 92px;
+  }
+
+  .az-story-ring {
+    width: 84px;
+    height: 84px;
+  }
+
+  /* 92px tiles: 11px uppercase "ENTERTAINMENT" overflows and
+   * ellipsises ("ENTERTAINM…"); 10px still clips, 9px fits. */
+  .az-story-label {
+    font-size: 9px;
+    letter-spacing: .2px;
+  }
+
+  .az-story-fallback {
+    font-size: 30px;
+  }
+
+  .az-story-viewer {
+    padding: 12px;
+  }
+
+  .az-story-viewer-card {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .az-story-viewer-media {
+    height: min(48vh, 420px);
+    height: min(48dvh, 420px);
+  }
+
+  .az-story-viewer-prev,
+  .az-story-viewer-next {
+    width: 32px;
+    height: 32px;
+  }
+
+  .az-story-viewer-title {
+    font-size: 16px;
+  }
+}
+
+/* ---- Reduced motion ------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .az-story-media img {
+    transition: none;
+  }
+
+  .az-story-progress li span {
+    transition: none !important;
+  }
+}

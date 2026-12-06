@@ -1,22 +1,64 @@
+<!--
+  Azuranook category / label archive (templates/archive.html).
+
+  Same chrome as the homepage (framebar, navbars, Trending strip,
+  footer) and the same list treatment: the first item is featured
+  (large title left, 300x225 thumbnail right — the theme's global
+  first-card grid in style.css), the rest carry 210x158 thumbnails
+  on alternating sides, orange category labels above each title, a
+  relative date and a short excerpt on every card. The header is
+  the category name (wp:query-title, the term name only) over its
+  description + post count (wp:site-tagline — render_term_archive
+  carries that line on ctx.description, the one text channel the
+  engine exposes for an archive header; see
+  crates/wordless-render/src/category.rs).
+
+  Sidebar is the homepage's own (sidebar-desk + sidebar widget
+  areas — the old "widgets" area matched no layout section, so the
+  sidebar rendered empty). The Most Popular Updates strip below
+  the columns is the homepage's populertab1 area.
+
+  Empty category: the engine's wp:query renders a plain
+  "No posts found." paragraph, which category.css dresses as a
+  designed empty state; the browse link below it is hidden by CSS
+  whenever the list holds an article, so it only ever shows on an
+  empty category. No other category's posts can leak in — the
+  renderer only lists posts joined to this term.
+
+  The category stylesheet is assets/category.css, loaded from
+  /assets/ (embedded into the theme by scripts/regen-theme-files.py
+  — run it after editing the file; the link below is a plain
+  stylesheet link, no third-party request).
+-->
+<link rel="stylesheet" href="/assets/category.css">
 <!-- wp:template-part {"slug":"header"} /-->
 
 <div id="content-wrapper">
-<main id="main">
+<main id="main" class="az-cat">
+<header class="az-cat-header">
 <!-- wp:query-title {"type":"archive"} /-->
+<!-- wp:site-tagline /-->
+</header>
+<div class="az-cat-list">
 <!-- wp:query -->
 <!-- wp:post-template -->
 <!-- wp:post-terms {"term":"category","className":"wl-term-chips"} /-->
 <!-- wp:post-title {"level":2,"isLink":true} /-->
-<!-- wp:post-date /-->
+<!-- wp:post-date {"relative":true} /-->
 <!-- wp:post-featured-image /-->
 <!-- wp:post-excerpt /-->
 <!-- /wp:post-template -->
 <!-- wp:query-pagination /-->
 <!-- /wp:query -->
+</div>
+<p class="az-cat-empty-cta"><a href="/search?max-results=20">Browse the latest stories &rarr;</a></p>
 </main>
 <div id="sidebar-outer">
-<div id="sidebar" data-wl-widget-area="widgets"></div>
+<div id="sidebar-desk" data-wl-widget-area="sidebar-desk"></div>
+<div id="sidebar" data-wl-widget-area="sidebar"></div>
 </div>
+<div class="clear"></div>
+<div id="populer" data-wl-widget-area="populertab1"></div>
 <div class="clear"></div>
 </div>
 

@@ -1,0 +1,458 @@
+/*
+ * Azuranook dark mode (round 2) — assets/dark.css.
+ *
+ * Loaded AFTER style.css (see the wiring note below), so at equal
+ * specificity these rules win by order, and light mode is untouched:
+ * every override below reads a CSS variable whose fallback is the
+ * exact light value from style.css. Where style.css states a dark
+ * value this layer disagrees with (the Night block's #3f7bbd headings,
+ * #3f7bbd "See More" button), the correction is restated with the
+ * same `:is(body.Night, body:has(#modedark:checked))` selector in
+ * the "Corrections" section, so it wins by order too.
+ *
+ * Three dark contexts share one variable set — no rule is written
+ * three times:
+ *   1. `body.Night` — the server-set class, from the persisted
+ *      `wl-theme` cookie (integration follow-up; see docs/v3/
+ *      azuranook-r2/dark-mode.md). This is the persisted path, and
+ *      because the class is in the first HTML there is no flash of
+ *      the wrong theme on load.
+ *   2. `body:has(#modedark:checked)` — the header checkbox toggle,
+ *      this page load, no JavaScript (the renderer strips scripts).
+ *   3. `@media (prefers-color-scheme: dark)` on
+ *      `html:not(.wl-theme-set) body` — first visit, no stored
+ *      choice: the visitor's OS preference. `wl-theme-set` is the
+ *      class the server adds to <html> once a cookie exists, so the
+ *      OS rule stops applying the moment a real choice is stored.
+ *
+ * There is deliberately NO dark-init.js: no JavaScript mechanism
+ * exists for a theme — /assets/ serves media/fonts only (no .js),
+ * /wl-client.js is a hardcoded worker const, and the renderer
+ * strips <script> from rendered pages. Persistence and pre-paint
+ * therefore live server-side (cookie + `Night` class), not in JS.
+ *
+ * WIRING (integration pass — this file is inert until one lands):
+ * concatenate this file after style.css into the served /theme.css
+ * (AZURANOOK_THEME_STYLE_CSS in crates/wordless-themes/src/
+ * registry.rs), then bump AZURANOOK_THEME_VERSION 0.3.1 -> 0.3.2 so
+ * installs refresh the stylesheet (doc 11 section 3).
+ *
+ * Palette (all pairs AA >= 4.5:1 for normal text, computed):
+ *   page #15202b, panel #253341, deep surface #1b2a38, border #38444d
+ *   ink #e9ebee (13.8:1 on page), muted #a7b6c2 (7.9:1 on page,
+ *   6.2:1 on panel — the Night block's #8899a6 is only 4.4:1 on a
+ *   panel, so muted text on panels is brightened here)
+ *   link/heading blue #7fb0e6 (7.3:1 on page — the Night block's
+ *   #3f7bbd is 3.8:1 and fails AA, so headings are re-coloured here)
+ *   accent orange #ff8a5c (7.1:1 on page, 5.6:1 on panel — the
+ *   brand #EF662F is 4.1:1 on a panel, so small orange text is
+ *   brightened here), gold #FFD200, red #ff7a6e (6.5:1 — the
+ *   #d00000 HOME link is 2.9:1 and fails on dark)
+ *   blue/orange brand accents are kept; the blue-gradient navbars,
+ *   ticker and breaking-news bar are already dark and unchanged.
+ * No third-party URLs, no emoji anywhere in this file.
+ */
+
+/* ---- toggle: visible, keyboard accessible, sun/moon SVG ----
+ * style.css hides .modedark outright; this un-hides it. The
+ * checkbox itself is visually hidden but NOT display:none, so it
+ * stays tabbable and Space toggles it; the label is the visible
+ * pill. style.css already swaps .openmode/.closemode on :checked
+ * (moon in light mode, sun in dark mode). */
+.modedark { display: inline-flex; align-items: center; flex: 0 0 auto; margin-left: 4px; }
+.modedark .check { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; }
+.modedark .iconmode { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; color: var(--az-toggle-ink, #21409A); background: transparent; border: 1px solid transparent; transition: background-color .2s ease, color .2s ease, border-color .2s ease; }
+.modedark .iconmode:hover { background: var(--az-toggle-hover-bg, rgba(33, 64, 154, .08)); color: var(--az-toggle-hover-ink, #EF662F); }
+.modedark .iconmode svg { width: 20px; height: 20px; display: block; }
+/* Keep style.css's swap intact (same specificity, restated so the
+ * spans are flex containers without disturbing which one shows):
+ * .openmode shows unchecked, .closemode shows checked. */
+.modedark .iconmode .openmode { display: inline-flex; align-items: center; }
+.modedark .iconmode .closemode { display: none; }
+#modedark:focus-visible ~ .iconmode { outline: 3px solid var(--az-focus-ring, #21409A); outline-offset: 2px; }
+.az-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---- variables: light defaults on :root, dark values on body ----
+ * in the two CSS contexts. Component rules below read these with
+ * the light value as fallback, so light mode renders exactly as
+ * style.css already paints it. */
+/* :root carries ONLY variables whose light value is the same in
+ * every rule that reads them. Variables whose light value differs
+ * per rule (--az-panel, --az-panel-2, --az-border, --az-ink,
+ * --az-muted, --az-link, --az-title) are defined ONLY in the dark
+ * contexts below, so in light mode each rule falls back to its own
+ * exact style.css value instead of a wrong shared one. (An earlier
+ * draft set --az-panel/--az-panel-2 on :root and painted the
+ * second navbar dark in light mode — caught by CDP, fixed here.) */
+:root {
+  --az-bg: #f1f1f1;
+  --az-surface: #fff;
+  --az-surface-2: #f9f9f9;
+  --az-accent: #EF662F;
+  --az-accent-strong: #d00000;
+  --az-gold: #FFD200;
+  --az-btn: #21409A;
+  --az-btn-hover: #007CBD;
+  --az-input-bg: #fff;
+  --az-input-border: #ced4da;
+  --az-focus-ring: #21409A;
+  --az-toggle-ink: #21409A;
+  --az-toggle-hover-bg: rgba(33, 64, 154, .08);
+  --az-toggle-hover-ink: #EF662F;
+  --az-quote-border: #21409A;
+  --az-pop-bg: #e3f5fe;
+  --az-thumb-bg: #f5f5f5 linear-gradient(-50deg, #ced4da, #fff, #ced4da) repeat scroll 0 0 / 320% 200%;
+  --az-toc-btn: #2d8bc9;
+  --az-toc-btn-hover: #55a5d9;
+}
+:is(body.Night, body:has(#modedark:checked)) {
+  --az-bg: #15202b;
+  --az-surface: #1b2a38;
+  --az-surface-2: #15202b;
+  --az-panel: #253341;
+  --az-panel-2: #1b2a38;
+  --az-border: #38444d;
+  --az-ink: #e9ebee;
+  --az-muted: #a7b6c2;
+  --az-link: #7fb0e6;
+  --az-heading: #7fb0e6;
+  --az-title: #fff;
+  --az-accent: #ff8a5c;
+  --az-accent-strong: #ff7a6e;
+  --az-btn: #21409A;
+  --az-btn-hover: #007CBD;
+  --az-input-bg: #1b2a38;
+  --az-input-border: #38444d;
+  --az-focus-ring: #FFD200;
+  --az-toggle-ink: #FFD200;
+  --az-toggle-hover-bg: rgba(255, 255, 255, .08);
+  --az-toggle-hover-ink: #fff;
+  --az-quote-border: #3f7bbd;
+  --az-pop-bg: #1b2a38;
+  --az-thumb-bg: #1b2a38 linear-gradient(-50deg, #2c3a48, #253341, #2c3a48) repeat scroll 0 0 / 320% 200%;
+  --az-toc-btn: #21409A;
+  --az-toc-btn-hover: #007CBD;
+  color-scheme: dark;
+}
+
+/* ---- base: ink, links, selection, focus ----
+ * (body background is already set by the Night block for contexts
+ * 1–2 and by the OS block below for context 3, so no background
+ * rule here — the light mobile rule paints body #fff and must not
+ * be disturbed.) */
+body { color: var(--az-ink, #333); }
+a { color: var(--az-link, #21409A); }
+a:hover { color: var(--az-accent, #EF662F); }
+h1, h2, h3, h4, h5, h6 { color: var(--az-ink, #333); }
+:is(body.Night, body:has(#modedark:checked))::selection { background: #21409A; color: #fff; }
+:is(body.Night, body:has(#modedark:checked)) a:focus-visible,
+:is(body.Night, body:has(#modedark:checked)) button:focus-visible,
+:is(body.Night, body:has(#modedark:checked)) input:focus-visible,
+:is(body.Night, body:has(#modedark:checked)) textarea:focus-visible { outline-color: #FFD200; }
+
+/* ---- framebar: bar, Home, date, search, frame links, ticker ---- */
+#framebar { background-color: var(--az-surface, #fff); }
+#Home a { color: var(--az-accent-strong, #d00000); }
+#Home a:hover { color: var(--az-accent, #EF662F); }
+.tglhariini { color: var(--az-link, #21409A); }
+.az-search-btn { color: var(--az-ink, #333); }
+.az-search-btn:hover { color: var(--az-link, #21409A); }
+.az-frame-links a { color: var(--az-link, #21409A); }
+.az-frame-links a:hover { color: var(--az-accent, #EF662F); }
+.az-search { background: var(--az-surface, #fff); border-color: var(--az-input-border, #ced4da); }
+.az-search input[type="search"] { background-color: transparent; color: var(--az-ink, #333); }
+.az-search button[type="submit"] { background: var(--az-btn, #21409A); }
+.az-search button[type="submit"]:hover { background: var(--az-btn-hover, #007CBD); }
+.az-search-close { background: var(--az-panel, #f0f0f0); color: var(--az-muted, #8899A6); }
+.az-search-close:hover { color: var(--az-accent-strong, #d00000); }
+#running-text .az-ticker-pill, #running-text .wl-running-text { background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%); }
+
+/* ---- header, navbars, logo ---- */
+#header { background-color: var(--az-surface-2, #f9f9f9); }
+#top-container { background-color: var(--az-surface-2, #f9f9f9); }
+#content-wrapper { background-color: var(--az-surface-2, #f9f9f9); }
+#navbar-first { background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%); }
+#navbar-second { background: var(--az-panel-2, #f0f0f0); }
+#navbar-second ul li a { color: var(--az-ink, #000); }
+#navbar-second ul li:first-child a { color: var(--az-link, #21409A); }
+#navbar-second span { color: var(--az-accent, #EF662F); }
+#navbar-second ul li a:hover { color: var(--az-link, #21409A); }
+#navbar-second ul li:first-child::before { border-color: var(--az-link, #21409A); }
+#navbar-second ul li:first-child::after { background: var(--az-link, #21409A); }
+
+/* ---- hero, slider, More Updates ---- */
+.az-slide-label a { color: var(--az-accent, #EF662F); }
+.az-more-updates { background: var(--az-surface, #fff); border-color: var(--az-border, #e9ebee); }
+.az-more-label { background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%); }
+.az-more-updates li { border-top-color: var(--az-border, #e9ebee); }
+.az-more-updates li a { color: var(--az-title, #000); }
+.az-more-updates li a:hover { color: var(--az-link, #21409A); }
+.slider-wrapper .headline, .news-feed h3 { color: var(--az-heading, #21409A); }
+.slider-wrapper .headline span { color: var(--az-accent, #EF662F); }
+.news-feed h3 span a { color: var(--az-accent, #EF662F); }
+
+/* ---- home stream: cards, labels, titles, dates, pager ---- */
+.post-outer { border-bottom-color: var(--az-border, #e9ebee); background: var(--az-panel, transparent); }
+article.post-card { border-bottom-color: var(--az-border, #e9ebee); }
+.post-labels, .wp-block-post-terms { color: var(--az-accent, #EF662F); }
+.post-labels a, .wp-block-post-terms a { color: var(--az-accent, #EF662F); }
+.post-title.entry-title a, #populer .item-title a { color: var(--az-title, #000); }
+.post-title.entry-title a:hover, #populer .item-title a:hover { color: var(--az-link, #21409A); }
+.wp-block-post-title a { color: var(--az-title, #21409A); }
+.wp-block-post-title a:hover { color: var(--az-accent, #EF662F); }
+.az-single .wp-block-post-title { color: var(--az-title, #21409A); }
+.post-thumbnail { background: var(--az-thumb-bg); }
+.post-descript, .post-snippet { color: var(--az-muted, #666); }
+.wp-block-post-excerpt { color: var(--az-muted, #666); }
+#media-date, #populer .item-snippet { color: var(--az-muted, #666); }
+.wp-block-post-date { color: var(--az-muted, #8899A6); }
+.wl-post-updated { color: var(--az-muted, #666); }
+#PopularPosts1 .item-title a { color: var(--az-title, #000); }
+#more-news a { background: var(--az-btn, #21409A); }
+#more-news a:hover { background: var(--az-btn-hover, #007CBD); }
+
+/* ---- single post: body, quote, drop cap, share, labels, nav ---- */
+.wl-post-body, .post-body { color: var(--az-ink, #333); }
+.wl-post-body blockquote, .post-body blockquote { border-left-color: var(--az-quote-border, #21409A); color: var(--az-muted, #666); }
+.az-single .az-first-para::first-letter, .az-single .wl-post-body > p:first-of-type::first-letter { color: var(--az-link, #21409A); }
+.post-header h1, .post-title.entry-title { color: var(--az-title, #000); }
+.az-single .wp-block-post-meta, .az-single .az-byline { color: var(--az-muted, #8899A6); }
+.az-byline-admin, .wl-meta-byline .wl-byline-author { color: var(--az-accent, #EF662F); }
+.wl-meta-byline, .wl-meta-date, .wl-meta-reading { color: var(--az-muted, #666); }
+.wl-share { border-top-color: var(--az-border, #e9ebee); }
+.wl-share h2 { color: var(--az-heading, #21409A); }
+.az-comment-pill { background: var(--az-panel, #e9ebee); color: var(--az-ink, #333); }
+.az-comment-pill:hover { background: var(--az-panel-2, #dfe3e6); color: var(--az-title, #000); }
+.az-share-label, .az-share-heading { color: var(--az-ink, #333); }
+.az-float-notif { background: var(--az-surface, #fff); border-color: var(--az-border, #e9ebee); color: var(--az-ink, #333); }
+.az-float-notif label { color: var(--az-muted, #8899A6); }
+.az-float-notif label:hover { color: var(--az-accent-strong, #d00000); }
+.breadcrumbs { color: var(--az-muted, #666); }
+.breadcrumbs a { color: var(--az-link, #21409A); }
+.post-footer { border-top-color: var(--az-border, #e9ebee); }
+#post-labels-bawah a { background: var(--az-panel, #f0f0f0); color: var(--az-ink, #333); }
+#post-labels-bawah a:hover { background: var(--az-btn, #21409A); color: #fff; }
+#author-item { background: var(--az-panel, #f0f0f0); }
+.next-article h5 { color: var(--az-muted, #999); }
+.next-article a { color: var(--az-title, #000); }
+.next-article a:hover { color: var(--az-link, #21409A); }
+#related-posts h6 { color: var(--az-heading, #21409A); }
+.related-post-title { color: var(--az-title, #000); }
+.related-post-title:hover { color: var(--az-link, #21409A); }
+#related-updates h2, .wl-related h2 { color: var(--az-heading, #21409A); }
+#related-updates ul li h3 a, .wl-related ul li h3 a { color: var(--az-title, #000); }
+#related-updates ul li h3 a:hover, .wl-related ul li h3 a:hover { color: var(--az-link, #21409A); }
+#related-updates ul li time, .wl-related ul li time { color: var(--az-muted, #8899A6); }
+.wl-post-nav-label { color: var(--az-muted, #999); }
+.wl-post-nav-title { color: var(--az-title, #000); }
+.wl-post-nav-title:hover { color: var(--az-link, #21409A); }
+
+/* ---- comments + forms (single, search page) ---- */
+.comments h4 { color: var(--az-heading, #21409A); }
+.comment-form input, .comment-form textarea { background-color: var(--az-input-bg, #fff); border-color: var(--az-input-border, #ced4da); color: var(--az-ink, #333); }
+.comment-form input[type="submit"], .comment-form button { background: var(--az-btn, #21409A); }
+.comment-form input[type="submit"]:hover, .comment-form button:hover { background: var(--az-btn-hover, #007CBD); }
+form.az-search-form input[type="search"] { background-color: var(--az-input-bg, #fff); border: 1px solid var(--az-input-border, #ced4da); color: var(--az-ink, #333); }
+form.az-search-form button[type="submit"] { background: var(--az-btn, #21409A); color: #fff; }
+form.az-search-form button[type="submit"]:hover { background: var(--az-btn-hover, #007CBD); }
+
+/* ---- sidebar widgets ---- */
+.widget h2, #Label1 h2, #PopularPosts2 h2, #PopularPosts3 h2, #PopularPosts4 h2,
+#HTML81 h2, #HTML82 h2, #HTML91 h2, #HTML92 h2, #HTML811 h2, #HTML812 h2,
+#HTML813 h2, #HTML820 h2, #HTML912 h2, #related-posts h6 { color: var(--az-heading, #21409A); }
+#Label1, #PopularPosts2, #PopularPosts3, #PopularPosts4, #HTML81, #HTML82,
+#HTML91, #HTML92, #HTML811, #HTML812, #HTML813, #HTML820, #HTML912 { border-top-color: var(--az-border, #e9ebee); }
+#Label1 li a { color: var(--az-title, #000); }
+#Label1 li a::before { color: var(--az-muted, #999); }
+#Label1 li a:hover { color: var(--az-link, #21409A); }
+#Label1 li a:hover::before { color: var(--az-accent, #EF662F); }
+#PopularPosts2 ul, #PopularPosts4 ul { background-color: var(--az-pop-bg, #e3f5fe); }
+#PopularPosts2 ul li::before, #PopularPosts4 ul li::before { color: var(--az-accent, #EF662F); }
+#PopularPosts2 ul li .item-title a, #PopularPosts4 ul li .item-title a,
+#PopularPosts3 ul li a { color: var(--az-title, #000); }
+#PopularPosts2 ul li .item-title a:hover, #PopularPosts4 ul li .item-title a:hover,
+#PopularPosts3 ul li a:hover { color: var(--az-link, #21409A); }
+#PopularPosts3 ul li::before { border-right-color: var(--az-border, #e9ebee); opacity: .75; }
+.index-topik { background-color: var(--az-panel, #fcfcfc); }
+.index-topik a, .index-topik1 a { color: var(--az-accent, #EF662F); border-top-color: var(--az-border, #e9ebee); }
+.index-topik a:hover, .index-topik1 a:hover { color: var(--az-title, #000); }
+.az-cat-section { border-top-color: var(--az-border, #e9ebee); }
+.az-cat-section h2 { color: var(--az-heading, #21409A); }
+.az-cat-posts a { color: var(--az-title, #000); }
+.az-cat-posts a:hover { color: var(--az-link, #21409A); }
+.az-cat-more, .az-cat-more-inline, .az-cat-posts a.az-cat-more-inline { color: var(--az-accent, #EF662F); }
+.az-cat-more:hover, .az-cat-more-inline:hover, .az-cat-posts a.az-cat-more-inline:hover { color: var(--az-title, #000); }
+.az-tag-list a { color: var(--az-link, #21409A); }
+.az-tag-list a:hover { color: var(--az-accent, #EF662F); }
+.az-popular li::before { color: var(--az-accent, #EF662F); }
+.az-popular .item-title a { color: var(--az-title, #000); }
+.az-popular .item-title a:hover { color: var(--az-link, #21409A); }
+.az-popular .az-stars, .az-stars { color: var(--az-accent, #EF662F); }
+#populer .widget h2 { color: var(--az-heading, #21409A); }
+
+/* ---- tickers, footer, back-to-top, table of contents ---- */
+.wl-running-text { background: var(--az-surface-2, #f9f9f9); }
+.wl-running-text a { color: var(--az-link, #21409A); }
+.wl-running-text a:hover { color: var(--az-accent, #EF662F); }
+.wl-ticker-sep { color: var(--az-muted, #8899A6); }
+.runningtext, .az-breaking { background: #21409a linear-gradient(100deg, #21409a 50%, #007cbd 100%); }
+#footer1 #LinkList3 ul li a .fa { background-color: var(--az-panel, #aaa); }
+#footer3 ul li::before { color: var(--az-muted, #8899A6); }
+.copy-right { color: var(--az-muted, #8899A6); border-top-color: var(--az-border, #253341); }
+.toc-sidebar { background-color: var(--az-panel, #d3d3d3); border-color: var(--az-border, #ddd); color: var(--az-ink, #333); }
+.toc-container h2 { color: var(--az-ink, #333); }
+.toc-container a { color: var(--az-link, #3498db); }
+.toc-toggle-btn { background-color: var(--az-toc-btn, #2d8bc9); }
+.toc-toggle-btn:hover { background-color: var(--az-toc-btn-hover, #55a5d9); }
+#menu-mobile ul li a { color: var(--az-title, #000); }
+#menu-mobile ul li a:hover { color: var(--az-link, #21409A); }
+
+/* ---- Corrections to the Night block in style.css ----
+ * These restate Night-block rules this layer disagrees with, with
+ * the same selector shape so they win by order. #3f7bbd headings
+ * are 3.8:1 on the page (fail AA); #7fb0e6 is 7.3:1. The Night
+ * block's "See More" button is #3f7bbd with white text at 4.4:1
+ * (fail); the brand #21409A is 9.3:1. Muted text sitting on a
+ * #253341 panel is brightened: #8899a6 is 4.4:1 there. */
+:is(body.Night, body:has(#modedark:checked)) #Label1 h2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts2 h2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts3 h2,
+:is(body.Night, body:has(#modedark:checked)) #PopularPosts4 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML81 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML82 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML91 h2,
+:is(body.Night, body:has(#modedark:checked)) #HTML92 h2,
+:is(body.Night, body:has(#modedark:checked)) #related-posts h6,
+:is(body.Night, body:has(#modedark:checked)) .news-feed h3,
+:is(body.Night, body:has(#modedark:checked)) .slider-wrapper .headline { color: #7fb0e6; }
+:is(body.Night, body:has(#modedark:checked)) #more-news a { background: #21409A !important; }
+:is(body.Night, body:has(#modedark:checked)) #media-date,
+:is(body.Night, body:has(#modedark:checked)) #populer .item-snippet,
+:is(body.Night, body:has(#modedark:checked)) .post-descript { color: #a7b6c2; }
+
+/* ---- Dark-only additions (no light fallback exists, so these are
+ * scoped to the dark contexts instead of the var() pattern) ----
+ * Logo legibility: the Azuranook wordmark is blue-to-red gradient
+ * text on transparency — on the dark header/footer its blue half
+ * vanishes (verified against the 5 Dec screenshots: only "nook"
+ * reads on the dark footer). A white pill behind it in dark mode
+ * restores the wordmark without touching the brand art. Code and
+ * tables in post bodies get a panel treatment; placeholders get a
+ * readable muted tone. */
+:is(body.Night, body:has(#modedark:checked)) #header-logo img,
+:is(body.Night, body:has(#modedark:checked)) #footer1 img { background: #fff; border-radius: 4px; padding: 6px 10px; box-sizing: border-box; }
+:is(body.Night, body:has(#modedark:checked)) .wl-post-body pre,
+:is(body.Night, body:has(#modedark:checked)) .post-body pre,
+:is(body.Night, body:has(#modedark:checked)) .wl-post-body code,
+:is(body.Night, body:has(#modedark:checked)) .post-body code { background: #253341; color: #e9ebee; border-radius: 4px; }
+:is(body.Night, body:has(#modedark:checked)) .wl-post-body pre,
+:is(body.Night, body:has(#modedark:checked)) .post-body pre { padding: 12px 16px; overflow-x: auto; }
+:is(body.Night, body:has(#modedark:checked)) .wl-post-body table,
+:is(body.Night, body:has(#modedark:checked)) .post-body table { border-color: #38444d; }
+:is(body.Night, body:has(#modedark:checked)) .wl-post-body th,
+:is(body.Night, body:has(#modedark:checked)) .post-body th { background: #253341; color: #e9ebee; }
+:is(body.Night, body:has(#modedark:checked)) .wl-post-body td,
+:is(body.Night, body:has(#modedark:checked)) .post-body td { border-color: #38444d; }
+:is(body.Night, body:has(#modedark:checked)) .comment-form input::placeholder,
+:is(body.Night, body:has(#modedark:checked)) .comment-form textarea::placeholder,
+:is(body.Night, body:has(#modedark:checked)) .az-search input::placeholder,
+:is(body.Night, body:has(#modedark:checked)) form.az-search-form input::placeholder { color: #a7b6c2; }
+
+/* ---- OS preference: first visit, no stored choice ----
+ * The same dark variables, scoped to `html:not(.wl-theme-set)` so
+ * they stop applying the moment the server records a choice (and
+ * adds `wl-theme-set` to <html>). The toggle icon follows the
+ * actual theme, not the checkbox: on a dark OS the page is dark
+ * while the box is unchecked, so the sun shows. Honest limit of
+ * pure CSS (see the notes doc): a dark-OS visitor cannot force
+ * light mode until the cookie wiring lands — a checkbox has two
+ * states and auto/dark/light needs three. The Night-block parity
+ * rules below mirror what the var() pattern cannot express
+ * (the 3px widget border-tops, the borderless copyright line);
+ * everything else is already covered by the variables. */
+@media (prefers-color-scheme: dark) {
+  html:not(.wl-theme-set) body {
+    --az-bg: #15202b;
+    --az-surface: #1b2a38;
+    --az-surface-2: #15202b;
+    --az-panel: #253341;
+    --az-panel-2: #1b2a38;
+    --az-border: #38444d;
+    --az-ink: #e9ebee;
+    --az-muted: #a7b6c2;
+    --az-link: #7fb0e6;
+    --az-heading: #7fb0e6;
+    --az-title: #fff;
+    --az-accent: #ff8a5c;
+    --az-accent-strong: #ff7a6e;
+    --az-btn: #21409A;
+    --az-btn-hover: #007CBD;
+    --az-input-bg: #1b2a38;
+    --az-input-border: #38444d;
+    --az-focus-ring: #FFD200;
+    --az-toggle-ink: #FFD200;
+    --az-toggle-hover-bg: rgba(255, 255, 255, .08);
+    --az-toggle-hover-ink: #fff;
+    --az-quote-border: #3f7bbd;
+    --az-pop-bg: #1b2a38;
+    --az-thumb-bg: #1b2a38 linear-gradient(-50deg, #2c3a48, #253341, #2c3a48) repeat scroll 0 0 / 320% 200%;
+    --az-toc-btn: #21409A;
+    --az-toc-btn-hover: #007CBD;
+    color-scheme: dark;
+    background-color: #15202b;
+    color: #e9ebee;
+  }
+  html:not(.wl-theme-set) body::selection { background: #21409A; color: #fff; }
+  html:not(.wl-theme-set) body a:focus-visible,
+  html:not(.wl-theme-set) body button:focus-visible,
+  html:not(.wl-theme-set) body input:focus-visible,
+  html:not(.wl-theme-set) body textarea:focus-visible { outline-color: #FFD200; }
+  html:not(.wl-theme-set) .modedark .iconmode .openmode { display: none; }
+  html:not(.wl-theme-set) .modedark .iconmode .closemode { display: block; }
+  html:not(.wl-theme-set) #Label1,
+  html:not(.wl-theme-set) #PopularPosts2,
+  html:not(.wl-theme-set) #PopularPosts3,
+  html:not(.wl-theme-set) #PopularPosts4,
+  html:not(.wl-theme-set) #HTML81,
+  html:not(.wl-theme-set) #HTML82,
+  html:not(.wl-theme-set) #HTML91,
+  html:not(.wl-theme-set) #HTML92 { border-top: 3px solid #253341; }
+  html:not(.wl-theme-set) .copy-right { border-top: none; }
+  html:not(.wl-theme-set) #header-logo img,
+  html:not(.wl-theme-set) #footer1 img { background: #fff; border-radius: 4px; padding: 6px 10px; box-sizing: border-box; }
+  html:not(.wl-theme-set) .wl-post-body pre,
+  html:not(.wl-theme-set) .post-body pre,
+  html:not(.wl-theme-set) .wl-post-body code,
+  html:not(.wl-theme-set) .post-body code { background: #253341; color: #e9ebee; border-radius: 4px; }
+  html:not(.wl-theme-set) .wl-post-body pre,
+  html:not(.wl-theme-set) .post-body pre { padding: 12px 16px; overflow-x: auto; }
+  html:not(.wl-theme-set) .wl-post-body table,
+  html:not(.wl-theme-set) .post-body table { border-color: #38444d; }
+  html:not(.wl-theme-set) .wl-post-body th,
+  html:not(.wl-theme-set) .post-body th { background: #253341; color: #e9ebee; }
+  html:not(.wl-theme-set) .wl-post-body td,
+  html:not(.wl-theme-set) .post-body td { border-color: #38444d; }
+  html:not(.wl-theme-set) .comment-form input::placeholder,
+  html:not(.wl-theme-set) .comment-form textarea::placeholder,
+  html:not(.wl-theme-set) .az-search input::placeholder,
+  html:not(.wl-theme-set) form.az-search-form input::placeholder { color: #a7b6c2; }
+  /* Mobile: the light mobile rule paints body/#header #fff; the
+   * OS-dark page must stay dark at 390px too. */
+  @media (max-width: 768px) {
+    html:not(.wl-theme-set) body,
+    html:not(.wl-theme-set) #header { background-color: #15202b; }
+    html:not(.wl-theme-set) #header-logo img { padding: 2px 6px; }
+  }
+}
+
+/* ---- mobile: the header logo is a 24px fixed wordmark, so its
+ * dark-mode pill gets tighter padding. (Everything else mobile is
+ * already covered: the var() rules are viewport-independent, the
+ * light mobile body/#header #fff rule loses to the Night block's
+ * more specific selectors for contexts 1–2, and the OS block's
+ * combined media query below covers context 3. #header is
+ * height:0/overflow:hidden on mobile, so its light #fff versus
+ * the #f9f9f9 fallback is invisible either way.) ---- */
+@media (max-width: 768px) {
+  :is(body.Night, body:has(#modedark:checked)) #header-logo img { padding: 2px 6px; }
+}

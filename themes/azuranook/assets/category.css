@@ -1,0 +1,83 @@
+/* ---- Azuranook category / label archive pages ----------------
+ * Loaded only by templates/archive.html, from /assets/category.css
+ * (embedded into the theme by scripts/regen-theme-files.py).
+ * Montserrat, #21409A blue, #EF662F orange, #8899A6 muted — the
+ * theme's own palette. The list cards themselves (210x158
+ * thumbnails, alternating sides, featured first card as a 1fr/300px
+ * grid, orange label chips, grey dates) already live in style.css;
+ * this file only adds what the archive page needs on top: its
+ * header, the featured card's excerpt/date rows, reserved image
+ * space (no layout shift), pagination buttons, focus states, the
+ * designed empty state, and Night-mode colours. No third-party
+ * requests: the only image is an inline SVG data URI. */
+
+/* ---- category header: orange rule, blue name, grey meta line ---- */
+.az-cat-header { margin: 0 0 20px 0; padding: 0 0 16px 0; border-bottom: 2px solid #21409A; }
+.az-cat-header .wp-block-query-title { color: #21409A; font-size: 28px; font-weight: 700; line-height: 1.2; margin: 0 0 8px 0; }
+.az-cat-header .wp-block-query-title::before { content: ""; display: block; width: 36px; height: 4px; background: #EF662F; border-radius: 2px; margin: 0 0 12px 0; }
+.az-cat-header .wp-block-site-tagline { color: #666; font-size: 13px; line-height: 1.5; margin: 0; }
+
+/* ---- list: the featured first card's date + excerpt rows ----
+ * style.css places terms (row 1), title (row 2) and the 300x225
+ * image (column 2, rows 1-4); the date and excerpt take rows 3-4
+ * of the text column. Excerpts DO show here (home hides them). */
+.az-cat article.post-card:first-of-type .wp-block-post-date { grid-column: 1; grid-row: 3; }
+.az-cat article.post-card:first-of-type .wp-block-post-excerpt { grid-column: 1; grid-row: 4; }
+.az-cat .wp-block-post-excerpt { line-height: 1.55; }
+
+/* ---- reserve image space: no layout shift while thumbnails load ----
+ * Desktop figures already have fixed 210x158 / 300x225 boxes in
+ * style.css; the aspect-ratio keeps the box when the image arrives
+ * late, and on mobile (where style.css sets height:auto) it is
+ * what reserves the space at all. */
+.az-cat article.post-card .wp-block-post-featured-image { aspect-ratio: 4 / 3; }
+.az-cat article.post-card .wp-block-post-featured-image img { display: block; }
+
+/* ---- pagination as buttons (style.css keeps the left/right floats) ---- */
+.az-cat nav.pagination { margin: 24px 0 8px 0; }
+.az-cat nav.pagination a { display: inline-block; border: 1px solid #21409A; border-radius: 4px; padding: 8px 16px; color: #21409A; background: #fff; }
+.az-cat nav.pagination a:hover { background: #21409A; color: #fff; }
+
+/* ---- accessible focus states (keyboard users get the orange ring) ---- */
+.az-cat a:focus-visible,
+#sidebar-outer a:focus-visible { outline: 2px solid #EF662F; outline-offset: 2px; }
+
+/* ---- empty category: the engine renders one plain "No posts found."
+ * paragraph inside .az-cat-list; dress it as a designed empty state.
+ * The direct-child selector can only match that paragraph — every
+ * card's excerpt is nested inside its <article>. ---- */
+.az-cat-list > p { background: #fff; border: 1px solid #e9ebee; border-radius: 4px; padding: 36px 20px 28px; text-align: center; color: #666; font-size: 14px; line-height: 1.6; margin: 0 0 20px 0; }
+.az-cat-list > p::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 50%; background: #e3f5fe url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2321409A' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.3-4.3'/%3E%3C/svg%3E") center / 24px no-repeat; }
+
+/* ---- empty-state browse link: shown only when the list holds no
+ * article, so it never appears under a populated category. ---- */
+.az-cat-empty-cta { text-align: center; margin: 0 0 20px 0; }
+.az-cat-empty-cta a { display: inline-block; font-weight: 600; font-size: 13px; color: #21409A; border: 1px solid #21409A; border-radius: 4px; padding: 10px 18px; background: #fff; }
+.az-cat-empty-cta a:hover { background: #21409A; color: #fff; }
+.az-cat-list:has(> article.post-card) + .az-cat-empty-cta { display: none; }
+
+/* ---- Night mode (same selector as style.css) ---- */
+:is(body.Night, body:has(#modedark:checked)) .az-cat-header { border-bottom-color: #3f7bbd; }
+:is(body.Night, body:has(#modedark:checked)) .az-cat-header .wp-block-query-title { color: #3f7bbd; }
+:is(body.Night, body:has(#modedark:checked)) .az-cat-header .wp-block-site-tagline { color: #8899a6; }
+:is(body.Night, body:has(#modedark:checked)) .az-cat-list > p { background: #253341; border-color: #15202b; color: #8899a6; }
+:is(body.Night, body:has(#modedark:checked)) .az-cat nav.pagination a,
+:is(body.Night, body:has(#modedark:checked)) .az-cat-empty-cta a { background: #253341; color: #3f7bbd; border-color: #3f7bbd; }
+:is(body.Night, body:has(#modedark:checked)) .az-cat nav.pagination a:hover,
+:is(body.Night, body:has(#modedark:checked)) .az-cat-empty-cta a:hover { background: #3f7bbd; color: #fff; }
+
+/* ---- mobile (theme breakpoint: 768px) ---- */
+@media (max-width: 768px) {
+  .az-cat-header { margin: 0 0 16px 0; padding: 0 0 12px 0; }
+  .az-cat-header .wp-block-query-title { font-size: 22px; }
+  .az-cat-header .wp-block-query-title::before { width: 28px; margin: 0 0 10px 0; }
+  /* style.css stacks the cards and sets the figures to height:auto
+   * here; the aspect-ratio + full-height image keep the space
+   * reserved instead of letting the page jump when each thumbnail
+   * arrives. */
+  .az-cat article.post-card .wp-block-post-featured-image { aspect-ratio: 4 / 3; }
+  .az-cat article.post-card .wp-block-post-featured-image img { height: 100%; }
+  .az-cat article.post-card:first-of-type .wp-block-post-featured-image { aspect-ratio: 4 / 3; }
+  .az-cat-list > p { padding: 28px 16px 22px; }
+  .az-cat-empty-cta a { padding: 10px 16px; }
+}

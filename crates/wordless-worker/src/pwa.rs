@@ -394,6 +394,466 @@ pub const CLIENT_JS: &str = r#"// WORDLESS client script (Kernel 3): service-wor
   activateAds();
   // A banner accept re-runs activation; granted consent from a
   // previous visit activates straight away.
+
+})();
+
+// Azuranook search dropdown (assets/search.js) — round 2, workstream 3.
+//
+// LIVE: this file is concatenated into the worker's /wl-client.js
+// (CLIENT_JS in wordless-worker/src/pwa.rs) by the integration pass
+// — there is no per-theme script route (/assets/ serves media/fonts
+// only and inline <script> is stripped), so this file itself is
+// never served. It is the canonical source: keep it in sync with
+// the CLIENT_JS copy. It is written in that file's style — one
+// IIFE, ES5, no framework, everything fails silently — so the
+// concatenation is mechanical.
+//
+// What it adds over the native datalist that /wl-client.js already
+// wires (#wl-search-q): real post titles from /api/search (debounced
+// 200 ms), a keyboard-navigable listbox (ArrowUp/Down, Enter,
+// Escape), a loading state, a "/" / Ctrl+K shortcut (with the kbd
+// hint inserted only when the shortcut is actually wired), and the
+// same behaviour for the results-page box (#wl-search-q-main). It
+// also prefills an empty box from ?q= on the results page, which
+// the static template cannot do. Without it, the page works exactly
+// as before: datalist suggestions on the header box, plain submit
+// everywhere.
+(function () {
+  var inputs = document.querySelectorAll('.az-search-box input[type="search"]');
+  if (!inputs.length || !window.fetch) return;
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function isTyping(el) {
+    if (!el) return false;
+    var tag = (el.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+  }
+
+  // Prefill an empty box from ?q= (the results page's static
+  // template cannot print the query into the input itself).
+  var qParam = null;
+  try {
+    qParam = new URLSearchParams(window.location.search).get('q');
+  } catch (e) { qParam = null; }
+  if (qParam) {
+    Array.prototype.forEach.call(inputs, function (input) {
+      if (!input.value) input.value = qParam;
+    });
+  }
+
+  Array.prototype.forEach.call(inputs, function (input, index) {
+    var box = input.closest('.az-search-box');
+    if (!box) return;
+    // The rich listbox replaces the native datalist: remove the
+    // list attribute so both dropdowns never pop at once.
+    input.removeAttribute('list');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('role', 'combobox');
+
+    var listId = 'az-search-suggest-' + index;
+    input.setAttribute('aria-controls', listId);
+    var list = document.createElement('ul');
+    list.id = listId;
+    list.className = 'az-search-suggest-list';
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    box.appendChild(list);
+
+    var items = []; // {url, title, excerpt}
+    var active = -1;
+    var seq = 0; // stale-response guard
+    var timer = null;
+
+    function close() {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      items = [];
+      active = -1;
+    }
+    function open() {
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+    function setActive(i) {
+      active = i;
+      var nodes = list.querySelectorAll('[role="option"]');
+      Array.prototype.forEach.call(nodes, function (n, j) {
+        if (j === i) {
+          n.classList.add('az-search-suggest-item--active');
+          n.setAttribute('aria-selected', 'true');
+          input.setAttribute('aria-activedescendant', n.id);
+        } else {
+          n.classList.remove('az-search-suggest-item--active');
+          n.setAttribute('aria-selected', 'false');
+        }
+      });
+    }
+    function render(results, q) {
+      if (!results.length) {
+        list.innerHTML = '<li class="az-search-suggest-status">No matching stories yet — press Enter to search for &ldquo;'
+          + esc(q) + '&rdquo;.</li>'
+          + '<li><a class="az-search-suggest-all" href="/search?q=' + encodeURIComponent(q) + '">See all results for &ldquo;'
+          + esc(q) + '&rdquo;</a></li>';
+        open();
+        return;
+      }
+      var html = results.map(function (r, i) {
+        var ex = r.excerpt
+          ? '<span class="az-search-suggest-item-excerpt">' + esc(r.excerpt) + '</span>' : '';
+        return '<li role="option" id="' + listId + '-opt-' + i + '" aria-selected="false">'
+          + '<a class="az-search-suggest-item" href="' + esc(r.url) + '">'
+          + '<span class="az-search-suggest-item-title">' + esc(r.title) + '</span>' + ex
+          + '</a></li>';
+      }).join('');
+      html += '<li><a class="az-search-suggest-all" href="/search?q=' + encodeURIComponent(q)
+        + '">See all results for &ldquo;' + esc(q) + '&rdquo;</a></li>';
+      list.innerHTML = html;
+      items = results;
+      active = -1;
+      open();
+    }
+    function fetchSuggestions(q) {
+      var mine = ++seq;
+      list.innerHTML = '<li class="az-search-suggest-status" aria-live="polite">Searching&hellip;</li>';
+      open();
+      fetch('/api/search?q=' + encodeURIComponent(q) + '&per_page=5')
+        .then(function (r) {
+          if (!r.ok) throw new Error('search failed');
+          return r.json();
+        })
+        .then(function (j) {
+          if (mine !== seq) return; // a newer keystroke won
+          var hits = (j && j.results) || [];
+          render(hits.map(function (h) {
+            return { url: h.url, title: h.title, excerpt: h.excerpt || '' };
+          }), q);
+        })
+        .catch(function () {
+          if (mine !== seq) return;
+          close(); // silent: the form still submits normally
+        });
+    }
+    input.addEventListener('input', function () {
+      var q = input.value.trim();
+      if (timer) clearTimeout(timer);
+      if (q.length < 2) { close(); return; }
+      timer = setTimeout(function () { fetchSuggestions(q); }, 200);
+    });
+    input.addEventListener('focus', function () {
+      var q = input.value.trim();
+      if (q.length >= 2 && list.hidden) fetchSuggestions(q);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!items.length) return;
+        var next = e.key === 'ArrowDown'
+          ? (active + 1) % items.length
+          : (active - 1 + items.length) % items.length;
+        setActive(next);
+      } else if (e.key === 'Enter' && active >= 0 && items[active]) {
+        e.preventDefault();
+        window.location.href = items[active].url;
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+        input.focus();
+      }
+    });
+    list.addEventListener('mousedown', function (e) {
+      // mousedown, not click: the input blurs (and closes the list)
+      // before a click would land.
+      var link = e.target.closest ? e.target.closest('a') : null;
+      if (link) window.location.href = link.getAttribute('href');
+    });
+    input.addEventListener('blur', function () {
+      setTimeout(function () {
+        if (!box.contains(document.activeElement)) close();
+      }, 150);
+    });
+    document.addEventListener('click', function (e) {
+      if (!box.contains(e.target)) close();
+    });
+    var form = input.closest('form');
+    if (form) {
+      form.addEventListener('reset', function () {
+        setTimeout(function () { close(); input.focus(); }, 0);
+      });
+    }
+  });
+
+  // "/" or Ctrl/Cmd+K focuses the first *visible* search box — and
+  // only now, with the shortcut actually wired, does the kbd hint
+  // appear (on every box, so it shows whenever that box opens).
+  // The header box is display:none until its toggle opens, and a
+  // hidden element cannot take focus, so the shortcut must pick the
+  // visible one at keypress time, not the first one at load time.
+  function boxVisible(input) {
+    var cs = window.getComputedStyle(input);
+    if (!cs || cs.display === 'none' || cs.visibility === 'hidden') return false;
+    var r = input.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+  function firstVisibleInput() {
+    for (var i = 0; i < inputs.length; i++) {
+      if (boxVisible(inputs[i])) return inputs[i];
+    }
+    return null;
+  }
+  Array.prototype.forEach.call(inputs, function (input) {
+    var kbd = document.createElement('kbd');
+    kbd.className = 'az-search-kbd';
+    kbd.setAttribute('aria-hidden', 'true');
+    kbd.textContent = '/';
+    var b = input.closest('.az-search-box');
+    if (b) b.insertBefore(kbd, b.querySelector('.az-search-clear'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (isTyping(document.activeElement)) return;
+    var slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+    var modK = (e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K');
+    if (slash || modK) {
+      var target = firstVisibleInput();
+      if (!target) return;
+      e.preventDefault();
+      target.focus();
+      target.select();
+    }
+  });
+})();
+
+// Azuranook Trending Stories — viewer enhancement for /wl-client.js.
+//
+// LIVE: this whole IIFE is appended to the CLIENT_JS const in
+// crates/wordless-worker/src/pwa.rs (integration pass, round 2) —
+// this file itself is never served: the /assets/ route is
+// media/fonts only, and rendered pages carry no <script> except
+// /wl-client.js. This file is the canonical source: keep it in
+// sync with the CLIENT_JS copy. It follows the Polls section's
+// pattern in that file: server markup first, JS enhancement
+// second, silent failure.
+//
+// What it adds over the CSS-only viewer (which already opens,
+// steps, and closes through :target links): auto-advance every
+// 6s with pause, animated progress fill, keyboard navigation
+// (arrows + Escape), focus management, body-scroll lock, and the
+// "viewed" ring state. Without it the viewer is fully usable —
+// this file only makes it move on its own.
+//
+// No network, no storage, no framework. A failure anywhere here
+// leaves the page exactly as it was without this script.
+
+(function () {
+  var root = document.querySelector('[data-az-stories]');
+  if (!root) return;
+  var viewers = root.querySelectorAll('[data-az-story-viewer]');
+  if (!viewers.length) return;
+  var tiles = root.querySelectorAll('[data-az-story-open]');
+  var total = viewers.length;
+  var duration = parseInt(root.getAttribute('data-az-story-duration') || '6000', 10);
+  if (!(duration > 0)) duration = 6000;
+  var reduceMotion = window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var current = -1; // open story index, -1 when the viewer is closed
+  var timer = null;
+  var remaining = duration;
+  var startedAt = 0;
+  var lastTile = null;
+  var savedOverflow = '';
+
+  function storyId(i) { return 'az-story-' + (i + 1); }
+
+  function indexFromHash() {
+    var m = /^#az-story-(\d+)$/.exec(window.location.hash || '');
+    if (!m) return -1;
+    var i = parseInt(m[1], 10) - 1;
+    return (i >= 0 && i < total) ? i : -1;
+  }
+
+  function fillSpan(viewer) {
+    var cur = viewer.querySelector('.az-story-progress li.is-current span');
+    return cur || null;
+  }
+
+  function setFill(viewer, pct, animateMs) {
+    var span = fillSpan(viewer);
+    if (!span) return;
+    span.style.transition = animateMs > 0
+      ? 'width ' + animateMs + 'ms linear'
+      : 'none';
+    span.style.width = pct + '%';
+  }
+
+  function stopTimer() {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+  }
+
+  function pause() {
+    if (current < 0 || timer === null) return;
+    remaining -= Date.now() - startedAt;
+    if (remaining < 0) remaining = 0;
+    stopTimer();
+    // Freeze the fill where it is: read the rendered width, pin it.
+    var viewer = viewers[current];
+    var span = fillSpan(viewer);
+    if (span) {
+      var w = span.getBoundingClientRect().width;
+      var track = span.parentElement.getBoundingClientRect().width;
+      span.style.transition = 'none';
+      span.style.width = (track > 0 ? (w / track) * 100 : 0) + '%';
+    }
+  }
+
+  function resume() {
+    if (current < 0 || timer !== null || reduceMotion) return;
+    if (remaining <= 0) { advance(); return; }
+    startTimer(remaining);
+  }
+
+  function startTimer(ms) {
+    stopTimer();
+    if (reduceMotion) return; // never auto-advance for reduced motion
+    var viewer = viewers[current];
+    // Animate the fill from its current width to full over `ms`.
+    var span = fillSpan(viewer);
+    if (span) {
+      var w = span.getBoundingClientRect().width;
+      var track = span.parentElement.getBoundingClientRect().width;
+      var pct = track > 0 ? (w / track) * 100 : 0;
+      span.style.transition = 'none';
+      span.style.width = pct + '%';
+      // Force a reflow so the transition below animates from `pct`.
+      void span.offsetWidth; // eslint-disable-line no-unused-expressions
+      span.style.transition = 'width ' + ms + 'ms linear';
+      span.style.width = '100%';
+    }
+    startedAt = Date.now();
+    remaining = ms;
+    timer = setTimeout(advance, ms);
+  }
+
+  function advance() {
+    if (current < 0) return;
+    window.location.hash = storyId((current + 1) % total);
+  }
+
+  function open(i) {
+    var viewer = viewers[i];
+    current = i;
+    remaining = duration;
+    // Viewed ring: the gradient goes quiet once opened.
+    if (tiles[i]) {
+      tiles[i].classList.add('az-viewed');
+      lastTile = tiles[i];
+    }
+    // Focus the dialog (keyboard users land inside it); the
+    // viewer is fixed, so this does not scroll the page.
+    if (!viewer.hasAttribute('tabindex')) viewer.setAttribute('tabindex', '-1');
+    try { viewer.focus({ preventScroll: true }); } catch (e) { /* older browsers */ }
+    // Lock the page behind the overlay.
+    if (document.body && document.body.style.overflow !== 'hidden') {
+      savedOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    startTimer(duration);
+  }
+
+  function close() {
+    stopTimer();
+    current = -1;
+    if (document.body) document.body.style.overflow = savedOverflow;
+    // Focus back where the reader came from.
+    if (lastTile) {
+      try { lastTile.focus({ preventScroll: true }); } catch (e) { /* older browsers */ }
+      lastTile = null;
+    }
+  }
+
+  function sync() {
+    var i = indexFromHash();
+    if (i === current) return;
+    if (i < 0) { if (current >= 0) close(); return; }
+    if (current >= 0) stopTimer();
+    open(i);
+  }
+
+  // Pause while the reader holds, or focuses inside the viewer;
+  // resume when they let go. Hover is deliberately not a pause
+  // trigger: mouseenter/mouseleave fire per child boundary inside
+  // the card and would churn the timer; hold-to-pause covers
+  // desktop as well as touch.
+  root.addEventListener('pointerdown', function (e) {
+    if (current < 0) return;
+    if (e.target.closest && e.target.closest('.az-story-viewer')) pause();
+  });
+  root.addEventListener('pointerup', function (e) {
+    if (current < 0) return;
+    if (e.target.closest && e.target.closest('.az-story-viewer')) resume();
+  });
+  root.addEventListener('pointercancel', function () { resume(); });
+  root.addEventListener('focusin', function (e) {
+    if (current >= 0 && e.target.closest && e.target.closest('.az-story-viewer')) pause();
+  });
+  root.addEventListener('focusout', function (e) {
+    if (current < 0) return;
+    var card = viewers[current].querySelector('.az-story-viewer-card');
+    if (card && !card.contains(e.relatedTarget)) resume();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pause(); else resume();
+  });
+
+  // Keyboard: arrows step, Escape closes (Back also closes, via
+  // the hash). Only while a viewer is open.
+  document.addEventListener('keydown', function (e) {
+    if (current < 0) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      window.location.hash = storyId((current + 1) % total);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      window.location.hash = storyId((current - 1 + total) % total);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      window.location.hash = 'az-stories';
+    }
+  });
+
+  window.addEventListener('hashchange', sync);
+  sync(); // deep link: the page may load with #az-story-N already set
+})();
+
+// Dark-mode persistence (Azuranook round 2): the header toggle is
+// a plain checkbox — the CSS flips the theme live — but only JS can
+// remember the choice. On change, store `wl-theme=dark|light`
+// (1 year, site-wide) so the server renders `Night` +
+// `wl-theme-set` + a checked toggle in the first HTML (zero flash),
+// and sync the classes live so a dark-OS visitor who switches to
+// light does not get the OS rule back mid-session.
+(function () {
+  var toggle = document.getElementById('modedark');
+  if (!toggle) return;
+  toggle.addEventListener('change', function () {
+    var dark = toggle.checked;
+    try {
+      document.cookie = 'wl-theme=' + (dark ? 'dark' : 'light')
+        + '; path=/; max-age=31536000; SameSite=Lax';
+    } catch (e) {}
+    if (document.documentElement) {
+      document.documentElement.classList.add('wl-theme-set');
+    }
+    if (document.body) {
+      if (dark) document.body.classList.add('Night');
+      else document.body.classList.remove('Night');
+    }
+  });
 })();
 "#;
 
@@ -494,6 +954,48 @@ mod tests {
         assert!(CLIENT_JS.contains("See results"));
         assert!(CLIENT_JS.contains("Change my vote"));
         assert!(CLIENT_JS.contains("Voting on this poll is over."));
+        // Still small: the public-page JS budget is 50 KB.
+        assert!(CLIENT_JS.len() < 50_000, "CLIENT_JS is {} bytes", CLIENT_JS.len());
+    }
+
+    #[test]
+    fn client_script_carries_azuranook_round_2_layers() {
+        // Round 2 concatenations (integration pass): the search
+        // dropdown, the stories viewer, and dark-mode persistence
+        // all live in CLIENT_JS — the theme files under
+        // themes/azuranook/assets/ are the canonical source, this
+        // const is the served copy. Keep the three in sync.
+        // Search: rich post-title dropdown + `/` shortcut.
+        assert!(CLIENT_JS.contains("wl-search-q-main"));
+        assert!(CLIENT_JS.contains("/api/search"));
+        assert!(CLIENT_JS.contains("See all results"));
+        // Stories: auto-advance + keyboard on the CSS viewer.
+        assert!(CLIENT_JS.contains("data-az-stories"));
+        assert!(CLIENT_JS.contains("data-az-story-viewer"));
+        assert!(CLIENT_JS.contains("az-viewed"));
+        // Dark mode: the toggle writes the wl-theme cookie the
+        // server reads, and syncs the classes live.
+        assert!(CLIENT_JS.contains("wl-theme="));
+        assert!(CLIENT_JS.contains("modedark"));
+        assert!(CLIENT_JS.contains("wl-theme-set"));
+        // Placement (6 Dec 2026 regression): the three blocks must
+        // sit at the top level, AFTER the ads IIFE closes — an
+        // earlier concatenation put them inside it, before its
+        // closing `})();`, where the ads early-return (no ads
+        // config on the page) meant none of them ever ran. The
+        // toggle still flipped visually (pure CSS), so only the
+        // cookie gave it away.
+        let ads_tail = CLIENT_JS
+            .find("previous visit activates straight away.")
+            .expect("ads IIFE tail comment");
+        let ads_close = CLIENT_JS[ads_tail..]
+            .find("})();")
+            .expect("ads IIFE close")
+            + ads_tail;
+        let r2 = CLIENT_JS
+            .find("// Azuranook search dropdown")
+            .expect("search block");
+        assert!(ads_close < r2, "R2 blocks must follow the ads IIFE close");
         // Still small: the public-page JS budget is 50 KB.
         assert!(CLIENT_JS.len() < 50_000, "CLIENT_JS is {} bytes", CLIENT_JS.len());
     }

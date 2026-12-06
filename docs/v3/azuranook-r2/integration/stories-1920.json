@@ -1,0 +1,137 @@
+{
+  "scenario": "stories",
+  "width": 1920,
+  "overflow": {
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 6718
+  },
+  "no-sideways-scroll": {
+    "pass": true,
+    "scrollW": 1920,
+    "innerW": 1920,
+    "scrollH": 6718
+  },
+  "basic": {
+    "stories": 5,
+    "storyImgsLoaded": 5,
+    "hero": true,
+    "toggle": true,
+    "searchBox": true,
+    "drawer": true,
+    "scripts": 1,
+    "inlineScripts": 0,
+    "bodyBg": "rgb(241, 241, 241)",
+    "toggleChecked": false,
+    "htmlClass": "",
+    "bodyClass": ""
+  },
+  "stories-exactly-5": {
+    "pass": true,
+    "n": 5
+  },
+  "story-images-loaded": {
+    "pass": true,
+    "n": 5
+  },
+  "hero-present": {
+    "pass": true
+  },
+  "toggle-present": {
+    "pass": true
+  },
+  "search-box-present": {
+    "pass": true
+  },
+  "one-script-src": {
+    "pass": true,
+    "n": 1
+  },
+  "no-inline-scripts": {
+    "pass": true,
+    "n": 0
+  },
+  "viewerOpen": {
+    "hash": "#az-story-2",
+    "display": "flex",
+    "focusedInDialog": true,
+    "scrollLocked": true
+  },
+  "viewer-opens": {
+    "pass": true,
+    "hash": "#az-story-2",
+    "display": "flex",
+    "focusedInDialog": true,
+    "scrollLocked": true
+  },
+  "viewer-focus-moves-in": {
+    "pass": true
+  },
+  "autoAdvance": {
+    "hash": "#az-story-3"
+  },
+  "viewer-auto-advances": {
+    "pass": true,
+    "hash": "#az-story-3"
+  },
+  "viewerClosed": {
+    "hash": "#az-stories",
+    "display2": "none",
+    "focusedTile": true,
+    "viewed": true
+  },
+  "viewer-esc-closes": {
+    "pass": true,
+    "hash": "#az-stories"
+  },
+  "viewer-focus-returns": {
+    "pass": true
+  },
+  "wrap": {
+    "hash": "#az-story-1"
+  },
+  "viewer-wraps-5-to-1": {
+    "pass": true,
+    "hash": "#az-story-1"
+  },
+  "viewer-close-button": {
+    "pass": true,
+    "hash": "#az-stories"
+  },
+  "requests": [
+    "http://127.0.0.1:8945/",
+    "http://127.0.0.1:8945/wl-client.js",
+    "http://127.0.0.1:8945/theme.css?v=abc123",
+    "http://127.0.0.1:8945/assets/header-footer.css",
+    "http://127.0.0.1:8945/media/az%2Fimg01_0.jpg",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-600.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-400.woff2",
+    "http://127.0.0.1:8945/assets/fonts/montserrat-latin-700.woff2",
+    "http://127.0.0.1:8945/assets/images/azura-nook-header.png",
+    "http://127.0.0.1:8945/media/az%2Fimg02_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg03_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg04_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg05_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg06_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg07_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg08_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg09_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg10_0.jpg",
+    "http://127.0.0.1:8945/manifest.webmanifest",
+    "http://127.0.0.1:8945/favicon.ico",
+    "http://127.0.0.1:8945/media/az%2Fimg19_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg20_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg16_0.jpg",
+    "http://127.0.0.1:8945/media/az%2Fimg17_0.jpg"
+  ],
+  "hosts": [
+    "127.0.0.1:8945"
+  ],
+  "zero-third-party-requests": {
+    "pass": true,
+    "hosts": [
+      "127.0.0.1:8945"
+    ]
+  },
+  "failed": []
+}

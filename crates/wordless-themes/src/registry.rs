@@ -746,12 +746,28 @@ pub const BLANK_CANVAS_THEME_FILES: &[(&str, &str)] = &[
 /// `docs/v3/11-azuranook-replica.md`.
 pub const AZURANOOK_THEME_SLUG: &str = "azuranook";
 pub const AZURANOOK_THEME_NAME: &str = "Azuranook";
-pub const AZURANOOK_THEME_VERSION: &str = "0.3.1";
+pub const AZURANOOK_THEME_VERSION: &str = "0.3.2";
 pub const AZURANOOK_THEME_AUTHOR: &str = "Wordless";
 pub const AZURANOOK_THEME_JSON: &str =
     include_str!("../../../themes/azuranook/theme.json");
-pub const AZURANOOK_THEME_STYLE_CSS: &str =
-    include_str!("../../../themes/azuranook/style.css");
+/// The served `/theme.css` (Azuranook round 2): `style.css` plus
+/// the round-2 layers that must load after it, concatenated in
+/// order — dark mode (`dark.css`), search (`search.css`),
+/// stories (`stories.css`). One request, cache-busted by the
+/// theme version (0.3.2) + `stylesheet_hash`, so installs refresh
+/// the stylesheet. `category.css` and `header-footer.css` are NOT
+/// concatenated: they ship as separate `/assets/…` files (linked
+/// from `archive.html` / `header.html`) and are embedded in
+/// `AZURANOOK_THEME_ASSETS` instead.
+pub const AZURANOOK_THEME_STYLE_CSS: &str = concat!(
+    include_str!("../../../themes/azuranook/style.css"),
+    "\n",
+    include_str!("../../../themes/azuranook/assets/dark.css"),
+    "\n",
+    include_str!("../../../themes/azuranook/assets/search.css"),
+    "\n",
+    include_str!("../../../themes/azuranook/assets/stories.css"),
+);
 pub const AZURANOOK_THEME_FILES: &[(&str, &str)] = &[
     (
         "templates/404.html",
@@ -825,6 +841,10 @@ pub const AZURANOOK_THEME_FILES: &[(&str, &str)] = &[
         "parts/header.html",
         include_str!("../../../themes/azuranook/parts/header.html"),
     ),
+    (
+        "parts/stories.html",
+        include_str!("../../../themes/azuranook/parts/stories.html"),
+    ),
 ];
 
 /// Self-hosted binary assets for the Azuranook theme (Dec 2026):
@@ -841,6 +861,14 @@ pub const AZURANOOK_THEME_FILES: &[(&str, &str)] = &[
 /// as bytes, not in `AZURANOOK_THEME_FILES` (text only).
 pub const AZURANOOK_THEME_ASSETS: &[(&str, &[u8])] = &[
     (
+        "assets/category.css",
+        include_bytes!("../../../themes/azuranook/assets/category.css"),
+    ),
+    (
+        "assets/dark.css",
+        include_bytes!("../../../themes/azuranook/assets/dark.css"),
+    ),
+    (
         "assets/fonts/montserrat-latin-400.woff2",
         include_bytes!("../../../themes/azuranook/assets/fonts/montserrat-latin-400.woff2"),
     ),
@@ -853,8 +881,20 @@ pub const AZURANOOK_THEME_ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../../themes/azuranook/assets/fonts/montserrat-latin-700.woff2"),
     ),
     (
+        "assets/header-footer.css",
+        include_bytes!("../../../themes/azuranook/assets/header-footer.css"),
+    ),
+    (
         "assets/images/azura-nook-header.png",
         include_bytes!("../../../themes/azuranook/assets/images/azura-nook-header.png"),
+    ),
+    (
+        "assets/search.css",
+        include_bytes!("../../../themes/azuranook/assets/search.css"),
+    ),
+    (
+        "assets/stories.css",
+        include_bytes!("../../../themes/azuranook/assets/stories.css"),
     ),
 ];
 
@@ -1678,11 +1718,15 @@ pub struct ThemeAsset {
     pub content_type: &'static str,
 }
 
-/// Extensions the `/assets/` route serves. Media and fonts only —
-/// never theme source (style.css, theme.json, templates, PHP):
-/// those already have their own routes.
+/// Extensions the `/assets/` route serves. Media and fonts, plus
+/// `.css` stylesheets a theme links separately (Azuranook round 2:
+/// `assets/header-footer.css` from `parts/header.html`,
+/// `assets/category.css` from `templates/archive.html`) — never
+/// theme source (style.css, theme.json, templates, PHP, `.js`):
+/// those already have their own routes, and theme scripts live in
+/// `/wl-client.js`, never under `/assets/`.
 pub const THEME_ASSET_EXTENSIONS: &[&str] = &[
-    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".woff", ".woff2", ".ttf", ".otf",
+    ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".woff", ".woff2", ".ttf", ".otf", ".css",
 ];
 
 /// Resolve one asset of the active theme (`assets/<dir>/<file>`),
@@ -2436,9 +2480,9 @@ mod tests {
         let parsed = parse_theme_json(&value);
         assert_eq!(parsed.version, 3);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        assert_eq!(AZURANOOK_THEME_VERSION, "0.3.1");
-        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.3.1"));
-        assert_eq!(AZURANOOK_THEME_FILES.len(), 18);
+        assert_eq!(AZURANOOK_THEME_VERSION, "0.3.2");
+        assert!(AZURANOOK_THEME_STYLE_CSS.contains("Version: 0.3.2"));
+        assert_eq!(AZURANOOK_THEME_FILES.len(), 19);
         let paths: Vec<&str> = AZURANOOK_THEME_FILES.iter().map(|(p, _)| *p).collect();
         for t in [
             "templates/home.html",
@@ -2564,8 +2608,12 @@ mod tests {
         assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-600.woff2"));
         assert!(AZURANOOK_THEME_STYLE_CSS.contains("/assets/fonts/montserrat-latin-700.woff2"));
         // 3 Montserrat faces + the logo: the 4 Rubik files were
-        // removed 5 Dec 2026 (the theme never names Rubik).
-        assert_eq!(AZURANOOK_THEME_ASSETS.len(), 4);
+        // removed 5 Dec 2026 (the theme never names Rubik). Plus
+        // the 5 round-2 stylesheets served from /assets/ (the
+        // dark/search/stories layers are also concatenated into
+        // /theme.css; header-footer.css and category.css are
+        // /assets/-only). Theme JS is never embedded here.
+        assert_eq!(AZURANOOK_THEME_ASSETS.len(), 9);
         let db = FakeDb::new();
         let store = FakeStore::new();
         block_on(activate_theme(&db, 1, "azuranook")).unwrap();
@@ -2577,6 +2625,8 @@ mod tests {
             if path.ends_with(".woff2") {
                 assert_eq!(&asset.bytes[..4], b"wOF2", "{path}");
                 assert_eq!(asset.content_type, "font/woff2");
+            } else if path.ends_with(".css") {
+                assert_eq!(asset.content_type, "text/css; charset=utf-8", "{path}");
             } else {
                 assert_eq!(&asset.bytes[..8], b"\x89PNG\r\n\x1a\n", "{path}");
                 assert_eq!(asset.content_type, "image/png");
@@ -2602,6 +2652,8 @@ mod tests {
             "assets/./theme.json",
             "style.css",
             "theme.json",
+            "assets/search.js",
+            "assets/stories.js",
             "assets/fonts/x.css",
             "assets/fonts/x.php",
             "assets/",
