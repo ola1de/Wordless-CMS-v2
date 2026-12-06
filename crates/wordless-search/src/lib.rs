@@ -244,6 +244,31 @@ pub async fn indexed_count(db: &dyn Db, site_id: i64) -> Result<i64, WordlessErr
     Ok(row.as_ref().map(|r| row_int(r, "n")).unwrap_or(0))
 }
 
+/// Rows indexed for the given entity kinds only. A site whose index
+/// holds nothing but courses (or products) must not be treated as
+/// "indexed" for post/page search: the kind-aware count is what
+/// decides whether the legacy LIKE fallback runs.
+pub async fn indexed_count_for_kinds(
+    db: &dyn Db,
+    site_id: i64,
+    kinds: &[&str],
+) -> Result<i64, WordlessError> {
+    if kinds.is_empty() {
+        return Ok(0);
+    }
+    let placeholders = std::iter::repeat("?")
+        .take(kinds.len())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "SELECT COUNT(*) AS n FROM wl_search_index WHERE site_id = ? AND entity_kind IN ({placeholders})"
+    );
+    let mut params = vec![Param::Integer(site_id)];
+    params.extend(kinds.iter().map(|k| Param::Text((*k).to_string())));
+    let row: Option<Row> = db.prepare(&sql).bind(params).first().await?;
+    Ok(row.as_ref().map(|r| row_int(r, "n")).unwrap_or(0))
+}
+
 fn excerpt_for(text: &str, tokens: &[String]) -> String {
     let lower = text.to_lowercase();
     let mut start = 0usize;
@@ -532,6 +557,26 @@ mod tests {
         let joined = plan.join(" | ");
         assert!(joined.contains("SEARCH"), "plan: {joined}");
         assert!(!joined.contains("SCAN wl_search_tokens"), "plan: {joined}");
+    }
+
+    #[test]
+    fn indexed_count_for_kinds_is_kind_aware() {
+        // Stale-index trap (6 Dec 2026, staging): the index held one
+        // course row and zero post rows. The all-kinds count said
+        // "indexed" and post search returned 0 hits; the kind-aware
+        // count must say 0 for post/page so the LIKE fallback runs.
+        let db = TestDb::new();
+        run(index_entity(&db, 1, KIND_COURSE, 1, "10", "", "", "/school/courses/10", "2026-12-06T00:00:00Z")).unwrap();
+        assert_eq!(run(indexed_count(&db, 1)).unwrap(), 1);
+        assert_eq!(
+            run(indexed_count_for_kinds(&db, 1, &[KIND_POST, KIND_PAGE])).unwrap(),
+            0
+        );
+        assert_eq!(
+            run(indexed_count_for_kinds(&db, 1, &[KIND_COURSE])).unwrap(),
+            1
+        );
+        assert_eq!(run(indexed_count_for_kinds(&db, 1, &[])).unwrap(), 0);
     }
 
     #[test]

@@ -1559,6 +1559,12 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), DEFAULT_THEME_STYLE_CSS.to_string()));
+        // The bundle lists templates/parts only: theme.json must be
+        // present too, or layout resolution (resolve_page_layout)
+        // parses Value::Null and falls back to the kernel defaults —
+        // which is why category pages rendered home.html live while
+        // the local tests (which insert theme.json by hand) passed.
+        files.push(("theme.json".to_string(), DEFAULT_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == CAMPUS_THEME_SLUG {
@@ -1568,6 +1574,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), CAMPUS_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), CAMPUS_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == STOREFRONT_THEME_SLUG {
@@ -1577,6 +1584,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), STOREFRONT_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), STOREFRONT_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == COMMUNITY_THEME_SLUG {
@@ -1586,6 +1594,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), COMMUNITY_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), COMMUNITY_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == JOURNAL_THEME_SLUG {
@@ -1595,6 +1604,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), JOURNAL_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), JOURNAL_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == PORTFOLIO_THEME_SLUG {
@@ -1604,6 +1614,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), PORTFOLIO_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), PORTFOLIO_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == BLANK_CANVAS_THEME_SLUG {
@@ -1613,6 +1624,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), BLANK_CANVAS_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), BLANK_CANVAS_THEME_JSON.to_string()));
         return Ok(files);
     }
     if row.slug == AZURANOOK_THEME_SLUG {
@@ -1622,6 +1634,7 @@ async fn load_theme_files(
             .map(|(p, c)| (p.to_string(), c.to_string()))
             .collect();
         files.push(("style.css".to_string(), AZURANOOK_THEME_STYLE_CSS.to_string()));
+        files.push(("theme.json".to_string(), AZURANOOK_THEME_JSON.to_string()));
         return Ok(files);
     }
     let prefix = format!("themes/{}/", row.slug);
@@ -2429,6 +2442,70 @@ mod tests {
             .files
             .iter()
             .any(|(p, _)| p == "templates/single.html"));
+    }
+
+    #[test]
+    fn builtin_theme_files_include_theme_json_with_layouts() {
+        // Regression (6 Dec 2026, CI run #26 follow-up): the production
+        // `load_theme_files` path returned the bundle files only, with
+        // no theme.json — so `resolve_page_layout` parsed Value::Null,
+        // fell back to the kernel defaults, and every Azuranook
+        // category page rendered home.html live on staging, while the
+        // local render tests (which insert theme.json by hand) passed.
+        // Every built-in theme's loaded files must carry its bundled
+        // theme.json, and the parsed layouts must cover the kinds the
+        // theme declares — Azuranook's archive layout above all.
+        let store = FakeStore::new();
+        let now = "2026-12-06T00:00:00Z";
+        let rows = [
+            default_theme_row(now),
+            campus_theme_row(now),
+            storefront_theme_row(now),
+            community_theme_row(now),
+            journal_theme_row(now),
+            portfolio_theme_row(now),
+            blank_canvas_theme_row(now),
+            azuranook_theme_row(now),
+        ];
+        for row in &rows {
+            let files = block_on(load_theme_files(&store, row)).unwrap();
+            let theme_json = files
+                .iter()
+                .find(|(p, _)| p == "theme.json")
+                .map(|(_, c)| c.clone());
+            let theme_json = theme_json.unwrap_or_else(|| {
+                panic!("built-in theme {} ships no theme.json", row.slug)
+            });
+            let value: Value = serde_json::from_str(&theme_json).unwrap();
+            // The shipped theme.json must parse as a theme and declare
+            // layouts under its `wordless` block (the render crate's
+            // parse_theme_layouts reads this same JSON; the category
+            // render tests prove the resolve path once theme.json is
+            // present). The archive entry is what stops Azuranook
+            // category pages falling back to home.
+            let layouts = value
+                .get("wordless")
+                .and_then(|w| w.get("layouts"))
+                .and_then(|l| l.as_array())
+                .unwrap_or_else(|| panic!("theme {} declares no layouts", row.slug));
+            assert!(!layouts.is_empty(), "theme {} has empty layouts", row.slug);
+            if row.slug == AZURANOOK_THEME_SLUG {
+                let archive = layouts.iter().find(|l| {
+                    l.get("kinds")
+                        .and_then(|k| k.as_array())
+                        .map(|k| {
+                            k.iter().any(|v| v.as_str() == Some("archive"))
+                        })
+                        .unwrap_or(false)
+                });
+                let archive = archive.expect("azuranook declares no archive layout");
+                assert_eq!(
+                    archive.get("template").and_then(|t| t.as_str()),
+                    Some("archive.html")
+                );
+                assert_eq!(archive.get("slug").and_then(|s| s.as_str()), Some("archive"));
+            }
+        }
     }
 
     #[test]

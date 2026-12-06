@@ -40,7 +40,10 @@ use crate::revisions::{
     create_revision, diff_lines, diff_revisions, get_revision, list_revisions, restore_revision,
     save_autosave,
 };
-use crate::search::{escape_like, index_post, rebuild_post_index, search_posts, SearchOptions};
+use crate::search::{
+    escape_like, index_post, rebuild_post_index, search_posts, suggest_post_titles,
+    SearchOptions,
+};
 use crate::settings::{
     get_default_comment_status, get_posts_per_page, get_settings, update_settings,
 };
@@ -1297,6 +1300,54 @@ fn search_index_backed_and_rebuild() {
     run(index_post(&db, &draft)).unwrap();
     let res = run(search_posts(&db, 1, "cassava", SearchOptions::default())).unwrap();
     assert_eq!(res.total, 1);
+}
+
+// Stale-index trap (6 Dec 2026, staging): the index held one course
+// row and zero post rows, so the old all-kinds count treated the site
+// as "indexed" and every post query honestly returned 0 hits. The
+// kind-aware count falls back to LIKE for post/page search, and title
+// suggestions fall back to real titles.
+#[test]
+fn search_falls_back_when_index_holds_only_other_kinds() {
+    let db = TestDb::new();
+    let post = mk_published(&db, "EPL: Osimhen open to Man Utd move");
+    // Wipe the post/page index rows (as a never-rebuilt site has),
+    // leaving only one stale course row, as staging had.
+    run(db.exec(
+        "DELETE FROM wl_search_index WHERE entity_kind IN ('post', 'page')",
+        &[],
+    ))
+    .unwrap();
+    run(db.exec(
+        "DELETE FROM wl_search_tokens WHERE entity_kind IN ('post', 'page')",
+        &[],
+    ))
+    .unwrap();
+    run(wordless_search::index_entity(
+        &db,
+        1,
+        wordless_search::KIND_COURSE,
+        1,
+        "10",
+        "",
+        "",
+        "/school/courses/10",
+        "2026-12-06T00:00:00Z",
+    ))
+    .unwrap();
+    assert_eq!(run(wordless_search::indexed_count(&db, 1)).unwrap(), 1);
+    let res = run(search_posts(&db, 1, "osimhen", SearchOptions::default())).unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.posts[0].id, post.id);
+    assert!(res.fallback_used);
+    let titles = run(suggest_post_titles(&db, 1, "osimhen", 8)).unwrap();
+    assert_eq!(
+        titles,
+        vec!["EPL: Osimhen open to Man Utd move".to_string()]
+    );
+    // The token suggest path is empty here (no post tokens).
+    let toks = run(wordless_search::suggest(&db, 1, "osimhen", 8)).unwrap();
+    assert!(toks.is_empty());
 }
 
 // ---------------------------------------------------------------- permalinks

@@ -210,16 +210,23 @@ pub async fn search_posts(
     }
     let page = page_of(opts.page);
     let per_page = per_page_of(opts.per_page);
-    // No index rows for this site yet: the honest path is the legacy
-    // LIKE scan, flagged as such, until the owner rebuilds the index.
-    if wordless_search::indexed_count(db, site_id).await? == 0 {
-        return search_posts_like(db, site_id, &q, &opts).await;
-    }
+    // Which kinds this search covers (post + page by default, or the
+    // single kind the caller asked for). The fallback decision is
+    // kind-aware: an index that holds only course rows (one stale
+    // row on staging, 6 Dec 2026) must not be treated as "indexed"
+    // for post/page search, or every query honestly returns 0 hits
+    // while the LIKE scan would have found the post.
     let kinds: Vec<&str> = match opts.post_type.as_deref() {
         Some("post") => vec![wordless_search::KIND_POST],
         Some("page") => vec![wordless_search::KIND_PAGE],
         _ => vec![wordless_search::KIND_POST, wordless_search::KIND_PAGE],
     };
+    // No index rows for these kinds yet: the honest path is the
+    // legacy LIKE scan, flagged as such, until the owner rebuilds
+    // the index.
+    if wordless_search::indexed_count_for_kinds(db, site_id, &kinds).await? == 0 {
+        return search_posts_like(db, site_id, &q, &opts).await;
+    }
     let hits = wordless_search::search(db, site_id, &q, Some(&kinds), page, per_page).await?;
     let mut posts = Vec::new();
     for hit in &hits.results {
@@ -247,6 +254,44 @@ pub async fn search_posts(
         total_pages: hits.total_pages,
         fallback_used: false,
     })
+}
+
+/// Title suggestions for search-as-you-type when the token index
+/// holds nothing for this prefix — the same honest-fallback shape as
+/// `search_posts_like`: distinct published post/page titles
+/// containing the prefix, newest first. Used only when the token
+/// suggest comes back empty, so a site whose index was never rebuilt
+/// still suggests real titles instead of nothing.
+pub async fn suggest_post_titles(
+    db: &dyn Db,
+    site_id: i64,
+    prefix: &str,
+    limit: i64,
+) -> Result<Vec<String>, WordlessError> {
+    let p = prefix.trim().to_lowercase();
+    if p.is_empty() {
+        return Ok(Vec::new());
+    }
+    let like = format!("%{}%", escape_like(&p));
+    let rows: Vec<Row> = db
+        .prepare(
+            "SELECT DISTINCT post_title FROM wp_posts \
+              WHERE site_id = ? AND post_status = 'publish' \
+              AND post_type IN ('post', 'page') \
+              AND LOWER(post_title) LIKE ? ESCAPE '\\' \
+              ORDER BY post_date DESC, ID DESC LIMIT ?",
+        )
+        .bind(vec![
+            Param::Integer(site_id),
+            Param::Text(like),
+            Param::Integer(limit.clamp(1, 20)),
+        ])
+        .all()
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|r| wordless_db::row::row_text(r, "post_title"))
+        .collect())
 }
 
 #[cfg(test)]

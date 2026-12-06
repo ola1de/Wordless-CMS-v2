@@ -923,3 +923,78 @@ the fetcher was updated to `04f1d1da…` and the check itself was kept
 intact — it exists to catch exactly this kind of drift, and it did.
 Lesson: an upstream re-encode of a self-hosted asset is a hash update,
 never a reason to weaken verification.
+
+## §13 — Round 2 live-verification fixes (6 Dec 2026, CI run #26 follow-up)
+
+Run #26 deployed round 2 to staging, and fresh live curls proved it —
+but the same verification found two real bugs that the local suites
+had hidden, both fixed here before the re-push.
+
+### Bug 1 — Category pages rendered the home template live
+
+`/category/sport` was structurally identical to the home page (same
+134 classes, `az-stories`, `az-hero`, `az-home`; body comment said
+template `home.html`, layout `blog-home`).
+
+Root cause: production `load_theme_files`
+(`crates/wordless-themes/src/registry.rs`) returns the bundled theme
+files, which do **not** include `theme.json`; `resolve_page_layout`
+(`crates/wordless-render/src/pages.rs`) then parses `Value::Null`,
+`parse_theme_layouts` falls back to kernel defaults, and kind
+`archive` resolves to kernel `blog-home` / `home.html`. Local tests
+passed only because every test helper manually inserts `theme.json`
+from the `*_THEME_JSON` const.
+
+Fix: `load_theme_files` now pushes `("theme.json", *_THEME_JSON)` in
+every one of the 8 built-in branches (default, campus, storefront,
+community, journal, portfolio, blank-canvas, azuranook). The bundles
+themselves are untouched (a test asserts `DEFAULT_THEME_FILES.len()
+== 18`). Regression test
+`registry::tests::builtin_theme_files_include_theme_json_with_layouts`
+asserts every built-in's loaded files carry a parseable `theme.json`
+with declared layouts, and that Azuranook's declares the `archive`
+layout with template `archive.html`. Note: the default theme's own
+`blog-home` layout deliberately covers kinds `["home", "archive"]`,
+so archive → home.html is by design there; only Azuranook declares a
+dedicated archive layout.
+
+### Bug 2 — Live search returned 0 results
+
+`/search?q=osimhen` rendered the designed results page but said
+"0 results for 'osimhen'"; `/api/search/suggest?q=osimhen` returned
+`{"suggestions":[]}`.
+
+Root cause: staging D1 `wl_search_index` held exactly **1 row** — a
+stale course (`entity_kind=course, entity_id=1, title="10"`) — and
+`wl_search_tokens` 2 rows; the Osimhen post (ID 2, published, site 1)
+was never indexed. `search_posts` only used the LIKE fallback when
+`indexed_count == 0`; the count was 1, so the index path ran and
+found nothing. The index was never rebuilt on staging after migration
+0027 (the rebuild endpoint needs `manage_options` admin auth, which
+no agent holds).
+
+Fix, kind-aware fallback (the index is NOT rebuilt by this change,
+and no D1 write was made): new `indexed_count_for_kinds`
+(`crates/wordless-search/src/lib.rs`) counts rows for the requested
+kinds only, and `search_posts` (`crates/wordless-cms/src/search.rs`)
+now runs the legacy LIKE scan — flagged `fallback_used: true` — when
+the index holds zero rows for the requested kinds (post/page).
+Suggestions got the same treatment: new `suggest_post_titles`
+(`wordless-cms`) returns distinct published post/page titles
+containing the prefix, newest first, and the `/api/search/suggest`
+route (`crates/wordless-worker/src/routes.rs`) uses it only when the
+token suggest comes back empty. Regression tests:
+`wordless-search` `indexed_count_for_kinds_is_kind_aware` and
+`wordless-cms` `search_falls_back_when_index_holds_only_other_kinds`
+(the staging shape exactly: one stale course row, one published
+Osimhen post, search finds it via fallback, titles suggest it).
+
+### Verification after the fix
+
+- cargo lib 1043/0 (was 1040; +3 new tests), render integration
+  109/0, golden 337/0, admin vitest 171/0.
+- Still open: the staging index is stale by content (only the course
+  row). The fallback makes search work honestly today; a proper
+  rebuild (`POST /api/search/rebuild`, admin auth) is still the right
+  step when the site owner signs in, and will switch search back to
+  the index path (`fallback_used: false`).

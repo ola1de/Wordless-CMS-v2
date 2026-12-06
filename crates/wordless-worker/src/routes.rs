@@ -2648,8 +2648,20 @@ pub fn build_router() -> Router<Ctx> {
         |ctx| {
             Box::pin(async move {
                 let q = ctx.query("q").unwrap_or("").to_string();
-                let suggestions =
+                let mut suggestions =
                     wordless_search::suggest(ctx.db.as_ref(), ctx.site_id, &q, 8).await?;
+                // No tokens for this prefix (index never rebuilt for
+                // this site's content): fall back to real post titles
+                // instead of suggesting nothing.
+                if suggestions.is_empty() {
+                    suggestions = wordless_cms::search::suggest_post_titles(
+                        ctx.db.as_ref(),
+                        ctx.site_id,
+                        &q,
+                        8,
+                    )
+                    .await?;
+                }
                 ok_json(json!({ "query": q, "suggestions": suggestions }), 200)
             })
         },
